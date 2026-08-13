@@ -1,0 +1,488 @@
+require 'rails_helper'
+
+RSpec.describe AttendanceRecordReportData, type: :service do
+  let(:entity) { Entity.first || create(:entity) }
+  let(:entity_configuration) { create(:entity_configuration) }
+  let(:discipline) { create(:discipline) }
+  let(:classroom) { create(:classroom, :with_classroom_semester_steps) }
+  let(:school_calendar) { classroom.calendar.school_calendar }
+  let(:year) { school_calendar.year }
+  let(:teacher) { create(:teacher) }
+  let(:current_user) { create(:user, teacher_id: teacher.id) }
+  let(:classrooms_grade) { create(:classrooms_grade, classroom: classroom) }
+  # Datas dentro da primeira etapa (semestre) do calendário da turma e anteriores à data
+  # simulada no ambiente de teste.
+  let(:first_date) { Date.new(year, 2, 1) }
+  let(:second_date) { Date.new(year, 2, 2) }
+  let(:third_date) { Date.new(year, 2, 3) }
+
+  before do
+    Entity.current = entity
+    Rails.cache.clear
+    GeneralConfiguration.current.update!(
+      show_percentage_on_attendance_record_report: false,
+      show_inactive_enrollments: false,
+      do_not_send_justified_absence: false,
+      allow_active_search_frequency: false,
+      display_header_on_all_reports_pages: false
+    )
+    allow(current_user).to receive(:current_role_is_admin_or_employee?).and_return(false)
+  end
+
+  # Cria um aluno enturmado na turma e devolve o formato consumido pelo relatório.
+  def enroll_student(name:, joined_at: "#{year}-01-01", left_at: '', sequence: 1, social_name: nil)
+    student = create(:student, name: name, social_name: social_name)
+    student_enrollment = create(:student_enrollment, student: student)
+    student_enrollment_classroom = create(
+      :student_enrollment_classroom,
+      student_enrollment: student_enrollment,
+      classrooms_grade: classrooms_grade,
+      joined_at: joined_at,
+      left_at: left_at,
+      sequence: sequence
+    )
+
+    {
+      student_enrollment: student_enrollment,
+      student_enrollment_classroom: student_enrollment_classroom,
+      student: student
+    }
+  end
+
+  # Dias úteis a partir de uma data, já que só dias letivos aceitam lançamento de frequência.
+  def school_days(count, from: Date.new(year, 1, 2))
+    dates = []
+    date = from
+
+    while dates.size < count
+      dates << date unless date.saturday? || date.sunday?
+      date += 1
+    end
+
+    dates
+  end
+
+  def create_daily_frequency(date:, class_number: 1)
+    create(
+      :daily_frequency,
+      classroom: classroom,
+      discipline: discipline,
+      school_calendar: school_calendar,
+      frequency_date: date,
+      class_number: class_number,
+      period: classroom.period
+    )
+  end
+
+  def build_data(daily_frequencies:, enrollments:, events: [], second_teacher_signature: 'false')
+    described_class.call(
+      entity_configuration: entity_configuration,
+      teacher: teacher,
+      year: year,
+      start_at: first_date.strftime('%d/%m/%Y'),
+      end_at: Date.new(year, 2, 28).strftime('%d/%m/%Y'),
+      daily_frequencies: DailyFrequency.where(id: daily_frequencies.map(&:id)).to_a,
+      enrollment_classrooms_list: enrollments,
+      events: events,
+      school_calendar: school_calendar,
+      second_teacher_signature: second_teacher_signature,
+      current_user: current_user,
+      classroom_id: classroom.id
+    )
+  end
+
+  describe 'attendance markers' do
+    it 'prints the presence character, absences and justified absences' do
+      enrollment = enroll_student(name: 'Ana')
+      present_frequency = create_daily_frequency(date: first_date)
+      absent_frequency = create_daily_frequency(date: second_date)
+      justified_frequency = create_daily_frequency(date: third_date, class_number: 2)
+
+      create(:daily_frequency_student, daily_frequency: present_frequency,
+                                       student: enrollment[:student], present: true)
+      create(:daily_frequency_student, daily_frequency: absent_frequency,
+                                       student: enrollment[:student], present: false)
+      create(:daily_frequency_student, daily_frequency: justified_frequency,
+                                       student: enrollment[:student], present: false,
+                                       absence_justification_student_id: 1)
+
+      data = build_data(
+        daily_frequencies: [present_frequency, absent_frequency, justified_frequency],
+        enrollments: [enrollment]
+      )
+
+      row = data[:pages].first[:rows].first
+
+      expect(row[:cells].first(3)).to eq(['.', 'F', 'FJ'])
+      expect(row[:absences]).to eq(2)
+      expect(row[:name]).to eq('Ana')
+      expect(row[:sequence_label]).to eq('1')
+      expect(data[:classes_given]).to eq(3)
+    end
+
+    it 'does not count justified absences when the configuration forbids sending them' do
+      GeneralConfiguration.current.update!(do_not_send_justified_absence: true)
+      enrollment = enroll_student(name: 'Ana')
+      justified_frequency = create_daily_frequency(date: first_date)
+
+      create(:daily_frequency_student, daily_frequency: justified_frequency,
+                                       student: enrollment[:student], present: false,
+                                       absence_justification_student_id: 1)
+
+      data = build_data(daily_frequencies: [justified_frequency], enrollments: [enrollment])
+      row = data[:pages].first[:rows].first
+
+      expect(row[:cells]).to eq(['FJ'])
+      expect(row[:absences]).to eq(0)
+    end
+
+    it 'marks students without any record as not enrolled' do
+      enrollment = enroll_student(name: 'Ana')
+      other_enrollment = enroll_student(name: 'Bruno', sequence: 2)
+      daily_frequency = create_daily_frequency(date: first_date)
+
+      create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                       student: enrollment[:student], present: true)
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment, other_enrollment])
+      rows = data[:pages].first[:rows]
+
+      expect(rows.map { |row| row[:cells] }).to eq([['.'], ['N']])
+      expect(rows.map { |row| row[:absences] }).to eq([0, 0])
+    end
+
+    it 'ignores inactive records when choosing the marker' do
+      enrollment = enroll_student(name: 'Ana')
+      daily_frequency = create_daily_frequency(date: first_date)
+
+      create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                       student: enrollment[:student], present: false, active: false)
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment])
+
+      expect(data[:pages].first[:rows].first[:cells]).to eq(['N'])
+    end
+  end
+
+  describe 'exempted students' do
+    it 'marks the discipline as exempted on the step and keeps the absence out of the count' do
+      enrollment = enroll_student(name: 'Ana')
+      create(
+        :student_enrollment_exempted_discipline,
+        student_enrollment: enrollment[:student_enrollment],
+        discipline: discipline,
+        steps: '1'
+      )
+      daily_frequency = create_daily_frequency(date: first_date)
+      create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                       student: enrollment[:student], present: false)
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment])
+      row = data[:pages].first[:rows].first
+
+      expect(row[:cells]).to eq(['D'])
+      expect(row[:absences]).to eq(0)
+    end
+  end
+
+  describe 'students in active search' do
+    let!(:enrollment) { enroll_student(name: 'Ana') }
+    let!(:daily_frequency) { create_daily_frequency(date: first_date) }
+
+    before do
+      create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                       student: enrollment[:student], present: false)
+      create(
+        :active_search,
+        student_enrollment: enrollment[:student_enrollment],
+        start_date: first_date - 5,
+        end_date: first_date + 5
+      )
+    end
+
+    it 'marks the active search and adds it to the legend' do
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment])
+      page = data[:pages].first
+
+      expect(page[:rows].first[:cells]).to eq(['BA'])
+      expect(page[:rows].first[:absences]).to eq(0)
+      expect(page[:legend]).to include('BA - Aluno em Busca Ativa')
+    end
+
+    it 'keeps the recorded frequency when the configuration allows it' do
+      GeneralConfiguration.current.update!(allow_active_search_frequency: true)
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment])
+      page = data[:pages].first
+
+      expect(page[:rows].first[:cells]).to eq(['F'])
+      expect(page[:rows].first[:absences]).to eq(1)
+      expect(page[:legend]).to_not include('BA - Aluno em Busca Ativa')
+    end
+  end
+
+  describe 'inactive enrollments' do
+    before { GeneralConfiguration.current.update!(show_inactive_enrollments: true) }
+
+    it 'marks dates outside the enrollment period and leaves missing records blank' do
+      enrollment = enroll_student(
+        name: 'Ana',
+        joined_at: "#{year}-02-02",
+        left_at: "#{year}-02-03",
+        sequence: 7
+      )
+      # Colega presente em todas as aulas: uma frequência sem nenhum lançamento não é impressa.
+      classmate = enroll_student(name: 'Bruno', sequence: 8)
+      before_joining = create_daily_frequency(date: first_date)
+      inside_period = create_daily_frequency(date: second_date)
+      after_leaving = create_daily_frequency(date: third_date, class_number: 2)
+
+      [before_joining, inside_period, after_leaving].each do |daily_frequency|
+        create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                         student: classmate[:student], present: true)
+      end
+      create(:daily_frequency_student, daily_frequency: inside_period,
+                                       student: enrollment[:student], present: true)
+
+      data = build_data(
+        daily_frequencies: [before_joining, inside_period, after_leaving],
+        enrollments: [enrollment, classmate]
+      )
+      row = data[:pages].first[:rows].first
+
+      expect(row[:cells]).to eq(['N', '.', 'N'])
+      expect(row[:sequence_label]).to eq('7')
+    end
+
+    it 'leaves the cell blank when the student is enrolled but has no record' do
+      enrollment = enroll_student(name: 'Ana', sequence: 3)
+      classmate = enroll_student(name: 'Bruno', sequence: 4)
+      daily_frequency = create_daily_frequency(date: first_date)
+
+      create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                       student: classmate[:student], present: true)
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment, classmate])
+      row = data[:pages].first[:rows].first
+
+      expect(row[:cells]).to eq([''])
+      expect(row[:absences]).to eq(0)
+    end
+  end
+
+  describe 'students taking dependence' do
+    it 'prints them last, with their own numbering, and flags the report' do
+      regular = enroll_student(name: 'Bruno', sequence: 1)
+      dependent = enroll_student(name: 'Ana', sequence: 2)
+      create(
+        :student_enrollment_dependence,
+        student_enrollment: dependent[:student_enrollment],
+        discipline: discipline
+      )
+      daily_frequency = create_daily_frequency(date: first_date)
+      [regular, dependent].each do |enrollment|
+        create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                         student: enrollment[:student], present: true)
+      end
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: [regular, dependent])
+      rows = data[:pages].first[:rows]
+
+      expect(rows.map { |row| row[:name] }).to eq(%w[Bruno Ana])
+      expect(rows.map { |row| row[:sequence_label] }).to eq(%w[1 1])
+      expect(rows.map { |row| row[:dependence] }).to eq([false, true])
+      expect(data[:any_student_with_dependence]).to eq(true)
+    end
+  end
+
+  describe 'school calendar events' do
+    it 'prints the event as a column and adds its description to the legend' do
+      enrollment = enroll_student(name: 'Ana')
+      daily_frequency = create_daily_frequency(date: first_date)
+      create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                       student: enrollment[:student], present: true)
+
+      event = {
+        date: second_date,
+        legend: 'E',
+        description: 'Feriado municipal',
+        type: EventTypes::EXTRA_SCHOOL_WITHOUT_FREQUENCY,
+        coverage: 'by_unity'
+      }
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment], events: [event])
+      page = data[:pages].first
+
+      expect(page[:class_numbers]).to eq(['1', ''])
+      expect(page[:days]).to eq([first_date.day.to_s, second_date.day.to_s])
+      expect(page[:rows].first[:cells]).to eq(['.', 'E'])
+      expect(page[:legend]).to include('E - Feriado municipal')
+    end
+
+    it 'removes frequencies recorded on a non school day' do
+      enrollment = enroll_student(name: 'Ana')
+      school_day = create_daily_frequency(date: first_date)
+      non_school_day = create_daily_frequency(date: second_date)
+      [school_day, non_school_day].each do |daily_frequency|
+        create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                         student: enrollment[:student], present: true)
+      end
+
+      event = {
+        date: second_date,
+        legend: 'F',
+        description: 'Recesso',
+        type: EventTypes::NO_SCHOOL,
+        coverage: 'by_unity'
+      }
+
+      data = build_data(
+        daily_frequencies: [school_day, non_school_day],
+        enrollments: [enrollment],
+        events: [event]
+      )
+      page = data[:pages].first
+
+      # A frequência do dia não letivo não vira coluna, mas continua contando em "Aulas dadas".
+      expect(page[:days]).to eq([first_date.day.to_s, second_date.day.to_s])
+      expect(page[:rows].first[:cells]).to eq(['.', 'F'])
+      expect(data[:classes_given]).to eq(2)
+    end
+  end
+
+  describe 'pagination' do
+    it 'breaks into a new page every 40 columns' do
+      enrollment = enroll_student(name: 'Ana')
+      daily_frequencies = school_days(41).each_with_index.map do |date, index|
+        daily_frequency = create_daily_frequency(date: date, class_number: (index % 5) + 1)
+        create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                         student: enrollment[:student], present: true)
+        daily_frequency
+      end
+
+      data = build_data(daily_frequencies: daily_frequencies, enrollments: [enrollment])
+
+      expect(data[:pages].size).to eq(2)
+      expect(data[:pages].first[:rows].first[:cells].size).to eq(40)
+      expect(data[:pages].second[:rows].first[:cells].size).to eq(1)
+      expect(data[:pages].first[:show_classes_given]).to eq(false)
+      expect(data[:pages].second[:show_classes_given]).to eq(true)
+      expect(data[:pages].map { |page| page[:number] }).to eq(['Página 1 de 2', 'Página 2 de 2'])
+    end
+
+    it 'breaks into a new page every 29 students' do
+      enrollments = 30.times.map { |index| enroll_student(name: "Aluno #{format('%02d', index)}", sequence: index) }
+      daily_frequency = create_daily_frequency(date: first_date)
+      enrollments.each do |enrollment|
+        create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                         student: enrollment[:student], present: true)
+      end
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: enrollments)
+
+      expect(data[:pages].size).to eq(2)
+      expect(data[:pages].first[:rows].size).to eq(29)
+      expect(data[:pages].second[:rows].size).to eq(1)
+    end
+
+    it 'reduces the students by page when the second teacher signature is printed' do
+      enrollments = 30.times.map { |index| enroll_student(name: "Aluno #{format('%02d', index)}", sequence: index) }
+      daily_frequency = create_daily_frequency(date: first_date)
+      enrollments.each do |enrollment|
+        create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                         student: enrollment[:student], present: true)
+      end
+
+      data = build_data(
+        daily_frequencies: [daily_frequency],
+        enrollments: enrollments,
+        second_teacher_signature: 'true'
+      )
+
+      expect(data[:pages].first[:rows].size).to eq(26)
+      expect(data[:second_teacher_signature]).to eq(true)
+    end
+  end
+
+  describe 'frequency percentage' do
+    before { GeneralConfiguration.current.update!(show_percentage_on_attendance_record_report: true) }
+
+    it 'divides absences by the counted days using integer division' do
+      enrollment = enroll_student(name: 'Ana')
+      daily_frequencies = 3.times.map do |index|
+        create_daily_frequency(date: Date.new(year, 2, index + 1), class_number: index + 1)
+      end
+
+      create(:daily_frequency_student, daily_frequency: daily_frequencies[0],
+                                       student: enrollment[:student], present: false)
+      create(:daily_frequency_student, daily_frequency: daily_frequencies[1],
+                                       student: enrollment[:student], present: true)
+      create(:daily_frequency_student, daily_frequency: daily_frequencies[2],
+                                       student: enrollment[:student], present: true)
+
+      data = build_data(daily_frequencies: daily_frequencies, enrollments: [enrollment])
+
+      expect(data[:show_percentage]).to eq(true)
+      expect(data[:pages].first[:rows].first[:frequency_percentage]).to eq('67%')
+    end
+
+    it 'keeps students without absences out of the calculation' do
+      enrollment = enroll_student(name: 'Ana')
+      daily_frequency = create_daily_frequency(date: first_date)
+      create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                       student: enrollment[:student], present: true)
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment])
+
+      expect(data[:pages].first[:rows].first[:frequency_percentage]).to be_nil
+    end
+  end
+
+  describe 'report header' do
+    it 'prints the discipline of the frequencies' do
+      enrollment = enroll_student(name: 'Ana')
+      daily_frequency = create_daily_frequency(date: first_date)
+      create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                       student: enrollment[:student], present: true)
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment])
+
+      expect(data[:header][:discipline]).to eq(discipline.to_s)
+      expect(data[:header][:classroom_description]).to eq(classroom.description)
+      expect(data[:header][:year]).to eq(year.to_s)
+      expect(data[:header][:teacher_name]).to eq(teacher.name)
+      expect(data[:pages].first[:show_report_header]).to eq(true)
+    end
+
+    it 'prints "Geral" when the frequencies have no discipline' do
+      enrollment = enroll_student(name: 'Ana')
+      daily_frequency = create(
+        :daily_frequency,
+        :without_discipline,
+        classroom: classroom,
+        school_calendar: school_calendar,
+        frequency_date: first_date,
+        period: classroom.period
+      )
+      create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                       student: enrollment[:student], present: true)
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment])
+
+      expect(data[:header][:discipline]).to eq('Geral')
+    end
+
+    it 'prints the header only on the first page when the configuration is disabled' do
+      enrollments = 30.times.map { |index| enroll_student(name: "Aluno #{format('%02d', index)}", sequence: index) }
+      daily_frequency = create_daily_frequency(date: first_date)
+      enrollments.each do |enrollment|
+        create(:daily_frequency_student, daily_frequency: daily_frequency,
+                                         student: enrollment[:student], present: true)
+      end
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: enrollments)
+
+      expect(data[:pages].map { |page| page[:show_report_header] }).to eq([true, false])
+    end
+  end
+end
