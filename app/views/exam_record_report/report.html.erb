@@ -1,0 +1,334 @@
+<%
+  header = @report_data[:header]
+  show_recovery_lowest_note = @report_data[:show_recovery_lowest_note]
+%>
+
+<style>
+  /* As margens do gerador anterior eram de 5mm nos quatro lados. A margem inferior é declarada
+     menor aqui apenas para caber a cauda das letras da linha de assinatura, que no gerador
+     anterior era desenhada logo abaixo do limite da área útil. O conteúdo continua começando e
+     terminando nas mesmas posições. */
+  @page {
+    size: A4 landscape;
+    margin: 5mm 5mm 3mm;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    font-family: Helvetica, Arial, sans-serif;
+    font-size: 8pt;
+    color: #000000;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Altura útil da página: A4 paisagem (594,96pt) menos as margens declaradas acima. Esta
+     área é 5,67pt mais alta que a do gerador anterior por causa da margem inferior reduzida; o
+     espaço extra fica vazio, abaixo da linha de assinatura. */
+  .page {
+    position: relative;
+    height: 572.29pt;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  table {
+    border-collapse: collapse;
+    border-spacing: 0;
+    table-layout: fixed;
+    width: 100%;
+  }
+
+  td,
+  th {
+    border: 0.25pt solid #000000;
+    text-align: center;
+    vertical-align: middle;
+    font-weight: normal;
+    overflow: hidden;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Cabeçalho do relatório.
+     No relatório impresso este bloco ocupa 78,3pt: 20pt do título e 58,3pt divididos igualmente
+     entre as quatro linhas de rótulo e valor. As alturas são fixadas aqui, e um pouco menores
+     que 58,3/4, porque o navegador chegaria a um total maior somando bordas e arredondamentos —
+     o que empurraria a grade para baixo e mudaria a quebra de página. */
+  .report-header .title {
+    background-color: #DEDEDE;
+    font-size: 12pt;
+    line-height: 14pt;
+    font-weight: bold;
+    height: 20pt;
+    padding: 0;
+  }
+
+  .report-header .logo img {
+    display: block;
+    margin: 0 auto;
+    max-width: 50pt;
+    max-height: 50pt;
+  }
+
+  .report-header .entity {
+    font-size: 12pt;
+    line-height: 15.37pt;
+    padding: 7pt 2pt 3pt;
+  }
+
+  .report-header .label {
+    height: 14.325pt;
+    font-size: 8pt;
+    line-height: 9.52pt;
+    font-weight: bold;
+    text-align: left;
+    padding: 0 2pt 0 4pt;
+    border-bottom: none;
+  }
+
+  .report-header .value {
+    height: 14.325pt;
+    font-size: 10pt;
+    line-height: 11.9pt;
+    text-align: left;
+    vertical-align: top;
+    padding: 0 2pt 0 4pt;
+    border-top: none;
+  }
+
+  /* Um valor mais largo que a coluna era quebrado e cortado na altura da linha pelo gerador
+     anterior, de modo que só a primeira linha aparecia. Sem este recorte o texto excedente
+     atravessaria a borda da célula. */
+  .report-header .value span {
+    display: block;
+    height: 11.9pt;
+    overflow: hidden;
+  }
+
+  col.logo-column { width: 70pt; }
+  col.entity-column { width: 343.55pt; }
+  col.classroom-column { width: 100pt; }
+  col.year-column { width: 100pt; }
+  col.step-column { width: 200pt; }
+
+  /* Grade de notas.
+     No gerador anterior toda linha de uma célula ocupava 9,52pt, inclusive as escritas em corpo
+     7, e a linha de aluno fechava em 13,52pt (9,52 de texto mais 2pt de padding em cima e
+     embaixo). Aqui a borda de 0,25pt e o arredondamento do navegador acrescentam 0,72pt por
+     linha, então o padding vertical cai para 1,64pt e a linha volta a fechar em 13,52pt — tanto
+     na linha de aluno quanto no cabeçalho de três linhas. */
+  .grid {
+    margin-top: 8pt;
+  }
+
+  .grid td,
+  .grid th {
+    font-size: 8pt;
+    line-height: 9.52pt;
+    /* As células da grade alinham o texto pelo topo, como no gerador anterior: na linha de
+       cabeçalho, "Nº" e "Nome do aluno" acompanham a primeira linha das descrições das
+       avaliações em vez de ficarem centralizados. A declaração se repete nas regras mais
+       específicas porque só nelas o alinhamento chega às células correspondentes. */
+    vertical-align: top;
+    /* No gerador anterior a coluna de 55pt tinha 2pt de padding de cada lado, mas ele tolerava
+       um pequeno excesso antes de quebrar a palavra — imprimiu inteira uma descrição de 51,57pt
+       e quebrou outra a partir de 51,97pt. Aqui a borda é descontada da largura e não há
+       tolerância nenhuma, então o padding horizontal foi medido até a área de texto cair dentro
+       dessa faixa e as descrições longas quebrarem nos mesmos pontos do relatório impresso. */
+    padding: 1.64pt 1.25pt;
+    /* O gerador anterior quebrava no meio da palavra quando ela não cabia na coluna; sem isto
+       uma descrição longa de avaliação vaza da célula em vez de quebrar. */
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+  }
+
+  .grid .head th {
+    font-weight: bold;
+    background-color: #FFFFFF;
+    vertical-align: top;
+  }
+
+  .grid .small {
+    font-size: 7pt;
+  }
+
+  .grid .student-row:nth-child(even) td {
+    background-color: #DEDEDE;
+  }
+
+  /* A coluna do nome ocupa o espaço que sobra, como no gerador anterior. Um nome que não caiba
+     — em geral a segunda linha de quem tem nome social — quebra e aumenta a altura da linha,
+     também como antes. */
+  .grid .student-name {
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .grid .average {
+    font-weight: bold;
+  }
+
+  col.sequence-column { width: 15.8pt; }
+  col.exam-column { width: 55pt; }
+  col.recovery-lowest-note-column { width: 30pt; }
+  col.average-column { width: 30pt; }
+
+  /* Legenda, observação de dependência e assinaturas.
+     O gerador anterior posicionava estes textos pela linha de base (`draw_text`), medida a
+     partir da base da área útil; o CSS posiciona a borda inferior da caixa, que fica 1,56pt
+     abaixo da linha de base no corpo 8. Somando a margem inferior reduzida, as posições
+     originais (assinaturas em 0, legenda em 17 e observação de dependência em 32) viram os
+     valores abaixo.
+     A legenda era escrita em uma única linha e não quebrava. */
+  .legend {
+    position: absolute;
+    bottom: 21.10pt;
+    left: 0;
+    font-weight: bold;
+    white-space: nowrap;
+  }
+
+  .dependence-note {
+    position: absolute;
+    bottom: 36.10pt;
+    left: 0;
+    white-space: nowrap;
+  }
+
+  .signature {
+    position: absolute;
+    bottom: 4.10pt;
+    white-space: nowrap;
+  }
+
+  .signature.label {
+    font-weight: bold;
+  }
+
+  .teacher-signature-label { left: 0; }
+  .teacher-signature-line { left: 117pt; }
+  .coordinator-signature-label { left: 259pt; }
+  .coordinator-signature-line { left: 429pt; }
+  .date-signature-label { left: 559pt; }
+  .date-signature-line { left: 581pt; }
+
+  /* A numeração vinha de um `text_box`, que ancora o topo do texto e não a linha de base. */
+  .page-number {
+    position: absolute;
+    bottom: 4.35pt;
+    right: 0;
+    width: 150pt;
+    text-align: right;
+  }
+</style>
+
+<% @report_data[:pages].each do |page| %>
+  <div class="page">
+    <% if page[:show_report_header] %>
+      <%# As tabelas ficam fora da árvore de acessibilidade porque o gerador de PDF cria uma tag
+          estruturada por célula, o que multiplica o tamanho do arquivo sem alterar o impresso.
+          O texto continua selecionável e o gerador anterior também não produzia tags. %>
+      <table class="report-header" aria-hidden="true">
+        <colgroup>
+          <col class="logo-column">
+          <col class="entity-column">
+          <col class="classroom-column">
+          <col class="year-column">
+          <col class="step-column">
+        </colgroup>
+        <tr>
+          <td class="title" colspan="5">Registro de avaliações</td>
+        </tr>
+        <tr>
+          <td class="logo" rowspan="4">
+            <% if header[:logo_data_uri].present? %>
+              <img src="<%= header[:logo_data_uri] %>">
+            <% end %>
+          </td>
+          <td class="entity" rowspan="4">
+            <%= header[:entity_name] %><br>
+            <%= header[:organ_name] %><br>
+            <%= header[:unity_name] %>
+          </td>
+          <td class="label">Turma</td>
+          <td class="label">Ano letivo</td>
+          <td class="label">Etapa</td>
+        </tr>
+        <tr>
+          <td class="value"><span><%= header[:classroom_description] %></span></td>
+          <td class="value"><span><%= header[:year] %></span></td>
+          <td class="value"><span><%= header[:step] %></span></td>
+        </tr>
+        <tr>
+          <td class="label" colspan="2">Disciplina</td>
+          <td class="label">Professor</td>
+        </tr>
+        <tr>
+          <td class="value" colspan="2"><span><%= header[:discipline] %></span></td>
+          <td class="value"><span><%= header[:teacher_name] %></span></td>
+        </tr>
+      </table>
+    <% end %>
+
+    <table class="grid" aria-hidden="true">
+      <%# A coluna "Rec. geral" fica logo depois das avaliações preenchidas, antes das colunas
+          vazias de preenchimento — a mesma ordem em que o gerador anterior montava a linha. %>
+      <colgroup>
+        <col class="sequence-column">
+        <col>
+        <% page[:exam_headers].count.times do %><col class="exam-column"><% end %>
+        <% if show_recovery_lowest_note %><col class="recovery-lowest-note-column"><% end %>
+        <% page[:empty_headers_count].times do %><col class="exam-column"><% end %>
+        <col class="average-column">
+      </colgroup>
+
+      <tr class="head">
+        <th>Nº</th>
+        <th>Nome do aluno</th>
+        <% page[:exam_headers].each do |exam_header| %>
+          <th><%= exam_header[:title] %><% exam_header[:details].each do |detail| %><br><span class="small"><%= detail %></span><% end %></th>
+        <% end %>
+        <% if show_recovery_lowest_note %><th>Rec. geral</th><% end %>
+        <%= raw(Array.new(page[:empty_headers_count]) { '<th></th>' }.join) %>
+        <th>Média</th>
+      </tr>
+
+      <% page[:rows].each do |row| %>
+        <tr class="student-row">
+          <td><%= row[:sequence] %></td>
+          <td class="student-name"><%= raw(row[:name_lines].map { |line| ERB::Util.html_escape(line) }.join('<br>')) %></td><%=
+            raw(row[:scores].map { |score| "<td>#{ERB::Util.html_escape(score)}</td>" }.join) %>
+          <% if show_recovery_lowest_note %><td><%= row[:recovery_lowest_note] %></td><% end %>
+          <%= raw(Array.new(row[:empty_scores_count]) { '<td></td>' }.join) %>
+          <td class="average"><%= row[:average] %></td>
+        </tr>
+      <% end %>
+    </table>
+
+    <div class="legend"><%= @report_data[:legend] %></div>
+
+    <% if @report_data[:any_student_with_dependence] %>
+      <div class="dependence-note">* Alunos cursando dependência</div>
+    <% end %>
+
+    <div class="signature label teacher-signature-label">Assinatura do(a) professor(a):</div>
+    <div class="signature teacher-signature-line">____________________________</div>
+    <div class="signature label coordinator-signature-label">Assinatura do(a) coordenador(a)/diretor(a):</div>
+    <div class="signature coordinator-signature-line">____________________________</div>
+    <div class="signature label date-signature-label">Data:</div>
+    <div class="signature date-signature-line">________________</div>
+
+    <div class="page-number"><%= page[:number] %></div>
+  </div>
+<% end %>

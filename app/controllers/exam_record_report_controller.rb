@@ -18,16 +18,33 @@ class ExamRecordReportController < ApplicationController
     @exam_record_report_form = ExamRecordReportForm.new(resource_params)
     set_school_calendars
 
-    if @exam_record_report_form.valid?
-      exam_record_report = @school_calendar_classroom_steps.any? ? build_by_classroom_steps : build_by_school_steps
-      send_pdf(t("routes.exam_record_report"), exam_record_report.render)
-    else
-      set_options_by_user
-      set_school_calendars
-      fetch_disciplines_by_classroom
+    return render_form unless @exam_record_report_form.valid?
 
-      render :form
-    end
+    @report_data = @school_calendar_classroom_steps.any? ? data_by_classroom_steps : data_by_school_steps
+
+    response = ReportGenerator.call(
+      render_to_string(action: :report, layout: 'report_landscape'),
+      as: :json
+    )
+
+    # O PDF é publicado em uma URL própria em vez de devolvido no corpo do POST: ao salvar um
+    # PDF exibido na aba, o navegador refaz a requisição da mesma URL como GET, o que aqui
+    # devolveria o formulário em HTML no lugar do arquivo.
+    send_pdf(t('routes.exam_record_report'), response.body)
+  rescue RestClient::Exception, RestClient::Exceptions::Timeout, Errno::ECONNREFUSED, SocketError => e
+    Honeybadger.notify(
+      e,
+      context: {
+        classroom_id: resource_params[:classroom_id],
+        discipline_id: resource_params[:discipline_id],
+        school_calendar_step_id: resource_params[:school_calendar_step_id],
+        school_calendar_classroom_step_id: resource_params[:school_calendar_classroom_step_id]
+      }
+    )
+
+    flash.now[:alert] = t('errors.general.report_generation_failed')
+
+    render_form
   end
 
   def fetch_step
@@ -50,36 +67,44 @@ class ExamRecordReportController < ApplicationController
                                                     :school_calendar_classroom_step_id)
   end
 
-  def build_by_school_steps
-    ExamRecordReport.build(
-      current_entity_configuration,
-      current_teacher,
-      current_school_year,
-      @exam_record_report_form.step,
-      current_test_setting_step(@exam_record_report_form.step),
-      @exam_record_report_form.daily_notes,
-      @exam_record_report_form.filter_unique_students,
-      @exam_record_report_form.complementary_exams,
-      @exam_record_report_form.school_term_recoveries,
-      @exam_record_report_form.recovery_lowest_notes?,
-      @exam_record_report_form.lowest_notes
+  def data_by_school_steps
+    report_data(
+      year: current_school_year,
+      step: @exam_record_report_form.step,
+      daily_notes: @exam_record_report_form.daily_notes
     )
   end
 
-  def build_by_classroom_steps
-    ExamRecordReport.build(
-      current_entity_configuration,
-      current_teacher,
-      current_school_calendar.year,
-      @exam_record_report_form.classroom_step,
-      current_test_setting_step(@exam_record_report_form.classroom_step),
-      @exam_record_report_form.daily_notes_classroom_steps,
-      @exam_record_report_form.filter_unique_students,
-      @exam_record_report_form.complementary_exams,
-      @exam_record_report_form.school_term_recoveries,
-      @exam_record_report_form.recovery_lowest_notes?,
-      @exam_record_report_form.lowest_notes
+  def data_by_classroom_steps
+    report_data(
+      year: current_school_calendar.year,
+      step: @exam_record_report_form.classroom_step,
+      daily_notes: @exam_record_report_form.daily_notes_classroom_steps
     )
+  end
+
+  def report_data(year:, step:, daily_notes:)
+    ExamRecordReportData.call(
+      entity_configuration: current_entity_configuration,
+      teacher: current_teacher,
+      year: year,
+      school_calendar_step: step,
+      test_setting: current_test_setting_step(step),
+      daily_notes: daily_notes,
+      info_students: @exam_record_report_form.filter_unique_students,
+      complementary_exams: @exam_record_report_form.complementary_exams,
+      school_term_recoveries: @exam_record_report_form.school_term_recoveries,
+      recovery_lowest_notes: @exam_record_report_form.recovery_lowest_notes?,
+      lowest_notes: @exam_record_report_form.lowest_notes
+    )
+  end
+
+  def render_form
+    set_options_by_user
+    set_school_calendars
+    fetch_disciplines_by_classroom
+
+    render :form
   end
 
   def fetch_linked_by_teacher
