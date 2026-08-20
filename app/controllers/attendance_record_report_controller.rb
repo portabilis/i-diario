@@ -42,6 +42,7 @@ class AttendanceRecordReportController < ApplicationController
 
       response = ReportGenerator.call(
         render_to_string(action: :report, layout: 'report_landscape'),
+        driver: :pluto,
         as: :json
       )
 

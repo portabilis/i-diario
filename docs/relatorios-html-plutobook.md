@@ -13,6 +13,7 @@ O default do método continua `:chrome`, então `driver: :pluto` é sempre expl�
 
 | relatório | controller | layout | driver |
 |---|---|---|---|
+| Registro de Frequência | `attendance_record_report_controller.rb` | `report_landscape` | `pluto` |
 | Registro de Frequência por aluno | `attendance_record_report_by_students_controller.rb` | `report_pluto` | `pluto` |
 | Quadro de Aulas | `lessons_boards_controller.rb` | `report_pluto` | `pluto` |
 | PEI (plano e versões) | `concerns/renders_iep_pdf.rb` | `pdf_individualized_educational_plan` | `chrome` |
@@ -42,7 +43,7 @@ html_content = render_to_string(action: :report, layout: 'report_pluto')
 response = ReportGenerator.call(html_content, driver: :pluto)
 ```
 
-O `ReportGenerator` comprime o corpo com gzip automaticamente acima de `GZIP_THRESHOLD_BYTES` (1 MB). Não há nada a configurar por relatório.
+O `ReportGenerator` comprime o corpo com gzip automaticamente acima de `GZIP_THRESHOLD_BYTES` (1 MB). Abaixo do limiar o corpo vai form-encoded, a não ser que a chamada passe `as: :json`: a borda do serviço recusa com 403 alguns corpos form-encoded de relatórios extensos, e o mesmo conteúdo em JSON é aceito. O Registro de Frequência usa essa opção.
 
 ## Layout `report_pluto`
 
@@ -96,6 +97,8 @@ Todas observadas nos relatórios daqui, não deduzidas.
 - quando a tabela começa empurrada para a página nova, desenha o cabeçalho duas vezes, com a segunda cópia por cima das primeiras linhas.
 
 **O pluto quebra página entre quaisquer linhas de tabela**, com ou sem repetição. Linhas que precisam sair juntas (como Série e Turma no Registro de Frequência) vão numa **única célula**, empilhadas em `div` — o pluto não quebra dentro de uma linha. `break-inside: avoid` só tem efeito em bloco: envolver a tabela num `div` evita a quebra, mas empurra a tabela inteira para a página seguinte sempre que ela não cabe no espaço restante, e uma tabela maior que o espaço abaixo do cabeçalho deixa a primeira página praticamente vazia.
+
+**Fundo de célula apaga borda fina.** Com `border-collapse: collapse`, o pluto pinta o fundo da célula por cima da borda compartilhada: um traço de 0,25pt some por completo, e a grade perde as linhas horizontais nas faixas com cor de fundo. Mover o fundo para o `tr`, redeclarar `border-top`/`border-bottom`, usar `background-clip: padding-box` ou `border-collapse: separate` não resolve; a borda precisa ter ao menos 0,5pt. Um `background-color` que só repete a cor da página deve ser removido, não compensado.
 
 **O pluto não converte JPEG CMYK.** A imagem sai com as cores trocadas, sem erro nem aviso; o chrome converte e mascara o problema. `EntityConfiguration#logo_base64_data_uri` repassa os bytes originais do brasão, sem normalizar o colorspace, e o `EntityLogoUploader` aceita JPEG — um brasão CMYK sai errado no pluto. É lacuna conhecida, a corrigir em `EntityConfiguration#fetch_logo_data` (normalizar para sRGB; o `mini_magick` já está no `Gemfile.lock`).
 

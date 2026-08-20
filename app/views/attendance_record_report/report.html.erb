@@ -55,7 +55,10 @@
 
   td,
   th {
-    border: 0.25pt solid #000000;
+    /* 0,5pt é a espessura mínima que o motor pluto preserva: com border-collapse ele pinta
+       o fundo da célula sobre a borda compartilhada, e um traço mais fino some por completo,
+       deixando a grade sem as linhas horizontais. */
+    border: 0.5pt solid #000000;
     padding: 2pt 0;
     text-align: center;
     vertical-align: middle;
@@ -125,11 +128,9 @@
     white-space: nowrap;
   }
 
-  .grid .head th,
-  .grid .head td {
-    background-color: #FFFFFF;
-  }
-
+  /* Sem fundo nas células do cabeçalho: o fundo da página já é branco e a zebra não
+     alcança estas linhas. Um background aqui é pintado por cima das bordas colapsadas
+     no motor pluto, apagando as linhas da grade. */
   .grid .head th {
     font-weight: bold;
   }
