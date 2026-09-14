@@ -17,6 +17,10 @@ class AttendanceRecordReportData
   # Número de colunas (frequências + eventos) impressas por página
   COLUMNS_BY_PAGE_COUNT = 40
 
+  # Prioridade da coluna dentro do mesmo dia: o menor valor é impresso primeiro
+  FREQUENCY_COLUMN_PRIORITY = 0
+  EVENT_COLUMN_PRIORITY = 1
+
   BASE_LEGEND = "Legenda: #{NOT_ENROLLED} - Não enturmado, #{EXEMPTED} - Dispensado da disciplina, " \
                 'FJ - Falta justificada'.freeze
 
@@ -44,6 +48,7 @@ class AttendanceRecordReportData
     @do_not_send_justified_absence = general_configuration.do_not_send_justified_absence
     @allow_active_search_frequency = general_configuration.allow_active_search_frequency
     @display_header_on_all_pages = general_configuration.display_header_on_all_reports_pages
+    @hide_no_school_events = general_configuration.hide_no_school_events_on_attendance_record_report
 
     # Sinalizam que o marcador já apareceu no relatório: uma vez incluído na legenda, ele não
     # volta a ser incluído nos blocos seguintes.
@@ -399,28 +404,30 @@ class AttendanceRecordReportData
 
     columns_slices.each_with_index do |columns_slice, slice_index|
       block = build_block(columns_slice)
-
-      next if block[:rows].empty?
-
       last_block = slice_index == columns_slices.size - 1
-      rows_by_page = students_by_page(block[:rows])
-      rows_slices = block[:rows].each_slice(rows_by_page).to_a
+
+      # Bloco sem nenhum aluno ocupa uma página sem a grade, só com a legenda
+      rows_slices = block[:rows].empty? ? [[]] : block[:rows].each_slice(students_by_page(block[:rows])).to_a
 
       rows_slices.each_with_index do |rows_slice, page_index|
         last_page_of_block = page_index == rows_slices.size - 1
         last_page = last_block && last_page_of_block
 
         pages << {
+          show_grid: rows_slice.any?,
           class_numbers: block[:class_numbers],
           days: block[:days],
           months: block[:months],
           rows: rows_slice,
           legend: block[:legend],
-          show_classes_given: last_page,
+          show_classes_given: last_page && rows_slice.any?,
           extra_school_events_text: (extra_school_events_text if last_page)
         }
       end
     end
+
+    # Sem nenhuma coluna a imprimir, o relatório sai com uma página só com o cabeçalho e as assinaturas
+    pages << empty_page if pages.empty?
 
     pages.each_with_index do |page, index|
       page[:show_report_header] = @display_header_on_all_pages || index.zero?
@@ -430,17 +437,54 @@ class AttendanceRecordReportData
     pages
   end
 
-  # Frequências e eventos ordenados por data; no empate a frequência vem antes do evento.
-  # O fatiamento por página acontece sobre esta lista completa: frequências fora de etapa ou
-  # em dia não letivo ocupam posição no bloco, mas não geram coluna.
+  def empty_page
+    {
+      show_grid: false,
+      class_numbers: [],
+      days: [],
+      months: [],
+      rows: [],
+      legend: nil,
+      show_classes_given: false,
+      extra_school_events_text: nil
+    }
+  end
+
+  # Colunas ordenadas por dia. Dentro do dia vêm as aulas, por turno, número da aula e id, e depois o evento,
+  # que não tem número de aula. O turno vem antes porque, em turma de período integral, o mesmo número de aula
+  # existe em mais de um turno; o `to_i` cobre a frequência geral, que não tem turno nem número de aula.
+  # O fatiamento por página acontece sobre esta lista: frequências fora de etapa ou em dia não letivo ocupam
+  # posição no bloco, mas não geram coluna.
   def sorted_columns
     frequency_columns = @printable_daily_frequencies.map { |daily_frequency|
-      { type: :frequency, date: daily_frequency.frequency_date, record: daily_frequency }
+      {
+        type: :frequency,
+        date: daily_frequency.frequency_date,
+        record: daily_frequency,
+        sort_key: [
+          daily_frequency.frequency_date,
+          FREQUENCY_COLUMN_PRIORITY,
+          daily_frequency.period.to_i,
+          daily_frequency.class_number.to_i,
+          daily_frequency.id
+        ]
+      }
     }
 
-    event_columns = @events.map { |event| { type: :event, date: event[:date], record: event } }
+    event_columns = displayable_events.map { |event|
+      { type: :event, date: event[:date], record: event, sort_key: [event[:date], EVENT_COLUMN_PRIORITY, 0, 0, 0] }
+    }
 
-    (frequency_columns + event_columns).sort_by { |column| [column[:date], column[:type] == :event ? 1 : 0] }
+    (frequency_columns + event_columns).sort_by { |column| column[:sort_key] }
+  end
+
+  # Com a ocultação ligada, o evento não letivo sai só das colunas: @no_school_days continua com todos os
+  # eventos, porque é ele que descarta a frequência lançada em dia não letivo — sem isso ela seria impressa
+  # no lugar do evento oculto.
+  def displayable_events
+    return @events unless @hide_no_school_events
+
+    @events.reject { |event| event[:type].eql?(EventTypes::NO_SCHOOL) }
   end
 
   def build_block(columns_slice)
@@ -489,6 +533,7 @@ class AttendanceRecordReportData
 
       student_row = (students[student_enrollment_classroom.id] ||= new_student_row)
       student_row[:name] = student.to_s
+      student_row[:social_name] = student.social_name
       student_row[:dependence] ||= student_has_dependence?(student_enrollment, daily_frequency)
       student_row[:sequence] ||= student_enrollment_classroom.sequence if @show_inactive_enrollments
       @any_student_with_dependence ||= student_row[:dependence]

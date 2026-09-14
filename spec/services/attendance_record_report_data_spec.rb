@@ -24,7 +24,8 @@ RSpec.describe AttendanceRecordReportData, type: :service do
       show_inactive_enrollments: false,
       do_not_send_justified_absence: false,
       allow_active_search_frequency: false,
-      display_header_on_all_reports_pages: false
+      display_header_on_all_reports_pages: false,
+      hide_no_school_events_on_attendance_record_report: false
     )
     allow(current_user).to receive(:current_role_is_admin_or_employee?).and_return(false)
   end
@@ -62,7 +63,7 @@ RSpec.describe AttendanceRecordReportData, type: :service do
     dates
   end
 
-  def create_daily_frequency(date:, class_number: 1)
+  def create_daily_frequency(date:, class_number: 1, period: classroom.period)
     create(
       :daily_frequency,
       classroom: classroom,
@@ -70,8 +71,16 @@ RSpec.describe AttendanceRecordReportData, type: :service do
       school_calendar: school_calendar,
       frequency_date: date,
       class_number: class_number,
-      period: classroom.period
+      period: period
     )
+  end
+
+  # Frequência com a presença do aluno lançada: sem nenhum lançamento a frequência não é impressa.
+  def create_attended_frequency(student:, date:, class_number: 1, period: classroom.period)
+    daily_frequency = create_daily_frequency(date: date, class_number: class_number, period: period)
+    create(:daily_frequency_student, daily_frequency: daily_frequency, student: student, present: true)
+
+    daily_frequency
   end
 
   def build_data(daily_frequencies:, enrollments:, events: [], second_teacher_signature: 'false')
@@ -350,6 +359,181 @@ RSpec.describe AttendanceRecordReportData, type: :service do
     end
   end
 
+  describe 'columns order' do
+    let!(:enrollment) { enroll_student(name: 'Ana') }
+
+    def attended_frequency(date, class_number, period: classroom.period)
+      create_attended_frequency(student: enrollment[:student], date: date, class_number: class_number, period: period)
+    end
+
+    def school_event(date)
+      {
+        date: date,
+        legend: 'E',
+        description: 'Evento',
+        type: EventTypes::EXTRA_SCHOOL_WITHOUT_FREQUENCY,
+        coverage: 'by_classroom'
+      }
+    end
+
+    it 'prints the lessons of the same day in ascending order of class number' do
+      # Aulas do mesmo dia lançadas fora de ordem numérica
+      daily_frequencies = [7, 9, 1, 3].map { |class_number| attended_frequency(first_date, class_number) }
+
+      data = build_data(daily_frequencies: daily_frequencies, enrollments: [enrollment])
+
+      expect(data[:pages].first[:class_numbers]).to eq(%w[1 3 7 9])
+    end
+
+    it 'prints the lessons of a full-time classroom by period before the class number' do
+      # A ordem de criação difere tanto da ordem por turno quanto da ordem só por número da aula
+      daily_frequencies = [
+        attended_frequency(first_date, 3, period: Periods::MATUTINAL),
+        attended_frequency(first_date, 1, period: Periods::VESPERTINE),
+        attended_frequency(first_date, 1, period: Periods::MATUTINAL)
+      ]
+
+      data = build_data(daily_frequencies: daily_frequencies, enrollments: [enrollment])
+
+      expect(data[:pages].first[:class_numbers]).to eq(%w[1 3 1])
+    end
+
+    it 'prints the event after the lessons of the day' do
+      daily_frequencies = [3, 1].map { |class_number| attended_frequency(first_date, class_number) }
+
+      data = build_data(
+        daily_frequencies: daily_frequencies,
+        enrollments: [enrollment],
+        events: [school_event(first_date)]
+      )
+      page = data[:pages].first
+
+      expect(page[:class_numbers]).to eq(['1', '3', ''])
+      expect(page[:rows].first[:cells]).to eq(['.', '.', 'E'])
+    end
+
+    it 'keeps every column of a day together, with the event after the lessons of its own day' do
+      daily_frequencies = [
+        attended_frequency(first_date, 3),
+        attended_frequency(first_date, 1),
+        attended_frequency(second_date, 4),
+        attended_frequency(second_date, 2)
+      ]
+
+      data = build_data(
+        daily_frequencies: daily_frequencies,
+        enrollments: [enrollment],
+        events: [school_event(first_date)]
+      )
+      page = data[:pages].first
+
+      expect(page[:class_numbers]).to eq(['1', '3', '', '2', '4'])
+      expect(page[:days]).to eq(
+        [first_date, first_date, first_date, second_date, second_date].map { |date| date.day.to_s }
+      )
+    end
+  end
+
+  describe 'no-school days hiding' do
+    let!(:enrollment) { enroll_student(name: 'Ana') }
+    let(:no_school_event) do
+      { date: second_date, legend: 'E', description: 'Feriado', type: EventTypes::NO_SCHOOL, coverage: 'by_classroom' }
+    end
+    let(:school_event) do
+      {
+        date: first_date,
+        legend: 'P',
+        description: 'Passeio',
+        type: EventTypes::EXTRA_SCHOOL_WITHOUT_FREQUENCY,
+        coverage: 'by_classroom'
+      }
+    end
+
+    context 'when the configuration keeps no-school days visible' do
+      it 'prints the no-school event column and its legend' do
+        daily_frequency = create_attended_frequency(student: enrollment[:student], date: first_date)
+
+        data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment], events: [no_school_event])
+        page = data[:pages].first
+
+        expect(page[:days]).to eq([first_date.day.to_s, second_date.day.to_s])
+        expect(page[:rows].first[:cells]).to eq(['.', 'E'])
+        expect(page[:legend]).to include('E - Feriado')
+      end
+    end
+
+    context 'when the configuration hides no-school days' do
+      before { GeneralConfiguration.current.update!(hide_no_school_events_on_attendance_record_report: true) }
+
+      it 'removes the no-school day column and its legend' do
+        daily_frequency = create_attended_frequency(student: enrollment[:student], date: first_date)
+
+        data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment], events: [no_school_event])
+        page = data[:pages].first
+
+        expect(page[:days]).to eq([first_date.day.to_s])
+        expect(page[:legend]).to_not include('E - Feriado')
+      end
+
+      it 'keeps school events visible' do
+        daily_frequency = create_attended_frequency(student: enrollment[:student], date: first_date)
+
+        data = build_data(
+          daily_frequencies: [daily_frequency],
+          enrollments: [enrollment],
+          events: [no_school_event, school_event]
+        )
+        page = data[:pages].first
+
+        expect(page[:days]).to eq([first_date.day.to_s, first_date.day.to_s])
+        expect(page[:rows].first[:cells]).to eq(['.', 'P'])
+      end
+
+      it 'keeps the whole no-school day hidden when a frequency was recorded on it' do
+        daily_frequencies = [first_date, second_date].map do |date|
+          create_attended_frequency(student: enrollment[:student], date: date)
+        end
+
+        data = build_data(daily_frequencies: daily_frequencies, enrollments: [enrollment], events: [no_school_event])
+
+        expect(data[:pages].first[:days]).to eq([first_date.day.to_s])
+        expect(data[:classes_given]).to eq(2)
+      end
+
+      it 'fills the page with 40 visible columns, without counting the hidden no-school event' do
+        dates = school_days(40)
+        daily_frequencies = dates.map { |date| create_attended_frequency(student: enrollment[:student], date: date) }
+        # Sábado dentro do período: o evento não coincide com nenhuma aula
+        saturday = (dates.first..dates.last).find(&:saturday?)
+
+        data = build_data(
+          daily_frequencies: daily_frequencies,
+          enrollments: [enrollment],
+          events: [no_school_event.merge(date: saturday)]
+        )
+
+        expect(data[:pages].size).to eq(1)
+        expect(data[:pages].first[:class_numbers].size).to eq(40)
+      end
+    end
+  end
+
+  describe 'students per page with social names' do
+    it 'reduces the students per page even when the period has no event column' do
+      # O nome social quebra a célula do nome em duas linhas: cada dois alunos com nome social
+      # tiram um aluno da página
+      stub_const("#{described_class}::STUDENTS_BY_PAGE_COUNT", 4)
+      enrollments = 4.times.map do |index|
+        enroll_student(name: "Aluno #{index}", sequence: index, social_name: index < 2 ? "Social #{index}" : nil)
+      end
+      daily_frequency = create_attended_frequency(student: enrollments.first[:student], date: first_date)
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: enrollments)
+
+      expect(data[:pages].map { |page| page[:rows].size }).to eq([3, 1])
+    end
+  end
+
   describe 'pagination' do
     it 'breaks into a new page every 40 columns' do
       enrollment = enroll_student(name: 'Ana')
@@ -401,6 +585,46 @@ RSpec.describe AttendanceRecordReportData, type: :service do
 
       expect(data[:pages].first[:rows].size).to eq(26)
       expect(data[:second_teacher_signature]).to eq(true)
+    end
+
+    it 'prints a page without the grid, only with the legend, for a block without students' do
+      student = create(:student)
+      daily_frequency = create_attended_frequency(student: student, date: first_date)
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: [])
+      page = data[:pages].first
+
+      expect(data[:pages].size).to eq(1)
+      expect(page[:show_grid]).to eq(false)
+      expect(page[:rows]).to eq([])
+      expect(page[:legend]).to eq(described_class::BASE_LEGEND)
+      expect(page[:show_classes_given]).to eq(false)
+      expect(page[:number]).to eq('Página 1 de 1')
+    end
+
+    it 'prints a single page with only the header and the signatures when there is no column to print' do
+      enrollment = enroll_student(name: 'Ana')
+      # Frequência sem nenhum lançamento não vira coluna
+      daily_frequency = create_daily_frequency(date: first_date)
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment])
+
+      expect(data[:pages]).to eq(
+        [
+          {
+            show_grid: false,
+            class_numbers: [],
+            days: [],
+            months: [],
+            rows: [],
+            legend: nil,
+            show_classes_given: false,
+            extra_school_events_text: nil,
+            show_report_header: true,
+            number: 'Página 1 de 1'
+          }
+        ]
+      )
     end
   end
 

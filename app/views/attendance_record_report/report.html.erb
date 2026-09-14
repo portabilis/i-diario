@@ -157,13 +157,15 @@
 
   /* Legenda, observações e assinaturas.
      A legenda ocupa uma faixa fixa logo acima das assinaturas e cresce para baixo dentro
-     dela, de modo que uma legenda de duas linhas não avance sobre a lista de alunos. */
+     dela, de modo que uma legenda longa não avance sobre a lista de alunos. A altura
+     comporta exatamente duas linhas: o que passar disso é cortado inteiro, sem deixar o
+     topo de uma terceira linha visível sobre as assinaturas. */
   .legend {
     position: absolute;
-    bottom: <%= 10 + bottom_offset %>pt;
+    bottom: <%= 11.6 + bottom_offset %>pt;
     left: 0;
     right: 0;
-    height: 20pt;
+    height: 18.4pt;
     overflow: hidden;
   }
 
@@ -253,6 +255,7 @@
       </table>
     <% end %>
 
+    <% if page[:show_grid] %>
     <table class="grid" aria-hidden="true">
       <colgroup>
         <col class="sequence-column">
@@ -295,12 +298,15 @@
         </tr>
       <% end %>
     </table>
+    <% end %>
 
     <% if page[:extra_school_events_text].present? %>
       <div class="extra-school-events"><%= page[:extra_school_events_text] %></div>
     <% end %>
 
-    <div class="legend"><%= page[:legend] %></div>
+    <% if page[:legend] %>
+      <div class="legend"><%= page[:legend] %></div>
+    <% end %>
 
     <% if @report_data[:any_student_with_dependence] %>
       <div class="dependence-note">* Alunos cursando dependência</div>
