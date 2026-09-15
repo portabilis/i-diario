@@ -30,14 +30,14 @@ RSpec.describe ExamRecordReportData, type: :service do
   end
 
   # Cria um aluno enturmado na turma e devolve o formato consumido pelo relatório.
-  def enroll_student(name:, social_name: nil, left_at: '')
+  def enroll_student(name:, social_name: nil, joined_at: "#{year}-01-01", left_at: '')
     student = create(:student, name: name, social_name: social_name)
     student_enrollment = create(:student_enrollment, student: student)
     student_enrollment_classroom = create(
       :student_enrollment_classroom,
       student_enrollment: student_enrollment,
       classrooms_grade: classrooms_grade,
-      joined_at: "#{year}-01-01",
+      joined_at: joined_at,
       left_at: left_at
     )
 
@@ -70,6 +70,39 @@ RSpec.describe ExamRecordReportData, type: :service do
       student: student,
       teacher_id: teacher.id
     )
+  end
+
+  def build_recovery_diary_record(scores_by_student, recorded_at:)
+    # A nota máxima da recuperação vem da configuração de avaliação, que precisa existir antes.
+    test_setting
+
+    recovery_diary_record = build(:recovery_diary_record, classroom: classroom, discipline: discipline,
+                                                          recorded_at: recorded_at, teacher_id: teacher.id)
+    recovery_diary_record.current_user = create(:user, current_classroom_id: classroom.id)
+    scores_by_student.each do |student, score|
+      recovery_diary_record.students.build(student: student, score: score)
+    end
+
+    recovery_diary_record
+  end
+
+  def create_avaliation_recovery(daily_note, scores_by_student)
+    recovery_diary_record = build_recovery_diary_record(scores_by_student, recorded_at: daily_note.avaliation.test_date)
+    avaliation_recovery_diary_record = build(
+      :avaliation_recovery_diary_record,
+      avaliation: daily_note.avaliation,
+      recovery_diary_record: recovery_diary_record
+    )
+    recovery_diary_record.avaliation_recovery_diary_record = avaliation_recovery_diary_record
+    avaliation_recovery_diary_record.save!
+
+    recovery_diary_record
+  end
+
+  def create_school_term_recovery(scores_by_student)
+    recovery_diary_record = build_recovery_diary_record(scores_by_student, recorded_at: step.start_at + 1.day)
+
+    create(:school_term_recovery_diary_record, recovery_diary_record: recovery_diary_record, step: step)
   end
 
   def build_data(daily_notes:, info_students:, complementary_exams: [], school_term_recoveries: [],
@@ -207,11 +240,14 @@ RSpec.describe ExamRecordReportData, type: :service do
     it 'prints the average only on the last block' do
       daily_notes = Array.new(11) { |index| create_daily_note(description: "Prova #{index + 1}") }
       info_students = [enroll_student(name: 'Aluno A')]
+      daily_notes.each do |daily_note|
+        create(:daily_note_student, daily_note: daily_note, student: info_students.first[:student], note: 8.0)
+      end
 
       data = build_data(daily_notes: daily_notes, info_students: info_students)
 
       expect(data[:pages].first[:rows].first[:average]).to eq('-')
-      expect(data[:pages].second[:rows].first[:average]).to_not eq('-')
+      expect(data[:pages].second[:rows].first[:average]).to eq('8.0')
     end
 
     it 'marks a student without a launched score as not enrolled' do
@@ -304,6 +340,153 @@ RSpec.describe ExamRecordReportData, type: :service do
       rows = build_data(daily_notes: [daily_note], info_students: info_students)[:pages].first[:rows]
 
       expect(rows.first[:scores]).to eq([StudentSituationMarkers::EXEMPTED])
+    end
+  end
+
+  describe 'avaliation recovery' do
+    it 'prints the recovery right after its avaliation for a student enrolled on the recovery date' do
+      daily_note = create_daily_note(description: 'Prova 1')
+      info_students = [enroll_student(name: 'Aluno A')]
+      student = info_students.first[:student]
+      create(:daily_note_student, daily_note: daily_note, student: student, note: 4.0)
+      create_avaliation_recovery(daily_note, student => 7.0)
+
+      page = build_data(daily_notes: [daily_note], info_students: info_students)[:pages].first
+
+      expect(page[:exam_headers].map { |exam_header| exam_header[:title] }).to eq(
+        [daily_note.avaliation.to_s, "Rec. #{daily_note.avaliation}"]
+      )
+      expect(page[:rows].first[:scores]).to eq(['4,0', '7,0'])
+    end
+
+    it 'marks the recovery as not enrolled for a student who joined the classroom after the recovery date' do
+      daily_note = create_daily_note(description: 'Prova 1')
+      enrolled_student = enroll_student(name: 'Aluno A')
+      late_student = enroll_student(name: 'Aluno B', joined_at: (Date.current + 1.day).to_s)
+      create(:daily_note_student, daily_note: daily_note, student: late_student[:student], note: 5.0)
+      create_avaliation_recovery(daily_note, enrolled_student[:student] => 7.0)
+
+      rows = build_data(daily_notes: [daily_note], info_students: [enrolled_student, late_student])[:pages].first[:rows]
+
+      expect(rows.second[:scores]).to eq(['5,0', StudentSituationMarkers::NOT_ENROLLED])
+    end
+  end
+
+  describe 'school term recovery' do
+    let(:classroom) do
+      create(
+        :classroom,
+        :with_classroom_semester_steps,
+        :with_teacher_discipline_classroom,
+        :score_type_numeric_and_concept_create_rule,
+        discipline: discipline
+      )
+    end
+
+    it 'prints the score, a blank cell for an enrolled student without score and the marker for the others' do
+      daily_note = create_daily_note(description: 'Prova 1')
+      student_with_score = enroll_student(name: 'Aluno A')
+      student_without_score = enroll_student(name: 'Aluno B')
+      student_not_enrolled = enroll_student(name: 'Aluno C', joined_at: (step.start_at + 2.days).to_s)
+      school_term_recovery = create_school_term_recovery(student_with_score[:student] => 9.0)
+
+      rows = build_data(
+        daily_notes: [daily_note],
+        info_students: [student_with_score, student_without_score, student_not_enrolled],
+        school_term_recoveries: [school_term_recovery]
+      )[:pages].first[:rows]
+
+      expect(rows.first(3).map { |row| row[:scores].last }).to eq(
+        ['9,0', '', StudentSituationMarkers::NOT_ENROLLED]
+      )
+    end
+  end
+
+  describe 'active search' do
+    def create_active_search(info_student, start_date:, end_date: nil, status: ActiveSearchStatus::IN_PROGRESS)
+      create(
+        :active_search,
+        student_enrollment: info_student[:student_enrollment],
+        start_date: start_date,
+        end_date: end_date,
+        status: status
+      )
+    end
+
+    it 'marks a student in an active search in progress and adds the marker to the legend' do
+      daily_note = create_daily_note(description: 'Prova 1')
+      info_students = [enroll_student(name: 'Aluno A')]
+      create_active_search(info_students.first, start_date: Date.current - 1.day)
+
+      data = build_data(daily_notes: [daily_note], info_students: info_students)
+
+      expect(data[:pages].first[:rows].first[:scores]).to eq([StudentSituationMarkers::ACTIVE_SEARCH])
+      expect(data[:legend]).to eq(
+        'Legendas: N - Não enturmado, D - Dispensado da avaliação ou da disciplina, BA - Aluno em Busca Ativa'
+      )
+    end
+
+    it 'marks a student whose finished active search ends on the avaliation date' do
+      daily_note = create_daily_note(description: 'Prova 1')
+      info_students = [enroll_student(name: 'Aluno A')]
+      create_active_search(
+        info_students.first,
+        start_date: Date.current - 5.days,
+        end_date: Date.current,
+        status: ActiveSearchStatus::RETURN
+      )
+
+      rows = build_data(daily_notes: [daily_note], info_students: info_students)[:pages].first[:rows]
+
+      expect(rows.first[:scores]).to eq([StudentSituationMarkers::ACTIVE_SEARCH])
+    end
+
+    it 'does not mark a student whose finished active search ended before the avaliation date' do
+      daily_note = create_daily_note(description: 'Prova 1')
+      info_students = [enroll_student(name: 'Aluno A')]
+      create_active_search(
+        info_students.first,
+        start_date: Date.current - 5.days,
+        end_date: Date.current - 1.day,
+        status: ActiveSearchStatus::RETURN
+      )
+
+      data = build_data(daily_notes: [daily_note], info_students: info_students)
+
+      expect(data[:pages].first[:rows].first[:scores]).to eq([StudentSituationMarkers::NOT_ENROLLED])
+      expect(data[:legend]).to eq('Legendas: N - Não enturmado, D - Dispensado da avaliação ou da disciplina')
+    end
+  end
+
+  describe 'transferred note' do
+    def create_transferred_note(daily_note, student, note)
+      create(
+        :daily_note_student,
+        daily_note: daily_note,
+        student: student,
+        note: note,
+        transfer_note: create(:transfer_note, :with_teacher_discipline_classroom)
+      )
+    end
+
+    it 'marks as not enrolled a transferred note without a launched value' do
+      daily_note = create_daily_note(description: 'Prova 1')
+      info_students = [enroll_student(name: 'Aluno A')]
+      create_transferred_note(daily_note, info_students.first[:student], nil)
+
+      rows = build_data(daily_notes: [daily_note], info_students: info_students)[:pages].first[:rows]
+
+      expect(rows.first[:scores]).to eq([StudentSituationMarkers::NOT_ENROLLED])
+    end
+
+    it 'prints a transferred zero' do
+      daily_note = create_daily_note(description: 'Prova 1')
+      info_students = [enroll_student(name: 'Aluno A')]
+      create_transferred_note(daily_note, info_students.first[:student], 0.0)
+
+      rows = build_data(daily_notes: [daily_note], info_students: info_students)[:pages].first[:rows]
+
+      expect(rows.first[:scores]).to eq(['0,0'])
     end
   end
 

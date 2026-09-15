@@ -4,10 +4,9 @@
 %>
 
 <style>
-  /* As margens do gerador anterior eram de 5mm nos quatro lados. A margem inferior é declarada
-     menor aqui apenas para caber a cauda das letras da linha de assinatura, que no gerador
-     anterior era desenhada logo abaixo do limite da área útil. O conteúdo continua começando e
-     terminando nas mesmas posições. */
+  /* A área útil tem 5mm de margem nos quatro lados. A margem inferior é declarada com 3mm apenas
+     para caber a cauda das letras da linha de assinatura, desenhada logo abaixo do limite dessa
+     área; o conteúdo começa e termina nas posições da área de 5mm. */
   @page {
     size: A4 landscape;
     margin: 5mm 5mm 3mm;
@@ -26,12 +25,16 @@
     print-color-adjust: exact;
   }
 
-  /* Altura útil da página: A4 paisagem (594,96pt) menos as margens declaradas acima. Esta
-     área é 5,67pt mais alta que a do gerador anterior por causa da margem inferior reduzida; o
-     espaço extra fica vazio, abaixo da linha de assinatura. */
+  /* Altura útil da página: A4 paisagem (594,96pt) menos as margens declaradas acima. Os 5,67pt
+     que a margem inferior reduzida acrescenta ficam vazios, abaixo da linha de assinatura.
+     A altura é mínima, não fixa: a paginação é por quantidade de alunos, e uma página cujos
+     nomes e títulos quebram em várias linhas passa da área útil. Nesse caso a grade continua na
+     folha seguinte, em vez de ter as últimas linhas cortadas. O `overflow: hidden` não recorta
+     nada com altura mínima; ele fica porque, sem ele, o motor desloca o conteúdo em frações de
+     ponto. */
   .page {
     position: relative;
-    height: 572.29pt;
+    min-height: 572.29pt;
     overflow: hidden;
     page-break-after: always;
     break-after: page;
@@ -115,9 +118,8 @@
     border-top: none;
   }
 
-  /* Um valor mais largo que a coluna era quebrado e cortado na altura da linha pelo gerador
-     anterior, de modo que só a primeira linha aparecia. Sem este recorte o texto excedente
-     atravessaria a borda da célula. */
+  /* Um valor mais largo que a coluna mostra só a primeira linha. Sem este recorte o texto
+     excedente atravessaria a borda da célula. */
   .report-header .value span {
     display: block;
     height: 11.9pt;
@@ -152,19 +154,17 @@
   .grid th {
     font-size: 8pt;
     line-height: 9.52pt;
-    /* As células da grade alinham o texto pelo topo, como no gerador anterior: na linha de
-       cabeçalho, "Nº" e "Nome do aluno" acompanham a primeira linha das descrições das
-       avaliações em vez de ficarem centralizados. A declaração se repete nas regras mais
+    /* As células da grade alinham o texto pelo topo: na linha de cabeçalho, "Nº" e "Nome do
+       aluno" acompanham a primeira linha das descrições das avaliações em vez de ficarem
+       centralizados. A declaração se repete nas regras mais
        específicas porque só nelas o alinhamento chega às células correspondentes. */
     vertical-align: top;
-    /* No gerador anterior a coluna de 55pt tinha 2pt de padding de cada lado, mas ele tolerava
-       um pequeno excesso antes de quebrar a palavra — imprimiu inteira uma descrição de 51,57pt
-       e quebrou outra a partir de 51,97pt. Aqui a borda é descontada da largura e não há
-       tolerância nenhuma, então o padding horizontal deixa a área de texto com 51,8pt, dentro
-       dessa faixa, e as descrições longas quebram nos mesmos pontos do relatório impresso. */
+    /* A borda é descontada da largura da coluna de 55pt e o motor não tolera excesso antes de
+       quebrar a palavra. O padding horizontal deixa a área de texto com 51,8pt: uma descrição de
+       51,57pt sai inteira numa linha e uma de 51,97pt quebra. */
     padding: 2.31pt 1.35pt 1.19pt;
-    /* O gerador anterior quebrava no meio da palavra quando ela não cabia na coluna; sem isto
-       uma descrição longa de avaliação vaza da célula em vez de quebrar. */
+    /* Palavra que não cabe na coluna quebra no meio; sem isto uma descrição longa de avaliação
+       vaza da célula em vez de quebrar. */
     word-wrap: break-word;
     overflow-wrap: break-word;
   }
@@ -207,10 +207,9 @@
     line-height: 9.24pt;
   }
 
-  /* A coluna do nome ocupa o espaço que sobra, como no gerador anterior. Um nome que não caiba
-     — em geral a segunda linha de quem tem nome social — quebra e aumenta a altura da linha,
-     também como antes: lá cada linha de nome mede 9,25pt, e a linha de aluno com nome em duas
-     linhas fecha em 22,5pt. */
+  /* A coluna do nome ocupa o espaço que sobra. Um nome que não caiba — em geral a segunda linha
+     de quem tem nome social — quebra e aumenta a altura da linha: cada linha de nome mede
+     9,25pt, e a linha de aluno com nome em duas linhas fecha em 22,5pt. */
   .grid .student-name {
     text-align: left;
     vertical-align: top;
@@ -227,12 +226,11 @@
   col.average-column { width: 30pt; }
 
   /* Legenda, observação de dependência e assinaturas.
-     O gerador anterior posicionava estes textos pela linha de base (`draw_text`), medida a
-     partir da base da área útil; o CSS posiciona a borda inferior da caixa, que fica 1,56pt
-     abaixo da linha de base no corpo 8. Somando a margem inferior reduzida, as posições
-     originais (assinaturas em 0, legenda em 17 e observação de dependência em 32) viram os
-     valores abaixo.
-     A legenda era escrita em uma única linha e não quebrava. */
+     As linhas de base ficam a 0pt (assinaturas), 17pt (legenda) e 32pt (observação de
+     dependência) da base da área útil de 5mm. O CSS posiciona a borda inferior da caixa, que
+     fica 1,56pt abaixo da linha de base no corpo 8, e a margem inferior reduzida entra na conta;
+     daí os valores abaixo.
+     A legenda ocupa uma única linha e não quebra. */
   .legend {
     position: absolute;
     bottom: 20.90pt;
@@ -265,7 +263,7 @@
   .date-signature-label { left: 559pt; }
   .date-signature-line { left: 581pt; }
 
-  /* A numeração vinha de um `text_box`, que ancora o topo do texto e não a linha de base. */
+  /* A numeração é posicionada pelo topo do texto, e não pela linha de base como as assinaturas. */
   .page-number {
     position: absolute;
     bottom: 4.15pt;
@@ -280,7 +278,7 @@
     <% if page[:show_report_header] %>
       <%# As tabelas ficam fora da árvore de acessibilidade porque o gerador de PDF cria uma tag
           estruturada por célula, o que multiplica o tamanho do arquivo sem alterar o impresso.
-          O texto continua selecionável e o gerador anterior também não produzia tags. %>
+          O texto continua selecionável. %>
       <table class="report-header" aria-hidden="true">
         <colgroup>
           <col class="logo-column">
@@ -325,7 +323,7 @@
 
     <table class="grid" aria-hidden="true">
       <%# A coluna "Rec. geral" fica logo depois das avaliações preenchidas, antes das colunas
-          vazias de preenchimento — a mesma ordem em que o gerador anterior montava a linha. %>
+          vazias de preenchimento. %>
       <colgroup>
         <col class="sequence-column">
         <col>

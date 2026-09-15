@@ -1,11 +1,9 @@
-# Monta todos os dados do relatório de registro de avaliações numéricas já paginados e prontos
-# para a view HTML, substituindo a montagem que era feita direto em células do Prawn.
+# Monta os dados do relatório de registro de avaliações numéricas já paginados e prontos para a
+# view HTML.
 #
-# A estrutura de decisão de cada célula é a mesma do gerador anterior (objetos nulos, ordem das
-# condições, quirks de numeração e preenchimento). O que muda é a origem dos dados: tudo que era
-# consultado dentro do laço de células — dispensas, busca ativa, dependências, lançamentos,
-# recuperações e vigência da enturmação — vem de índices montados uma única vez, o que elimina
-# o N+1 que respondia por cerca de metade do tempo de emissão.
+# O que cada célula consulta — dispensas, busca ativa, dependências, lançamentos, recuperações e
+# vigência da enturmação — vem de índices montados uma única vez por emissão, e não de consultas
+# dentro do laço de alunos e colunas.
 class ExamRecordReportData
   include ActionView::Helpers::NumberHelper
   include StudentSituationMarkers
@@ -44,8 +42,8 @@ class ExamRecordReportData
 
     @display_header_on_all_pages = GeneralConfiguration.current.display_header_on_all_reports_pages
 
-    # Sinalizam a inclusão dos marcadores na legenda. No gerador anterior eram flags de instância
-    # que nunca voltavam a ser reiniciadas, então valem para o relatório inteiro.
+    # Sinalizam a inclusão dos marcadores na legenda e valem para o relatório inteiro: um único
+    # aluno em qualquer página inclui o marcador na legenda de todas.
     @active_search = false
     @any_student_with_dependence = false
   end
@@ -277,8 +275,8 @@ class ExamRecordReportData
   end
 
   # Vigência das enturmações do aluno na turma do relatório, com as datas convertidas uma única
-  # vez. `left_at` é uma coluna de texto que guarda string vazia quando não há saída, e o
-  # gerador anterior tratava a data de saída como limite exclusivo.
+  # vez. `left_at` é uma coluna de texto que guarda string vazia quando não há saída, e a data de
+  # saída é limite exclusivo: no dia da saída o aluno já não está enturmado.
   def build_enrollment_periods_index
     @enrollment_periods = Hash.new { |hash, key| hash[key] = [] }
 
@@ -408,7 +406,8 @@ class ExamRecordReportData
 
     {
       exam_headers: exam_headers,
-      # O preenchimento de colunas vazias ignora a coluna "Rec. geral", como no gerador anterior.
+      # O preenchimento de colunas vazias não conta a coluna "Rec. geral": o bloco sempre soma 10
+      # colunas de avaliação.
       empty_headers_count: EXAMS_BY_BLOCK_COUNT - exam_headers.count,
       students: students,
       rows: build_rows(students, last_block)
@@ -529,16 +528,16 @@ class ExamRecordReportData
   end
 
   # Nos objetos nulos, `recovery_note` devolve a nota atribuída em `set_student_score` ou o
-  # próprio marcador. Num lançamento real, o método do model refazia a consulta da recuperação
-  # da avaliação — que é exatamente o registro já indexado aqui.
+  # próprio marcador. Num lançamento real, `DailyNoteStudent#recovery_note` consultaria a
+  # recuperação da avaliação por aluno; o registro é o mesmo que já está indexado aqui.
   def recovery_note_of(student_note, exam, student)
     return student_note.recovery_note unless student_note.is_a?(DailyNoteStudent)
 
     @recovery_diary_record_students[[exam.id, student.id]].try(&:score)
   end
 
-  # Nota vinda de transferência só vale quando existe valor lançado — inclusive zero. A
-  # comparação com zero é a do gerador anterior e é mantida para não mudar o impresso.
+  # Nota vinda de transferência só vale quando existe valor lançado, inclusive zero: `note?` é
+  # falso para 0.0, por isso a comparação explícita com zero.
   def student_transferred?(note_student)
     return note_student unless note_student.transfer_note_id
 
@@ -642,9 +641,8 @@ class ExamRecordReportData
     ).calculate(score)
   end
 
-  # O gerador anterior não protegia o divisor: com 75 ou mais alunos com nome social o valor
-  # chegava a zero e a emissão quebrava. O piso de 1 aluno por página evita o erro sem alterar
-  # nenhum caso que já funcionava.
+  # A redução por nome social zera a quantidade a partir de 75 alunos com nome social no bloco;
+  # o piso de 1 aluno por página impede o `each_slice(0)`.
   def students_by_page(students)
     students_with_social_name = students.count { |_id, student| student[:social_name].present? }
 
