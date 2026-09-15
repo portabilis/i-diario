@@ -74,4 +74,29 @@ RSpec.describe 'attendance_record_report/report', type: :view do
     expect(rendered).to include('<div class="extra-school-events-page">Feira: 10/02/2017</div>')
     expect(rendered.scan(/Página \d de 2/)).to eq(['Página 1 de 2', 'Página 2 de 2'])
   end
+
+  context 'when a student has a social name and the report has students taking dependence' do
+    let(:grid_page) do
+      super().merge(
+        rows: [
+          { sequence_label: '1', name: "Aninha \n Nome de registro: Ana", social_name: 'Aninha', dependence: true,
+            cells: %w[. F], absences: 1, frequency_percentage: '50%' },
+          { sequence_label: '2', name: 'Bruno', social_name: nil, dependence: false,
+            cells: %w[. .], absences: 0, frequency_percentage: nil }
+        ]
+      )
+    end
+    let(:report_data) { super().merge(any_student_with_dependence: true) }
+
+    it 'breaks the social name cell before the registered name' do
+      expect(rendered).to include('<td class="student-name" colspan="2">* Aninha<br />Nome de registro: Ana</td>')
+      expect(rendered).to include('<td class="student-name" colspan="2">Bruno</td>')
+    end
+
+    it 'prints the dependence note above the notes band only on the page that has the band' do
+      expect(rendered.scan(/class="dependence-note[^"]*"/)).to eq(
+        ['class="dependence-note above-extra-school-events"', 'class="dependence-note"']
+      )
+    end
+  end
 end

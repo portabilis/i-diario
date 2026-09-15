@@ -144,11 +144,22 @@
     padding: 2pt;
   }
 
+  /* O conteúdo da linha do aluno fica alinhado ao topo: quando o nome ocupa mais de uma linha, as
+     marcações acompanham a primeira, como no relatório impresso. */
+  .grid .student-row td {
+    vertical-align: top;
+  }
+
+  /* O nome quebra antes do nome de registro e por largura, como no relatório impresso, e as medidas
+     reproduzem as dele: 9,25pt por linha de texto e a mesma largura útil. Lá a célula soma 1pt de
+     tolerância à largura antes de quebrar, e aqui a borda ocupa o lado de dentro da célula; o
+     espaçamento lateral (1,5pt à esquerda, 1,15pt à direita) iguala o início do texto e essa largura.
+     Sem a compensação, um nome que lá cabe justo quebraria aqui e mudaria a altura da linha. */
   .grid .student-name {
     text-align: left;
-    padding: 2pt;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+    line-height: 9.25pt;
+    padding: 2pt 1.15pt 1.5pt 1.5pt;
+    white-space: normal;
   }
 
   col.sequence-column { width: 20pt; }
@@ -183,6 +194,11 @@
     position: absolute;
     bottom: <%= 45 + bottom_offset %>pt;
     left: 0;
+  }
+
+  /* Com as observações de eventos na página, o aviso fica acima da faixa delas, que vai de 30pt a 50pt. */
+  .dependence-note.above-extra-school-events {
+    bottom: <%= 50 + bottom_offset %>pt;
   }
 
   .signature {
@@ -287,7 +303,8 @@
       <% page[:rows].each do |row| %>
         <tr class="student-row">
           <td class="fixed-column"><%= row[:sequence_label] %></td>
-          <td class="student-name" colspan="2"><%= "#{'* ' if row[:dependence]}#{row[:name]}" %></td><%=
+          <td class="student-name" colspan="2"><%=
+            safe_join("#{'* ' if row[:dependence]}#{row[:name]}".split(/\s*\n\s*/), tag(:br)) %></td><%=
             cells_tag.call(row[:cells]) %>
           <td class="fixed-column"><%= row[:absences] %></td>
           <% if show_percentage %><td class="fixed-column"><%= row[:frequency_percentage] || '100%' %></td><% end %>
@@ -313,7 +330,9 @@
     <% end %>
 
     <% if @report_data[:any_student_with_dependence] %>
-      <div class="dependence-note">* Alunos cursando dependência</div>
+      <div class="dependence-note<%= ' above-extra-school-events' if page[:extra_school_events_text].present? %>">
+        * Alunos cursando dependência
+      </div>
     <% end %>
 
     <% if @report_data[:second_teacher_signature] %>
