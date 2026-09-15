@@ -111,9 +111,10 @@ RSpec.describe AttendanceRecordReportData, type: :service do
                                        student: enrollment[:student], present: true)
       create(:daily_frequency_student, daily_frequency: absent_frequency,
                                        student: enrollment[:student], present: false)
+      justification = create(:absence_justifications_student, student: enrollment[:student])
       create(:daily_frequency_student, daily_frequency: justified_frequency,
                                        student: enrollment[:student], present: false,
-                                       absence_justification_student_id: 1)
+                                       absence_justification_student_id: justification.id)
 
       data = build_data(
         daily_frequencies: [present_frequency, absent_frequency, justified_frequency],
@@ -133,10 +134,11 @@ RSpec.describe AttendanceRecordReportData, type: :service do
       GeneralConfiguration.current.update!(do_not_send_justified_absence: true)
       enrollment = enroll_student(name: 'Ana')
       justified_frequency = create_daily_frequency(date: first_date)
+      justification = create(:absence_justifications_student, student: enrollment[:student])
 
       create(:daily_frequency_student, daily_frequency: justified_frequency,
                                        student: enrollment[:student], present: false,
-                                       absence_justification_student_id: 1)
+                                       absence_justification_student_id: justification.id)
 
       data = build_data(daily_frequencies: [justified_frequency], enrollments: [enrollment])
       row = data[:pages].first[:rows].first
