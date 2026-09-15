@@ -1,10 +1,8 @@
-# Monta todos os dados do relatório de registro de frequência já paginados e prontos para a
-# view HTML, substituindo a montagem que era feita direto em células do Prawn.
+# Monta os dados do registro de frequência já paginados e prontos para a view HTML.
 #
-# Toda a leitura de dados acontece em uma única passada apoiada em índices pré-calculados
-# (frequências por aluno, dependências, dispensas, busca ativa, etapas e eventos), o que
-# elimina os `detect` dentro do laço de células e as consultas repetidas que existiam quando
-# o cálculo de faltas era refeito para montar o percentual de frequência.
+# A leitura de dados acontece em uma única passada apoiada em índices pré-calculados (frequências por
+# aluno, dependências, dispensas, busca ativa, etapas e eventos): nenhuma célula faz consulta nem busca
+# linear.
 class AttendanceRecordReportData
   include StudentSituationMarkers
 
@@ -92,7 +90,7 @@ class AttendanceRecordReportData
     first_daily_frequency = @daily_frequencies.first
 
     {
-      logo_data_uri: logo_data_uri,
+      logo_data_uri: @entity_configuration.try(:logo_base64_data_uri),
       entity_name: @entity_configuration.try(:entity_name).to_s,
       organ_name: @entity_configuration.try(:organ_name).to_s,
       unity_name: first_daily_frequency.unity.name,
@@ -102,14 +100,6 @@ class AttendanceRecordReportData
       discipline: discipline_display,
       teacher_name: report_teacher.try(:name).to_s
     }
-  end
-
-  def logo_data_uri
-    @entity_configuration.try(:logo_base64_data_uri)
-  rescue StandardError => e
-    Rails.logger.warn("[AttendanceRecordReportData] falha ao carregar o brasão: #{e.message}")
-
-    nil
   end
 
   def discipline_display
@@ -153,13 +143,6 @@ class AttendanceRecordReportData
     @printable_student_enrollment_ids ||= @printable_enrollment_classrooms.map { |enrollment_classroom|
       enrollment_classroom[:student_enrollment].id
     }.uniq
-  end
-
-  # Ids de todas as matrículas retornadas para o período, base do percentual de frequência.
-  def student_enrollment_ids
-    @student_enrollment_ids ||= @enrollment_classrooms.map { |enrollment_classroom|
-      enrollment_classroom[:student_enrollment].id
-    }
   end
 
   # Indexa as linhas de frequência por [frequência, aluno]. A associação já vem pré-carregada
@@ -261,9 +244,8 @@ class AttendanceRecordReportData
     @dependences[[student_enrollment.id, daily_frequency.discipline_id]] == true
   end
 
-  # Datas de entrada e saída de cada enturmação convertidas uma única vez: o relatório consulta
-  # a vigência do aluno em cada célula e a conversão repetida das strings era significativa.
-  # Enturmação sem data de saída é considerada vigente até o fim do ano corrente.
+  # Datas de entrada e saída de cada enturmação, convertidas uma vez por enturmação porque a vigência do
+  # aluno é consultada em cada célula. Enturmação sem data de saída é vigente até o fim do ano corrente.
   def enrollment_dates(student_enrollment_classroom)
     @enrollment_dates ||= {}
 
@@ -277,121 +259,20 @@ class AttendanceRecordReportData
     end
   end
 
-  # ---------------------------------------------------------------------------------------
-  # Percentual de frequência (coluna "Freq.")
-  # ---------------------------------------------------------------------------------------
-
-  # Reproduz o cálculo que era feito no form: os dias considerados são os das frequências do
-  # período em que o aluno estava enturmado e a divisão do percentual é inteira.
+  # Percentual de frequência por matrícula (coluna "Freq."), calculado sobre todas as enturmações do
+  # período, inclusive as que o grid agrupa em uma linha por aluno.
   def build_frequency_percentages
-    @frequency_percentages = {}
-
-    return unless @show_percentage_on_attendance
-    return if @daily_frequencies.empty? || student_enrollment_ids.empty?
-
-    enrollment_by_student_and_date = build_enrollment_by_student_and_date
-    inactive_dates = build_inactive_dates
-
-    absences_by_enrollment = {}
-    counted_days_by_student = {}
-
-    @daily_frequencies.each do |daily_frequency|
-      frequency_date = daily_frequency.frequency_date
-
-      daily_frequency.students.each do |daily_frequency_student|
-        student_id = daily_frequency_student.student_id
-        next if student_id.blank?
-
-        student_enrollment_id = enrollment_by_student_and_date[student_id].try(:[], frequency_date)
-        next if student_enrollment_id.nil?
-
-        counted_days_by_student[student_id] ||= 0
-        count_day = !inactive_dates[student_enrollment_id].try(:include?, frequency_date)
-        counted_days_by_student[student_id] += 1 if count_day
-
-        if !daily_frequency_student.present && count_day
-          absences_by_enrollment[student_enrollment_id] ||= { absences: 0, count_days: 0 }
-
-          unless @do_not_send_justified_absence && daily_frequency_student.absence_justification_student_id.present?
-            absences_by_enrollment[student_enrollment_id][:absences] += 1
-          end
-        end
-
-        if absences_by_enrollment[student_enrollment_id]
-          absences_by_enrollment[student_enrollment_id][:count_days] = counted_days_by_student[student_id]
-        end
+    @frequency_percentages =
+      if @show_percentage_on_attendance
+        AttendanceRecordFrequencyPercentage.call(
+          daily_frequencies: @daily_frequencies,
+          enrollment_classrooms: @enrollment_classrooms,
+          classroom_id: @classroom_id,
+          do_not_send_justified_absence: @do_not_send_justified_absence
+        )
+      else
+        {}
       end
-    end
-
-    absences_by_enrollment.each do |student_enrollment_id, data|
-      count_days = data[:count_days].to_i
-
-      @frequency_percentages[student_enrollment_id] =
-        if count_days.positive?
-          "#{100 - ((data[:absences].to_i * 100) / count_days)}%"
-        else
-          '100%'
-        end
-    end
-  end
-
-  # Mapeia, por aluno e data, a matrícula vigente. Considera todas as enturmações do aluno na
-  # turma (não apenas as listadas no relatório) e, havendo mais de uma vigente na data, vale a
-  # última pela ordem de entrada.
-  def build_enrollment_by_student_and_date
-    student_ids = @daily_frequencies.flat_map(&:students).map(&:student_id).uniq
-    dates = @daily_frequencies.map(&:frequency_date).uniq
-    enrollment_by_student_and_date = {}
-
-    StudentEnrollmentClassroom.by_classroom(@classroom_id)
-                              .by_student(student_ids)
-                              .includes(student_enrollment: :student)
-                              .active
-                              .ordered
-                              .each do |enrollment_classroom|
-      joined_at = enrollment_classroom.joined_at.to_date
-      left_at = enrollment_classroom.left_at.to_date
-      student_enrollment = enrollment_classroom.student_enrollment
-
-      next if joined_at.nil? || student_enrollment.nil?
-
-      dates.each do |date|
-        next if date < joined_at
-        next if left_at.present? && date >= left_at
-
-        (enrollment_by_student_and_date[student_enrollment.student_id] ||= {})[date] = student_enrollment.id
-      end
-    end
-
-    enrollment_by_student_and_date
-  end
-
-  # Datas em que a matrícula não está coberta por nenhuma das enturmações listadas.
-  def build_inactive_dates
-    dates = @daily_frequencies.map(&:frequency_date).uniq
-    covered_dates = Hash.new { |hash, key| hash[key] = Set.new }
-
-    @enrollment_classrooms.each do |enrollment_classroom|
-      student_enrollment_id = enrollment_classroom[:student_enrollment].id
-      enrollment_period = enrollment_dates(enrollment_classroom[:student_enrollment_classroom])
-
-      dates.each do |date|
-        if date >= enrollment_period[:joined_at] && date < enrollment_period[:left_at]
-          covered_dates[student_enrollment_id] << date
-        end
-      end
-    end
-
-    inactive_dates = {}
-
-    student_enrollment_ids.uniq.each do |student_enrollment_id|
-      covered = covered_dates[student_enrollment_id]
-      uncovered = dates.reject { |date| covered.include?(date) }
-
-      inactive_dates[student_enrollment_id] = Set.new(uncovered) if uncovered.any?
-    end
-
-    inactive_dates
   end
 
   # ---------------------------------------------------------------------------------------
@@ -400,6 +281,7 @@ class AttendanceRecordReportData
 
   def build_pages
     columns_slices = sorted_columns.each_slice(COLUMNS_BY_PAGE_COUNT).to_a
+    band_text, own_page_text = extra_school_events.band_and_page_texts
     pages = []
 
     columns_slices.each_with_index do |columns_slice, slice_index|
@@ -421,13 +303,19 @@ class AttendanceRecordReportData
           rows: rows_slice,
           legend: block[:legend],
           show_classes_given: last_page && rows_slice.any?,
-          extra_school_events_text: (extra_school_events_text if last_page)
+          extra_school_events_text: (band_text if last_page),
+          events_page_text: nil
         }
       end
     end
 
-    # Sem nenhuma coluna a imprimir, o relatório sai com uma página só com o cabeçalho e as assinaturas
-    pages << empty_page if pages.empty?
+    # Sem nenhuma coluna a imprimir, o relatório sai com uma página só com o cabeçalho e as assinaturas, sem
+    # observações; havendo colunas, o texto de observações que não cabe na faixa ganha uma página própria.
+    if pages.empty?
+      pages << empty_page
+    elsif own_page_text
+      pages << empty_page(events_page_text: own_page_text)
+    end
 
     pages.each_with_index do |page, index|
       page[:show_report_header] = @display_header_on_all_pages || index.zero?
@@ -437,7 +325,7 @@ class AttendanceRecordReportData
     pages
   end
 
-  def empty_page
+  def empty_page(events_page_text: nil)
     {
       show_grid: false,
       class_numbers: [],
@@ -446,7 +334,8 @@ class AttendanceRecordReportData
       rows: [],
       legend: nil,
       show_classes_given: false,
-      extra_school_events_text: nil
+      extra_school_events_text: nil,
+      events_page_text: events_page_text
     }
   end
 
@@ -628,9 +517,8 @@ class AttendanceRecordReportData
     @active_student_by_frequency[[daily_frequency.id, student.id]]
   end
 
-  # Reproduz o DailyFrequencyStudent#to_s, mas resolvendo o caractere de presença uma única vez
-  # por relatório: o dicionário de termos é lido do cache em disco e consultá-lo a cada célula
-  # respondia por boa parte do tempo de geração.
+  # Mesmas regras do DailyFrequencyStudent#to_s, com o caractere de presença lido uma vez por relatório:
+  # o dicionário de termos vem do cache em disco, caro demais para consultar a cada célula.
   def frequency_marker(student_frequency)
     return student_frequency.to_s unless student_frequency.is_a?(DailyFrequencyStudent)
     return 'FJ' if student_frequency.absence_justification_student_id
@@ -709,28 +597,10 @@ class AttendanceRecordReportData
   end
 
   def extra_school_events
-    @extra_school_events ||= @school_calendar.events.select { |event|
-      event.event_type == EventTypes::EXTRA_SCHOOL &&
-        event.show_in_frequency_record &&
-        include_event_date?(event)
-    }
-  end
-
-  def include_event_date?(event)
-    ((event.start_date..event.end_date).to_a & (@start_at.to_date..@end_at.to_date).to_a).any?
-  end
-
-  def extra_school_events_text
-    return if extra_school_events.empty?
-
-    extra_school_events.map { |event|
-      "#{event.description}: #{event_dates(event)}"
-    }.join(', ')
-  end
-
-  def event_dates(event)
-    return event.start_date.strftime('%d/%m/%Y').to_s if event.start_date == event.end_date
-
-    "#{event.start_date.strftime('%d/%m/%Y')} à #{event.end_date.strftime('%d/%m/%Y')}"
+    @extra_school_events ||= AttendanceRecordExtraSchoolEvents.new(
+      school_calendar: @school_calendar,
+      start_at: @start_at,
+      end_at: @end_at
+    )
   end
 end

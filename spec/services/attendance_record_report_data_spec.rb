@@ -622,6 +622,7 @@ RSpec.describe AttendanceRecordReportData, type: :service do
             legend: nil,
             show_classes_given: false,
             extra_school_events_text: nil,
+            events_page_text: nil,
             show_report_header: true,
             number: 'Página 1 de 1'
           }
@@ -709,6 +710,96 @@ RSpec.describe AttendanceRecordReportData, type: :service do
       data = build_data(daily_frequencies: [daily_frequency], enrollments: enrollments)
 
       expect(data[:pages].map { |page| page[:show_report_header] }).to eq([true, false])
+    end
+  end
+
+  describe 'teaching modality markers' do
+    it 'prints the hybrid and remote markers and adds each one to the legend once' do
+      hybrid_enrollment = enroll_student(name: 'Ana', sequence: 1)
+      remote_enrollment = enroll_student(name: 'Bruno', sequence: 2)
+      daily_frequencies = [first_date, second_date].map do |date|
+        create_daily_frequency(date: date).tap do |daily_frequency|
+          create(:daily_frequency_student, daily_frequency: daily_frequency, student: hybrid_enrollment[:student],
+                                           present: true, type_of_teaching: TypesOfTeaching::HYBRID)
+          create(:daily_frequency_student, daily_frequency: daily_frequency, student: remote_enrollment[:student],
+                                           present: true, type_of_teaching: TypesOfTeaching::REMOTE)
+        end
+      end
+
+      page = build_data(daily_frequencies: daily_frequencies, enrollments: [hybrid_enrollment, remote_enrollment])
+             .fetch(:pages).first
+
+      expect(page[:rows].map { |row| row[:cells] }).to eq([%w[S S], %w[R R]])
+      expect(page[:legend].scan('S - Modalidade semipresencial').size).to eq(1)
+      expect(page[:legend].scan('R - Modalidade remota').size).to eq(1)
+    end
+  end
+
+  describe 'teacher printed for administrative users' do
+    let(:enrollment) { enroll_student(name: 'Ana') }
+    let(:daily_frequency) { create_attended_frequency(student: enrollment[:student], date: first_date) }
+
+    before { allow(current_user).to receive(:current_role_is_admin_or_employee?).and_return(true) }
+
+    it 'prints the selected teacher when they teach in the classroom' do
+      create(:teacher_discipline_classroom, classroom: classroom, teacher: teacher, discipline: discipline)
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment])
+
+      expect(data[:header][:teacher_name]).to eq(teacher.name)
+    end
+
+    it 'prints a teacher of the classroom when the selected one does not teach there' do
+      classroom_teacher = create(:teacher)
+      create(:teacher_discipline_classroom, classroom: classroom, teacher: classroom_teacher, discipline: discipline)
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment])
+
+      expect(data[:header][:teacher_name]).to eq(classroom_teacher.name)
+    end
+  end
+
+  describe 'extra school events notes' do
+    let(:enrollments) { 3.times.map { |index| enroll_student(name: "Aluno #{index}", sequence: index) } }
+    let(:daily_frequency) do
+      create_daily_frequency(date: first_date).tap do |frequency|
+        enrollments.each do |enrollment|
+          create(:daily_frequency_student, daily_frequency: frequency, student: enrollment[:student], present: true)
+        end
+      end
+    end
+    let(:event_date) { second_date.strftime('%d/%m/%Y') }
+
+    def stub_extra_school_event(description)
+      event = build(:school_calendar_event, description: description, event_type: EventTypes::EXTRA_SCHOOL,
+                                            show_in_frequency_record: true, start_date: second_date,
+                                            end_date: second_date)
+      allow(school_calendar).to receive(:events).and_return([event])
+    end
+
+    it 'prints the notes on the last page and keeps room for them in the students per page' do
+      # Com observações, a página perde 3 alunos
+      stub_const("#{described_class}::STUDENTS_BY_PAGE_COUNT", 5)
+      stub_extra_school_event('Passeio')
+
+      pages = build_data(daily_frequencies: [daily_frequency], enrollments: enrollments)[:pages]
+
+      expect(pages.map { |page| page[:rows].size }).to eq([2, 1])
+      expect(pages.map { |page| page[:extra_school_events_text] }).to eq([nil, "Passeio: #{event_date}"])
+      expect(pages.map { |page| page[:events_page_text] }).to eq([nil, nil])
+    end
+
+    it 'prints long notes on a page of their own at the end of the report' do
+      description = (['Atividade externa'] * 30).join(' ')
+      stub_extra_school_event(description)
+
+      pages = build_data(daily_frequencies: [daily_frequency], enrollments: enrollments)[:pages]
+
+      expect(pages.size).to eq(2)
+      expect(pages.first[:extra_school_events_text]).to eq(nil)
+      expect(pages.last[:show_grid]).to eq(false)
+      expect(pages.last[:events_page_text]).to eq("#{description}: #{event_date}")
+      expect(pages.map { |page| page[:number] }).to eq(['Página 1 de 2', 'Página 2 de 2'])
     end
   end
 end

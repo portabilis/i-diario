@@ -210,9 +210,8 @@
   <div class="page">
     <% if page[:show_report_header] %>
       <%# As tabelas ficam fora da árvore de acessibilidade porque o gerador de PDF cria uma
-          tag estruturada por célula: num relatório de 16 páginas isso são ~29 mil objetos e
-          4,5 MB de dados descartáveis, já que o arquivo é destinado à impressão. O texto
-          continua selecionável e pesquisável, e o gerador anterior também não produzia tags. %>
+          tag estruturada por célula, o que multiplica o tamanho de relatórios longos. O arquivo
+          é destinado à impressão e o texto continua selecionável e pesquisável. %>
       <table class="report-header" aria-hidden="true">
         <colgroup>
           <col class="logo-column">
@@ -254,6 +253,10 @@
           <td class="value"><%= header[:teacher_name] %></td>
         </tr>
       </table>
+    <% end %>
+
+    <% if page[:events_page_text].present? %>
+      <div class="extra-school-events-page"><%= page[:events_page_text] %></div>
     <% end %>
 
     <% if page[:show_grid] %>

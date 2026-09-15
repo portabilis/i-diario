@@ -18,6 +18,8 @@ O default do método continua `:chrome`, então `driver: :pluto` é sempre expl�
 | Quadro de Aulas | `lessons_boards_controller.rb` | `report_pluto` | `pluto` |
 | PEI (plano e versões) | `concerns/renders_iep_pdf.rb` | `pdf_individualized_educational_plan` | `chrome` |
 
+O Registro de Frequência é a exceção ao `report_pluto`. O relatório é em paisagem e tem cabeçalho próprio (turma, ano letivo, período, disciplina e professor), repetido nas páginas conforme a configuração de cabeçalho. Legenda, observações, assinaturas e numeração saem em cada página, que o `AttendanceRecordReportData` já entrega montada. Por isso ele usa o layout mínimo `report_landscape` e declara `@page`, cabeçalho e rodapé na própria view. Relatório em retrato com o cabeçalho padrão continua no `report_pluto`.
+
 ## Ganho medido
 
 Medições numa rede com volume de dados, 5 execuções por cenário, **mesmo HTML enviado aos dois motores** — a única variável é o motor. O valor é a mediana; o serviço tem outliers ocasionais de ~4s que a mediana absorve.
