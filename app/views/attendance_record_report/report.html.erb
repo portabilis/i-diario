@@ -46,6 +46,10 @@
     break-after: auto;
   }
 
+  /* Cor de fundo vai na linha (tr), nunca na célula: o motor pluto pinta o fundo da célula por
+     cima da borda que ela divide com a vizinha, apagando a grade. Com fundo na linha e bordas
+     colapsadas de 0,5pt a grade sai com o contraste do relatório impresso no visualizador de PDF
+     em 100%; no modelo separado, ou abaixo de 0,5pt, o traço sai cinza. */
   table {
     border-collapse: collapse;
     border-spacing: 0;
@@ -55,9 +59,6 @@
 
   td,
   th {
-    /* 0,5pt é a espessura mínima que o motor pluto preserva: com border-collapse ele pinta
-       o fundo da célula sobre a borda compartilhada, e um traço mais fino some por completo,
-       deixando a grade sem as linhas horizontais. */
     border: 0.5pt solid #000000;
     padding: 2pt 0;
     text-align: center;
@@ -69,8 +70,11 @@
   }
 
   /* Cabeçalho do relatório */
-  .report-header .title {
+  .report-header .title-row {
     background-color: #DEDEDE;
+  }
+
+  .report-header .title {
     font-size: 12pt;
     line-height: 14pt;
     font-weight: bold;
@@ -128,14 +132,11 @@
     white-space: nowrap;
   }
 
-  /* Sem fundo nas células do cabeçalho: o fundo da página já é branco e a zebra não
-     alcança estas linhas. Um background aqui é pintado por cima das bordas colapsadas
-     no motor pluto, apagando as linhas da grade. */
   .grid .head th {
     font-weight: bold;
   }
 
-  .grid .student-row:nth-child(even) td {
+  .grid .student-row:nth-child(even) {
     background-color: #DEDEDE;
   }
 
@@ -221,7 +222,7 @@
           <col class="year-column">
           <col class="period-column">
         </colgroup>
-        <tr>
+        <tr class="title-row">
           <td class="title" colspan="6">Registro de frequência</td>
         </tr>
         <tr>
