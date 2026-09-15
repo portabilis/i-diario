@@ -14,11 +14,12 @@ O default do método continua `:chrome`, então `driver: :pluto` é sempre expl�
 | relatório | controller | layout | driver |
 |---|---|---|---|
 | Registro de Frequência | `attendance_record_report_controller.rb` | `report_landscape` | `pluto` |
+| Registro de Avaliações | `exam_record_report_controller.rb` | `report_landscape` | `pluto` |
 | Registro de Frequência por aluno | `attendance_record_report_by_students_controller.rb` | `report_pluto` | `pluto` |
 | Quadro de Aulas | `lessons_boards_controller.rb` | `report_pluto` | `pluto` |
 | PEI (plano e versões) | `concerns/renders_iep_pdf.rb` | `pdf_individualized_educational_plan` | `chrome` |
 
-O Registro de Frequência é a exceção ao `report_pluto`. O relatório é em paisagem e tem cabeçalho próprio (turma, ano letivo, período, disciplina e professor), repetido nas páginas conforme a configuração de cabeçalho. Legenda, observações, assinaturas e numeração saem em cada página, que o `AttendanceRecordReportData` já entrega montada. Por isso ele usa o layout mínimo `report_landscape` e declara `@page`, cabeçalho e rodapé na própria view. Relatório em retrato com o cabeçalho padrão continua no `report_pluto`.
+Os registros de Frequência e de Avaliações são a exceção ao `report_pluto`. Os dois relatórios são em paisagem e têm cabeçalho próprio (turma, ano letivo, período ou etapa, disciplina e professor), repetido nas páginas conforme a configuração de cabeçalho. Legenda, observações, assinaturas e numeração saem em cada página, que o service de dados (`AttendanceRecordReportData`, `ExamRecordReportData`) já entrega montada. Por isso eles usam o layout mínimo `report_landscape` e declaram `@page`, cabeçalho e rodapé na própria view. Relatório em retrato com o cabeçalho padrão continua no `report_pluto`.
 
 ## Ganho medido
 
@@ -45,7 +46,7 @@ html_content = render_to_string(action: :report, layout: 'report_pluto')
 response = ReportGenerator.call(html_content, driver: :pluto)
 ```
 
-O `ReportGenerator` comprime o corpo com gzip automaticamente acima de `GZIP_THRESHOLD_BYTES` (1 MB). Abaixo do limiar o corpo vai form-encoded, a não ser que a chamada passe `as: :json`: a borda do serviço recusa com 403 alguns corpos form-encoded de relatórios extensos, e o mesmo conteúdo em JSON é aceito. O Registro de Frequência usa essa opção.
+O `ReportGenerator` comprime o corpo com gzip automaticamente acima de `GZIP_THRESHOLD_BYTES` (1 MB). Abaixo do limiar o corpo vai form-encoded, a não ser que a chamada passe `as: :json`: a borda do serviço recusa com 403 alguns corpos form-encoded de relatórios extensos, e o mesmo conteúdo em JSON é aceito. Os registros de Frequência e de Avaliações usam essa opção.
 
 ## Layout `report_pluto`
 
@@ -103,6 +104,12 @@ Todas observadas nos relatórios daqui, não deduzidas.
 **Fundo de célula apaga borda compartilhada.** O pluto pinta o fundo da célula por cima da borda que ela divide com a vizinha: numa faixa com cor de fundo somem as linhas da grade. A cor de fundo vai na linha (`tr`), nunca na célula (inclusive a célula de título), com `border-collapse: collapse` e borda de 0,5pt. O pluto grava a borda como área preenchida, não como traço de linha: no modelo separado (`border-collapse: separate`) ou abaixo de 0,5pt a linha existe no arquivo, mas sai cinza no visualizador de PDF em 100%. Por isso a grade se confere no próprio visualizador, em 100% e numa faixa com fundo; imagem em alta resolução esconde o problema.
 
 **Texto que ocupa a célula quase inteira quebra diferente do Prawn.** A célula de tabela do Prawn soma 1pt de tolerância à largura útil antes de quebrar o texto (`FPTolerance` do prawn-table) e aplica o ajuste de espaço entre pares de letras da Helvetica. O pluto desenha a borda do lado de dentro da célula e não aplica esse ajuste. Um nome que no Prawn cabe numa linha quebra no pluto, e a linha da tabela fica mais alta que a do relatório migrado. Na migração de relatório com texto quebrando em célula, calibre o espaçamento lateral para igualar o início do texto e essa largura útil, medindo as bordas nos dois PDFs: no Prawn a borda é um traço centrado na posição da coluna, no pluto uma área preenchida.
+
+**A altura da linha igual não garante o texto na mesma altura.** A fonte embutida pelo pluto (Liberation Sans) tem ascendente maior que a Helvetica do Prawn, e coloca a linha de base mais abaixo dentro da mesma caixa de texto. Com padding simétrico a grade fecha na mesma altura e o texto sai deslocado dentro da célula. Confira as duas medidas separadas: a posição das bordas (renderize a página em alta resolução e procure as linhas escuras) e a posição da linha de base (`pdftotext -bbox`; `yMax` é a linha de base mais o descendente, quase igual nas duas fontes). Numa página com cabeçalho e grade, um cabeçalho mais curto e um texto mais baixo se cancelam e a primeira página parece certa; a página seguinte, que começa pela grade, mostra o desvio.
+
+**Tamanhos de fonte misturados na mesma célula alargam a linha.** Um trecho em corpo 7 dentro de uma célula em corpo 8 forma uma caixa de linha com a altura das duas fontes, maior que qualquer uma delas. Cada linha secundária vira um bloco (`display: block`) com `line-height` próprio, e a altura fecha na medida declarada; um bloco vazio não ocupa altura, o mesmo que o Prawn faz com uma linha vazia no fim do texto.
+
+**A borda fica dentro da caixa, e o espaço entre tabelas desconta isso.** No Prawn a borda é um traço centrado no limite da célula; no pluto ela ocupa o lado de dentro da caixa. Uma margem de 8pt entre a tabela de cabeçalho e a grade mede 8pt mais meia borda de cada lado; para reproduzir a distância entre os traços do Prawn, a margem desconta as duas metades.
 
 **O pluto não converte JPEG CMYK.** A imagem sai com as cores trocadas, sem erro nem aviso; o chrome converte e mascara o problema. `EntityConfiguration#logo_base64_data_uri` repassa os bytes originais do brasão, sem normalizar o colorspace, e o `EntityLogoUploader` aceita JPEG — um brasão CMYK sai errado no pluto. É lacuna conhecida, a corrigir em `EntityConfiguration#fetch_logo_data` (normalizar para sRGB; o `mini_magick` já está no `Gemfile.lock`).
 

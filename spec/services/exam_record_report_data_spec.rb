@@ -106,7 +106,7 @@ RSpec.describe ExamRecordReportData, type: :service do
     end
   end
 
-  describe 'colunas' do
+  describe 'columns' do
     it 'prints one column per avaliation, in the order received' do
       daily_notes = [
         create_daily_note(description: 'Prova 1'),
@@ -170,7 +170,7 @@ RSpec.describe ExamRecordReportData, type: :service do
     end
   end
 
-  describe 'linhas' do
+  describe 'rows' do
     it 'numbers the students in the order received' do
       daily_note = create_daily_note(description: 'Prova 1')
       info_students = [enroll_student(name: 'Aluno A'), enroll_student(name: 'Aluno B')]
@@ -249,7 +249,7 @@ RSpec.describe ExamRecordReportData, type: :service do
     end
   end
 
-  describe 'dependência' do
+  describe 'dependence' do
     it 'prints students in dependence at the end, with their own numbering and a marker' do
       daily_note = create_daily_note(description: 'Prova 1')
       regular_student = enroll_student(name: 'Aluno A')
@@ -307,7 +307,7 @@ RSpec.describe ExamRecordReportData, type: :service do
     end
   end
 
-  describe 'legenda' do
+  describe 'legend' do
     it 'lists only the base markers when there is no dependence nor active search' do
       daily_note = create_daily_note(description: 'Prova 1')
       info_students = [enroll_student(name: 'Aluno A')]
@@ -337,7 +337,7 @@ RSpec.describe ExamRecordReportData, type: :service do
     end
   end
 
-  describe 'paginação' do
+  describe 'pagination' do
     it 'prints the report header only on the first page by default' do
       daily_notes = Array.new(11) { |index| create_daily_note(description: "Prova #{index + 1}") }
       info_students = [enroll_student(name: 'Aluno A')]
@@ -393,7 +393,7 @@ RSpec.describe ExamRecordReportData, type: :service do
     end
   end
 
-  describe 'recuperação paralela por menor nota' do
+  describe 'lowest note recovery' do
     it 'exposes the column and the score of each student when there is a lowest note recovery' do
       daily_note = create_daily_note(description: 'Prova 1')
       info_students = [enroll_student(name: 'Aluno A')]

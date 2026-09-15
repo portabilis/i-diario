@@ -1,5 +1,3 @@
-require 'action_view'
-
 # Monta todos os dados do relatório de registro de avaliações numéricas já paginados e prontos
 # para a view HTML, substituindo a montagem que era feita direto em células do Prawn.
 #
@@ -77,7 +75,7 @@ class ExamRecordReportData
 
   def header
     {
-      logo_data_uri: logo_data_uri,
+      logo_data_uri: @entity_configuration.try(:logo_base64_data_uri),
       entity_name: @entity_configuration ? @entity_configuration.entity_name : '',
       organ_name: @entity_configuration ? @entity_configuration.organ_name : '',
       unity_name: @daily_notes.first.unity.name,
@@ -87,15 +85,6 @@ class ExamRecordReportData
       discipline: discipline ? discipline.description : 'Geral',
       teacher_name: @teacher.name
     }
-  end
-
-  # O gerador anterior engolia qualquer falha ao carregar o brasão e imprimia a célula vazia.
-  def logo_data_uri
-    @entity_configuration.try(:logo_base64_data_uri)
-  rescue StandardError => e
-    Rails.logger.warn("[ExamRecordReportData] falha ao carregar o brasão: #{e.message}")
-
-    nil
   end
 
   def classroom
@@ -117,6 +106,8 @@ class ExamRecordReportData
     @exams = []
     @recoveries_avaliation_id = []
     @recoveries_ids = []
+
+    preload_avaliation_recoveries
 
     @daily_notes.each do |daily_note|
       @exams << daily_note
@@ -141,6 +132,15 @@ class ExamRecordReportData
 
     @exams.concat(integral_complementary_exams)
     @exams.concat(@school_term_recoveries.to_a)
+  end
+
+  # A recuperação de cada avaliação, e a avaliação que dá nome à coluna dela, são lidas a partir
+  # dos lançamentos já carregados; sem o preload cada uma custaria uma consulta por avaliação.
+  def preload_avaliation_recoveries
+    ActiveRecord::Associations::Preloader.new.preload(
+      @daily_notes.to_a,
+      avaliation: { recovery_diary_record: { avaliation_recovery_diary_record: :avaliation } }
+    )
   end
 
   def recovery_record(record)
@@ -221,15 +221,13 @@ class ExamRecordReportData
   end
 
   def in_active_search?(student_enrollment_id, date)
-    finished = @active_searches_finished[student_enrollment_id].any? { |active_search|
+    finished = @active_searches_finished[student_enrollment_id].any? do |active_search|
       active_search.start_date <= date && active_search.end_date.present? && date <= active_search.end_date
-    }
+    end
 
     return true if finished
 
-    @active_searches_in_progress[student_enrollment_id].any? { |active_search|
-      active_search.start_date <= date
-    }
+    @active_searches_in_progress[student_enrollment_id].any? { |active_search| active_search.start_date <= date }
   end
 
   # Os lançamentos já vêm pré-carregados pelo escopo `by_test_date_between` do DailyNote.
@@ -306,10 +304,10 @@ class ExamRecordReportData
 
     date = date.to_date
 
-    @enrollment_periods[student.id].any? { |period|
+    @enrollment_periods[student.id].any? do |period|
       period[:joined_at].present? && date >= period[:joined_at] &&
         (period[:left_at].blank? || date < period[:left_at])
-    }
+    end
   end
 
   def exempted_avaliation?(student_id, avaliation_id)
@@ -631,7 +629,7 @@ class ExamRecordReportData
         recovery_average
       end
 
-    "#{@averages[student_enrollment_id]}"
+    @averages[student_enrollment_id].to_s
   end
 
   def calculate_recovery_score(student_id, score)

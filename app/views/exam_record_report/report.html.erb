@@ -42,6 +42,10 @@
     break-after: auto;
   }
 
+  /* Cor de fundo vai na linha (tr), nunca na célula: o motor pluto pinta o fundo da célula por
+     cima da borda que ela divide com a vizinha, apagando a grade. Com fundo na linha e bordas
+     colapsadas de 0,5pt a grade sai com o contraste do relatório impresso no visualizador de PDF
+     em 100%; no modelo separado, ou abaixo de 0,5pt, o traço sai cinza. */
   table {
     border-collapse: collapse;
     border-spacing: 0;
@@ -51,7 +55,7 @@
 
   td,
   th {
-    border: 0.25pt solid #000000;
+    border: 0.5pt solid #000000;
     text-align: center;
     vertical-align: middle;
     font-weight: normal;
@@ -62,16 +66,20 @@
 
   /* Cabeçalho do relatório.
      No relatório impresso este bloco ocupa 78,3pt: 20pt do título e 58,3pt divididos igualmente
-     entre as quatro linhas de rótulo e valor. As alturas são fixadas aqui, e um pouco menores
-     que 58,3/4, porque o navegador chegaria a um total maior somando bordas e arredondamentos —
-     o que empurraria a grade para baixo e mudaria a quebra de página. */
-  .report-header .title {
+     entre as quatro linhas de rótulo e valor. As alturas são fixadas aqui porque a altura
+     natural das linhas, somando bordas e entrelinhas, fecharia diferente — o que empurraria a
+     grade para baixo e mudaria a quebra de página. */
+  .report-header .title-row {
     background-color: #DEDEDE;
+  }
+
+  .report-header .title {
     font-size: 12pt;
     line-height: 14pt;
     font-weight: bold;
     height: 20pt;
-    padding: 0;
+    /* Sobe o título até a posição que a fonte do relatório impresso lhe dava na célula. */
+    padding: 0 0 1.96pt;
   }
 
   .report-header .logo img {
@@ -88,7 +96,7 @@
   }
 
   .report-header .label {
-    height: 14.325pt;
+    height: 14.64pt;
     font-size: 8pt;
     line-height: 9.52pt;
     font-weight: bold;
@@ -98,7 +106,7 @@
   }
 
   .report-header .value {
-    height: 14.325pt;
+    height: 14.64pt;
     font-size: 10pt;
     line-height: 11.9pt;
     text-align: left;
@@ -123,13 +131,21 @@
   col.step-column { width: 200pt; }
 
   /* Grade de notas.
-     No gerador anterior toda linha de uma célula ocupava 9,52pt, inclusive as escritas em corpo
-     7, e a linha de aluno fechava em 13,52pt (9,52 de texto mais 2pt de padding em cima e
-     embaixo). Aqui a borda de 0,25pt e o arredondamento do navegador acrescentam 0,72pt por
-     linha, então o padding vertical cai para 1,64pt e a linha volta a fechar em 13,52pt — tanto
-     na linha de aluno quanto no cabeçalho de três linhas. */
+     No relatório impresso a linha de aluno fecha em 13,52pt, com a borda desenhada sobre o
+     limite da célula e a linha de base do texto a 10,4pt da borda superior. Aqui a borda
+     colapsada de 0,5pt entra na altura da linha, e a fonte embutida coloca a linha de base a
+     7,53pt do topo da caixa de texto de 9,52pt; o padding vertical (2,31pt em cima, 1,19pt
+     embaixo) fecha a linha nos mesmos 13,52pt com o texto na mesma altura. */
   .grid {
-    margin-top: 8pt;
+    margin-top: 0;
+  }
+
+  /* O espaço entre o cabeçalho do relatório e a grade só existe nas páginas em que o cabeçalho
+     é impresso; nas demais a grade começa no topo da área útil. No relatório impresso são 8pt
+     entre as bordas, que lá são traços centrados no limite da célula; aqui as bordas ficam
+     dentro das caixas, e a margem desconta a metade de cada uma. */
+  .report-header + .grid {
+    margin-top: 7.5pt;
   }
 
   .grid td,
@@ -144,9 +160,9 @@
     /* No gerador anterior a coluna de 55pt tinha 2pt de padding de cada lado, mas ele tolerava
        um pequeno excesso antes de quebrar a palavra — imprimiu inteira uma descrição de 51,57pt
        e quebrou outra a partir de 51,97pt. Aqui a borda é descontada da largura e não há
-       tolerância nenhuma, então o padding horizontal foi medido até a área de texto cair dentro
-       dessa faixa e as descrições longas quebrarem nos mesmos pontos do relatório impresso. */
-    padding: 1.64pt 1.25pt;
+       tolerância nenhuma, então o padding horizontal deixa a área de texto com 51,8pt, dentro
+       dessa faixa, e as descrições longas quebram nos mesmos pontos do relatório impresso. */
+    padding: 2.31pt 1.35pt 1.19pt;
     /* O gerador anterior quebrava no meio da palavra quando ela não cabia na coluna; sem isto
        uma descrição longa de avaliação vaza da célula em vez de quebrar. */
     word-wrap: break-word;
@@ -155,24 +171,50 @@
 
   .grid .head th {
     font-weight: bold;
-    background-color: #FFFFFF;
     vertical-align: top;
   }
 
+  /* Cada detalhe do cabeçalho de coluna (data, peso ou nota máxima) é um bloco de uma linha,
+     para a altura não somar a fonte de corpo 8 da célula. No relatório impresso a linha de
+     cabeçalho soma 9,52pt por linha do título e, nos detalhes, 9,52pt para uma linha seguida
+     de outra, 7,65pt para a última linha com texto e 1,67pt para uma última linha vazia (peso
+     em branco). O padding superior de cada bloco mantém a data e o peso na altura em que o
+     relatório impresso os escrevia, e a soma de padding e entrelinha fecha essas medidas. */
   .grid .small {
+    display: block;
     font-size: 7pt;
+    line-height: 5.07pt;
+    padding-top: 2.58pt;
   }
 
-  .grid .student-row:nth-child(even) td {
+  .grid .small + .small {
+    line-height: 7.45pt;
+    padding-top: 2.07pt;
+  }
+
+  .grid .small:empty {
+    height: 1.67pt;
+    padding-top: 0;
+  }
+
+  .grid .student-row:nth-child(even) {
     background-color: #DEDEDE;
+  }
+
+  /* As linhas de preenchimento, que completam a tabela até 10 linhas, saem 0,28pt mais baixas
+     que as de aluno no relatório impresso, onde só o número da linha ocupa a célula. */
+  .grid .filler-row td {
+    line-height: 9.24pt;
   }
 
   /* A coluna do nome ocupa o espaço que sobra, como no gerador anterior. Um nome que não caiba
      — em geral a segunda linha de quem tem nome social — quebra e aumenta a altura da linha,
-     também como antes. */
+     também como antes: lá cada linha de nome mede 9,25pt, e a linha de aluno com nome em duas
+     linhas fecha em 22,5pt. */
   .grid .student-name {
     text-align: left;
     vertical-align: top;
+    line-height: 9.25pt;
   }
 
   .grid .average {
@@ -193,7 +235,7 @@
      A legenda era escrita em uma única linha e não quebrava. */
   .legend {
     position: absolute;
-    bottom: 21.10pt;
+    bottom: 20.90pt;
     left: 0;
     font-weight: bold;
     white-space: nowrap;
@@ -201,14 +243,14 @@
 
   .dependence-note {
     position: absolute;
-    bottom: 36.10pt;
+    bottom: 35.90pt;
     left: 0;
     white-space: nowrap;
   }
 
   .signature {
     position: absolute;
-    bottom: 4.10pt;
+    bottom: 3.90pt;
     white-space: nowrap;
   }
 
@@ -226,7 +268,7 @@
   /* A numeração vinha de um `text_box`, que ancora o topo do texto e não a linha de base. */
   .page-number {
     position: absolute;
-    bottom: 4.35pt;
+    bottom: 4.15pt;
     right: 0;
     width: 150pt;
     text-align: right;
@@ -247,7 +289,7 @@
           <col class="year-column">
           <col class="step-column">
         </colgroup>
-        <tr>
+        <tr class="title-row">
           <td class="title" colspan="5">Registro de avaliações</td>
         </tr>
         <tr>
@@ -297,7 +339,7 @@
         <th>Nº</th>
         <th>Nome do aluno</th>
         <% page[:exam_headers].each do |exam_header| %>
-          <th><%= exam_header[:title] %><% exam_header[:details].each do |detail| %><br><span class="small"><%= detail %></span><% end %></th>
+          <th><%= exam_header[:title] %><% exam_header[:details].each do |detail| %><span class="small"><%= detail %></span><% end %></th>
         <% end %>
         <% if show_recovery_lowest_note %><th>Rec. geral</th><% end %>
         <%= raw(Array.new(page[:empty_headers_count]) { '<th></th>' }.join) %>
@@ -305,7 +347,7 @@
       </tr>
 
       <% page[:rows].each do |row| %>
-        <tr class="student-row">
+        <tr class="student-row<%= ' filler-row' if row[:filler] %>">
           <td><%= row[:sequence] %></td>
           <td class="student-name"><%= raw(row[:name_lines].map { |line| ERB::Util.html_escape(line) }.join('<br>')) %></td><%=
             raw(row[:scores].map { |score| "<td>#{ERB::Util.html_escape(score)}</td>" }.join) %>
