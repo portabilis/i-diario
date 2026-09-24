@@ -4,8 +4,9 @@ on:
   push:
     branches:
       - main
-      - tc-gh-actions
   pull_request:
+
+  workflow_dispatch:
 
 jobs:
   default:
@@ -13,8 +14,8 @@ jobs:
 
     if: "! github.event.pull_request.draft"
 
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: [self-hosted, linux]
+    timeout-minutes: 30
 
     env:
       RAILS_ENV: test
@@ -28,8 +29,7 @@ jobs:
           POSTGRES_DB: idiario_test
         ports:
           - 5432:5432
-        options:
-          --health-cmd pg_isready
+        options: --health-cmd pg_isready
           --health-interval 10s
           --health-timeout 5s
           --health-retries 3
@@ -42,13 +42,13 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Ruby and install gems
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "2.6.6"
-          bundler: "2.4.22"
+          # Versão do Ruby vem do .ruby-version e o Bundler do BUNDLED WITH do
+          # Gemfile.lock (fonte única no projeto).
           bundler-cache: true
 
       - name: Configure database
@@ -79,12 +79,12 @@ jobs:
 
     if: "! github.event.pull_request.draft"
 
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     timeout-minutes: 10
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node
         uses: actions/setup-node@v4
