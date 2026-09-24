@@ -30,6 +30,24 @@ RSpec.describe ColumnTitleTruncator, type: :service do
     expect(fourteen_lines.truncate(long_title)).to eq(long_title)
   end
 
+  it 'breaks a line after a hyphen between letters, as the PDF engine does' do
+    # Na coluna o título quebra em: inter-relação / Atividade / ensino- / aprendizage /
+    # m e leitura- / escrita e 1º/2º / leitura- / escrita ens…
+    title = 'inter-relação Atividade ensino-aprendizagem e leitura-escrita e 1º/2º leitura-escrita ' \
+            'ensino-aprendizagem semi-presencial'
+
+    expect(truncator.truncate(title)).to eq(
+      'inter-relação Atividade ensino-aprendizagem e leitura-escrita e 1º/2º leitura-escrita ens…'
+    )
+  end
+
+  it 'keeps a hyphenated title that fits once broken after its hyphens' do
+    # com auto- / avaliação / trabalho/pes / quisa sócio- / emocional / leitura- / escrita texto
+    title = 'com auto-avaliação trabalho/pesquisa sócio-emocional leitura-escrita texto'
+
+    expect(truncator.truncate(title)).to eq(title)
+  end
+
   it 'measures accented letters with the width of the base letter' do
     single_line = described_class.new(width: 51.8, max_lines: 1)
 
