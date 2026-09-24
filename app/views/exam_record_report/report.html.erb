@@ -28,7 +28,7 @@
   /* Altura útil da página: A4 paisagem (594,96pt) menos as margens declaradas acima. Os 5,67pt
      que a margem inferior reduzida acrescenta ficam vazios, abaixo da linha de assinatura.
      A altura é mínima, não fixa: a paginação é por quantidade de alunos, e uma página cujos
-     nomes e títulos quebram em várias linhas passa da área útil. Nesse caso a grade continua na
+     nomes quebram em várias linhas passa da área útil. Nesse caso a grade continua na
      folha seguinte, em vez de ter as últimas linhas cortadas. O `overflow: hidden` não recorta
      nada com altura mínima; ele fica porque, sem ele, o motor desloca o conteúdo em frações de
      ponto. */
@@ -172,6 +172,16 @@
   .grid .head th {
     font-weight: bold;
     vertical-align: top;
+  }
+
+  /* O título da avaliação chega do service cortado em 8 linhas, com reticências. A altura
+     máxima (8 × 9,52pt) garante o limite mesmo se a quebra do motor divergir da simulada: a
+     paginação é por quantidade de alunos, e um cabeçalho mais alto empurraria a última linha de
+     aluno para baixo da legenda. Data e peso ficam fora deste bloco e aparecem sempre. */
+  .grid .exam-title {
+    display: block;
+    max-height: 76.16pt;
+    overflow: hidden;
   }
 
   /* Cada detalhe do cabeçalho de coluna (data, peso ou nota máxima) é um bloco de uma linha,
@@ -337,7 +347,7 @@
         <th>Nº</th>
         <th>Nome do aluno</th>
         <% page[:exam_headers].each do |exam_header| %>
-          <th><%= exam_header[:title] %><% exam_header[:details].each do |detail| %><span class="small"><%= detail %></span><% end %></th>
+          <th><span class="exam-title"><%= exam_header[:title] %></span><% exam_header[:details].each do |detail| %><span class="small"><%= detail %></span><% end %></th>
         <% end %>
         <% if show_recovery_lowest_note %><th>Rec. geral</th><% end %>
         <%= raw(Array.new(page[:empty_headers_count]) { '<th></th>' }.join) %>
