@@ -48,8 +48,10 @@ RSpec.describe 'exam_record_report/report', type: :view do
   end
 
   it 'prints each column header with its details as separate lines and fills the block with empty headers' do
-    expect(rendered).to include('<th>Prova 1<span class="small">05/03</span><span class="small">10.0</span></th>')
-    expect(rendered).to include('<th>Rec. Prova 1<span class="small">12/03</span></th>')
+    expect(rendered).to include(
+      '<th><span class="exam-title">Prova 1</span><span class="small">05/03</span><span class="small">10.0</span></th>'
+    )
+    expect(rendered).to include('<th><span class="exam-title">Rec. Prova 1</span><span class="small">12/03</span></th>')
     expect(rendered.scan('<th></th>').size).to eq(16)
   end
 
