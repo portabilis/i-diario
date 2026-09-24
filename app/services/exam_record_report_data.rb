@@ -20,6 +20,14 @@ class ExamRecordReportData
   # A tabela é sempre preenchida até este número de linhas, com linhas vazias numeradas
   MINIMUM_ROWS_COUNT = 10
 
+  # Linhas do título da avaliação no cabeçalho de coluna. Com a página cheia (25 alunos, o
+  # cabeçalho do relatório e a observação de dependência), 8 linhas é o máximo que deixa a última
+  # linha de aluno acima da legenda. O limite de altura na view repete esta medida.
+  EXAM_TITLE_MAX_LINES = 8
+
+  # Largura útil do texto na coluna de avaliação de 55pt, descontados borda e padding da view
+  EXAM_TITLE_WIDTH = 51.8
+
   BASE_LEGEND = "Legendas: #{NOT_ENROLLED} - Não enturmado, " \
                 "#{EXEMPTED} - Dispensado da avaliação ou da disciplina".freeze
 
@@ -654,6 +662,17 @@ class ExamRecordReportData
   # -------------------------------------------------------------------------------------------
 
   def exam_header(record)
+    header = exam_header_content(record)
+    header[:title] = exam_title_truncator.truncate(header[:title])
+
+    header
+  end
+
+  def exam_title_truncator
+    @exam_title_truncator ||= ColumnTitleTruncator.new(width: EXAM_TITLE_WIDTH, max_lines: EXAM_TITLE_MAX_LINES)
+  end
+
+  def exam_header_content(record)
     if recovery_record(record)
       {
         title: "Rec. #{record.avaliation_recovery_diary_record.avaliation}",
