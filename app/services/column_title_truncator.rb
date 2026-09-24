@@ -4,8 +4,10 @@
 # A quebra é simulada com a métrica da Helvetica Bold do Prawn. A Liberation Sans Bold que o
 # motor de PDF embute tem as mesmas larguras de glifo, e o motor não aplica ajuste entre pares de
 # letras, então as linhas saem nos mesmos pontos. A regra de quebra é a do CSS da coluna
-# (`overflow-wrap: break-word`): quebra nos espaços, e uma palavra que não cabe sozinha na linha
-# é partida entre letras.
+# (`overflow-wrap: break-word`): quebra nos espaços e depois de hífen entre letras, e um trecho
+# que não cabe sozinho na linha é partido entre letras. Outras oportunidades de quebra do motor
+# (meia-risca colada, pontuação seguida de letra) não são simuladas; se a quebra real passar do
+# limite, o `max-height` da view corta a linha que sobra.
 class ColumnTitleTruncator
   ELLIPSIS = '…'.freeze
 
@@ -37,14 +39,15 @@ class ColumnTitleTruncator
     lines = 0
     line = ''
 
-    text.split.each do |word|
-      candidate = line.empty? ? word : "#{line} #{word}"
+    break_segments(text).each do |segment, starts_word|
+      separator = line.empty? || !starts_word ? '' : ' '
+      candidate = "#{line}#{separator}#{segment}"
 
       if fits?(candidate)
         line = candidate
       else
         lines += 1 unless line.empty?
-        broken_lines, line = break_word(word)
+        broken_lines, line = break_word(segment)
         lines += broken_lines
       end
     end
@@ -52,7 +55,16 @@ class ColumnTitleTruncator
     lines + 1
   end
 
-  # Parte entre letras a palavra que começa uma linha nova. Devolve quantas linhas ela completou
+  # Trechos entre oportunidades de quebra, cada um com a indicação de se começa uma palavra. O
+  # motor também quebra depois de um hífen entre letras ("auto-" numa linha, "avaliação" na
+  # seguinte): o trecho depois do hífen emenda no anterior sem espaço.
+  def break_segments(text)
+    text.split.flat_map do |word|
+      word.split(/(?<=[[:alpha:]]-)(?=[[:alpha:]])/).each_with_index.map { |segment, index| [segment, index.zero?] }
+    end
+  end
+
+  # Parte entre letras o trecho que começa uma linha nova. Devolve quantas linhas ele completou
   # e o trecho que sobra na linha em aberto.
   def break_word(word)
     lines = 0
