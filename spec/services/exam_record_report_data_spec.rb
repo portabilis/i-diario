@@ -153,6 +153,19 @@ RSpec.describe ExamRecordReportData, type: :service do
       expect(titles).to eq(daily_notes.map { |daily_note| daily_note.avaliation.to_s })
     end
 
+    it 'cuts an avaliation title longer than the column header lines with an ellipsis' do
+      description = 'Coleta Seletiva: Atividade de Raciocínio Computacional - Organizar informações, ' \
+                    'seguir sequências de ações e resolver problemas de forma lógica.'
+      daily_notes = [create_daily_note(description: description)]
+      info_students = [enroll_student(name: 'Aluno A')]
+
+      data = build_data(daily_notes: daily_notes, info_students: info_students)
+
+      expect(data[:pages].first[:exam_headers].first[:title]).to eq(
+        'Coleta Seletiva: Atividade de Raciocínio Computacional - Organizar informações, seguir seq…'
+      )
+    end
+
     it 'fills the block up to ten columns' do
       daily_notes = [create_daily_note(description: 'Prova 1')]
       info_students = [enroll_student(name: 'Aluno A')]
