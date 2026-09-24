@@ -1,20 +1,20 @@
 # Corta o título de uma coluna de relatório HTML para caber num número máximo de linhas,
 # terminando em reticências.
 #
-# A quebra é simulada com a métrica da Helvetica Bold do Prawn. A Liberation Sans Bold que o
-# motor de PDF embute tem as mesmas larguras de glifo, e o motor não aplica ajuste entre pares de
-# letras, então as linhas saem nos mesmos pontos. A regra de quebra é a do CSS da coluna
-# (`overflow-wrap: break-word`): quebra nos espaços e depois de hífen entre letras, e um trecho
-# que não cabe sozinho na linha é partido entre letras. Outras oportunidades de quebra do motor
-# (meia-risca colada, pontuação seguida de letra) não são simuladas; se a quebra real passar do
-# limite, o `max-height` da view corta a linha que sobra.
+# A quebra é simulada com a métrica da Helvetica Bold 8pt do Prawn, a fonte do cabeçalho de
+# coluna. A Liberation Sans Bold que o motor de PDF embute tem as mesmas larguras de glifo, e o
+# motor não aplica ajuste entre pares de letras, então as linhas saem nos mesmos pontos. A regra
+# de quebra é a do CSS da coluna (`overflow-wrap: break-word`): quebra nos espaços e depois de
+# hífen entre letras, e um trecho que não cabe sozinho na linha é partido entre letras. Outras
+# oportunidades de quebra do motor (meia-risca colada, pontuação seguida de letra) não são
+# simuladas; se a quebra real passar do limite, o `max-height` da view corta a linha que sobra.
 class ColumnTitleTruncator
   ELLIPSIS = '…'.freeze
+  FONT_SIZE = 8
 
-  def initialize(width:, max_lines:, font_size: 8)
+  def initialize(width:, max_lines:)
     @width = width
     @max_lines = max_lines
-    @font_size = font_size
   end
 
   def truncate(text)
@@ -93,7 +93,7 @@ class ColumnTitleTruncator
   def width_of(text)
     encoded = text.encode(Encoding::Windows_1252, undef: :replace, invalid: :replace, replace: 'W')
 
-    font.compute_width_of(encoded, size: @font_size)
+    font.compute_width_of(encoded, size: FONT_SIZE)
   end
 
   def font
