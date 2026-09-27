@@ -48,6 +48,18 @@ response = ReportGenerator.call(html_content, driver: :pluto)
 
 O `ReportGenerator` comprime o corpo com gzip automaticamente acima de `GZIP_THRESHOLD_BYTES` (1 MB). Abaixo do limiar o corpo vai form-encoded, a não ser que a chamada passe `as: :json`: a borda do serviço recusa com 403 alguns corpos form-encoded de relatórios extensos, e o mesmo conteúdo em JSON é aceito. Os registros de Frequência e de Avaliações usam essa opção.
 
+Relatório emitido por formulário usa o concern `SendsPlutoReport`, que faz a chamada acima em JSON, publica o PDF numa URL própria com `send_pdf` e trata a falha do serviço: notifica o Honeybadger com o contexto recebido, põe o aviso `errors.general.report_generation_failed` no flash e devolve `false` para o controller voltar ao formulário.
+
+```ruby
+include SendsPlutoReport
+
+render_form unless send_pluto_report(
+  t('routes.exam_record_report'),
+  layout: 'report_landscape',
+  error_context: { classroom_id: resource_params[:classroom_id] }
+)
+```
+
 ## Layout `report_pluto`
 
 Use `app/views/layouts/report_pluto.html.erb`. Ele resolve cabeçalho, numeração de página e margens; o relatório entrega só o conteúdo.
