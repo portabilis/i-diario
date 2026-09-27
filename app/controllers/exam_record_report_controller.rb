@@ -1,4 +1,6 @@
 class ExamRecordReportController < ApplicationController
+  include SendsPlutoReport
+
   before_action :require_current_classroom
   before_action :require_current_teacher
 
@@ -21,30 +23,16 @@ class ExamRecordReportController < ApplicationController
 
     @report_data = @exam_record_report_form.classroom_steps? ? data_by_classroom_steps : data_by_school_steps
 
-    response = ReportGenerator.call(
-      render_to_string(action: :report, layout: 'report_landscape'),
-      driver: :pluto,
-      as: :json
-    )
-
-    # O PDF é publicado em uma URL própria em vez de devolvido no corpo do POST: ao salvar um
-    # PDF exibido na aba, o navegador refaz a requisição da mesma URL como GET, o que aqui
-    # devolveria o formulário em HTML no lugar do arquivo.
-    send_pdf(t('routes.exam_record_report'), response.body)
-  rescue RestClient::Exception, RestClient::Exceptions::Timeout, Errno::ECONNREFUSED, SocketError => e
-    Honeybadger.notify(
-      e,
-      context: {
+    render_form unless send_pluto_report(
+      t('routes.exam_record_report'),
+      layout: 'report_landscape',
+      error_context: {
         classroom_id: resource_params[:classroom_id],
         discipline_id: resource_params[:discipline_id],
         school_calendar_step_id: resource_params[:school_calendar_step_id],
         school_calendar_classroom_step_id: resource_params[:school_calendar_classroom_step_id]
       }
     )
-
-    flash.now[:alert] = t('errors.general.report_generation_failed')
-
-    render_form
   end
 
   def fetch_step
