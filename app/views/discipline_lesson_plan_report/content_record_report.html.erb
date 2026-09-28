@@ -1,0 +1,108 @@
+<% border_classes = { 'L' => 'border-left', 'R' => 'border-right', 'T' => 'border-top', 'B' => 'border-bottom' } %>
+<!DOCTYPE html>
+<html lang="pt-br">
+  <head>
+    <title>i-Diário</title>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    <style>
+      /* Cada página é uma folha A4 inteira sem margem: o serviço de dados já entrega a posição de
+         cada elemento em pontos a partir do canto da folha, com a margem de 5mm do relatório
+         impresso incluída. A folha recorta o que passa da borda, como no relatório impresso,
+         em que um registro mais alto que a página continua além do papel. */
+      @page {
+        size: A4 portrait;
+        margin: 0;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: #FFFFFF;
+        color: #000000;
+        font-family: Arial, sans-serif;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .page {
+        position: relative;
+        width: 595.28pt;
+        height: 841.89pt;
+        overflow: hidden;
+        page-break-after: always;
+        break-after: page;
+      }
+
+      .page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+
+      /* A borda de 0,5pt fica centrada no limite da célula, como o traço do relatório impresso:
+         a caixa começa 0,25pt antes e termina 0,25pt depois da posição recebida. Abaixo de 0,5pt
+         o motor desenha a linha cinza no visualizador em 100%. */
+      .rect {
+        position: absolute;
+        border: 0 solid #000000;
+      }
+
+      .rect.border-left { border-left-width: 0.5pt; }
+      .rect.border-right { border-right-width: 0.5pt; }
+      .rect.border-top { border-top-width: 0.5pt; }
+      .rect.border-bottom { border-bottom-width: 0.5pt; }
+
+      /* As linhas já vêm quebradas: o texto não quebra de novo nem junta espaços. */
+      .text {
+        position: absolute;
+        white-space: pre;
+        font-kerning: none;
+        font-feature-settings: "kern" 0;
+      }
+
+      .text.bold {
+        font-weight: bold;
+      }
+
+      /* O brasão é declarado uma vez e referenciado em cada página: com uma imagem por página o
+         motor embute uma cópia do arquivo em cada uma. */
+      .logo {
+        position: absolute;
+        background-size: 100% 100%;
+        background-repeat: no-repeat;
+      }
+    </style>
+    <% if @report_data[:logo_src] %>
+      <style>
+        .logo { background-image: url("<%= @report_data[:logo_src] %>"); }
+      </style>
+    <% end %>
+    <style>
+    </style>
+  </head>
+  <body>
+    <% @report_data[:pages].each do |page| %>
+      <div class="page">
+        <% page[:rects].each do |rect| %>
+          <%= content_tag(:div, nil, class: ['rect', *border_classes.values_at(*rect[:borders].chars)],
+                style: Kernel.format('left:%.3fpt;top:%.3fpt;width:%.3fpt;height:%.3fpt;%s',
+                              rect[:x] - 0.25, rect[:y] - 0.25, rect[:width] + 0.5, rect[:height] + 0.5,
+                              rect[:background] ? "background-color:#{rect[:background]};" : '')) %>
+        <% end %>
+        <% page[:images].each do |image| %>
+          <%= content_tag(:div, nil, class: 'logo',
+                style: Kernel.format('left:%.3fpt;top:%.3fpt;width:%.3fpt;height:%.3fpt;',
+                                     image[:x], image[:y], image[:width], image[:height])) %>
+        <% end %>
+        <% page[:texts].each do |text| %>
+          <% lines = text[:lines].map { |chunks| safe_join(chunks.map { |chunk, word_spacing, letter_spacing| word_spacing || letter_spacing ? content_tag(:span, chunk, style: [("word-spacing:#{word_spacing}pt" if word_spacing), ("letter-spacing:#{letter_spacing}pt" if letter_spacing)].compact.join(';')) : chunk }) } %>
+          <%= content_tag(:div, safe_join(lines, "\n"), class: ['text', ('bold' if text[:bold])],
+                style: Kernel.format('left:%.3fpt;top:%.3fpt;width:%.3fpt;font-size:%gpt;line-height:%.3fpt;text-align:%s;',
+                              text[:x], text[:y], text[:width], text[:size], text[:line_height], text[:align])) %>
+        <% end %>
+      </div>
+    <% end %>
+  </body>
+</html>
