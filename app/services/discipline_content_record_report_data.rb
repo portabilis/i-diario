@@ -1,0 +1,577 @@
+# Monta o relatório Registros de conteúdos por disciplina já paginado e posicionado, para a view
+# só desenhar. O relatório impresso é uma tabela do Prawn que flui pelas páginas; aqui a mesma
+# paginação é refeita com as regras do prawn-table (altura de linha, quebra de página, cabeçalho
+# repetido, zebra), e cada elemento sai com a posição em pontos a partir do canto superior
+# esquerdo da folha.
+class DisciplineContentRecordReportData
+  PAGE_WIDTH = 595.28
+  PAGE_HEIGHT = 841.89
+  MARGIN = 5 / 25.4 * 72
+  BOUNDS_WIDTH = PAGE_WIDTH - (2 * MARGIN)
+  BOUNDS_HEIGHT = PAGE_HEIGHT - (2 * MARGIN)
+  GAP = 8
+
+  TITLE = 'Registros de conteúdos por disciplina - Registros de conteúdo'.freeze
+  ZEBRA_COLOR = '#DEDEDE'.freeze
+  DATE_COLUMN_WIDTH = 60
+  CONTENT_PADDING = [5, 5, 5, 5].freeze
+  COLUMN_HEADER_PADDING = [2, 2, 4, 4].freeze
+  VALUE_PADDING = [0, 2, 4, 4].freeze
+  TITLE_HEIGHT = 20
+  LOGO_FIT = 50
+  LOGO_COLUMN_WIDTH = 70
+  ENTITY_PADDING = [6, 0, 8, 0].freeze
+  ENTITY_LEADING = 1.5
+  SIGNATURE_WIDTH = 260
+  SIGNATURE_LINE = '______________________________________________'.freeze
+
+  # Proporções da Helvetica (AFM) usadas pelo Prawn. Nesta versão do Prawn o descendente é
+  # positivo: a altura da linha é ascendente + descendente + entrelinha.
+  ASCENDER = 0.718
+  DESCENDER = 0.207
+  LINE_GAP = { normal: 0.231, bold: 0.265 }.freeze
+
+  # Proporções da fonte que o motor de PDF embute no lugar da Helvetica (Liberation Sans, mesma
+  # largura de caracteres). Servem para converter a linha de base do Prawn no topo da caixa de
+  # linha do CSS.
+  EMBEDDED_ASCENT = 0.905
+  EMBEDDED_DESCENT = 0.212
+
+  # Corpo da fonte do documento Prawn quando nenhum é definido.
+  DOCUMENT_FONT_SIZE = 12
+
+  # Folga que o Prawn usa ao comparar alturas.
+  FLOAT_PRECISION = 1.0e-9
+  TEXT_BOX_TOLERANCE = 1.0e-4
+
+  def self.call(**args)
+    new(**args).call
+  end
+
+  def initialize(entity_configuration:, date_start:, date_end:, discipline_content_records:, teacher:)
+    @entity_configuration = entity_configuration
+    @date_start = date_start
+    @date_end = date_end
+    @discipline_content_records = discipline_content_records
+    @teacher = teacher
+
+    configuration = GeneralConfiguration.current
+    @header_on_all_pages = configuration.display_header_on_all_reports_pages
+    @show_daily_activities = configuration.display_daily_activies_log
+    @wrappers = {}
+  end
+
+  def call
+    load_records
+    build_pages
+
+    {
+      pages: @pages.each_with_index.map { |page, index| finish_page(page, index) },
+      logo_src: @header_table[:logo] && @header_table[:logo][:src]
+    }
+  end
+
+  private
+
+  def load_records
+    @records = @discipline_content_records.preload(
+      discipline: :knowledge_area,
+      content_record: [{ classroom: :unity }, { content_records_contents: :content }]
+    ).to_a
+    @first_record = @records.first
+  end
+
+  # --- paginação ---------------------------------------------------------------------------
+
+  def build_pages
+    @header_table = header_table
+    @pages = []
+    new_page(first: true)
+
+    identification
+    @cursor += GAP
+    general_information
+    signatures
+  end
+
+  # Com o cabeçalho em todas as páginas, o conteúdo fica numa caixa abaixo dele que termina 10pt
+  # acima da margem inferior; sem, o conteúdo usa a página inteira a partir da segunda.
+  def new_page(first: false)
+    page = { rects: [], texts: [], images: [] }
+    @pages << page
+    @page = page
+
+    draw_header_table if first || @header_on_all_pages
+
+    @cursor = first || @header_on_all_pages ? content_top : 0
+  end
+
+  def content_top
+    @header_table[:height] + GAP
+  end
+
+  def flow_bottom
+    @header_on_all_pages ? BOUNDS_HEIGHT - 10 : BOUNDS_HEIGHT
+  end
+
+  # Altura da área em que o conteúdo é montado. O Prawn limita a altura natural de uma célula a
+  # ela: as linhas de texto que passam disso são descartadas antes do desenho.
+  def frame_height
+    @header_on_all_pages ? BOUNDS_HEIGHT - content_top - 10 : BOUNDS_HEIGHT
+  end
+
+  def space_left
+    flow_bottom - @cursor
+  end
+
+  # Regra de início de tabela do prawn-table: no topo da área a tabela começa ali mesmo; senão
+  # precisa caber o cabeçalho e a primeira linha, e vai inteira para a página seguinte se não
+  # couber.
+  def start_table(needed_height)
+    at_top = frame_height < space_left + FLOAT_PRECISION
+    new_page if !at_top && !(needed_height < space_left + FLOAT_PRECISION)
+  end
+
+  def identification
+    table = identification_table
+    table[:rows].each do |row|
+      draw_row(row)
+      @cursor += row[:height]
+    end
+  end
+
+  def general_information
+    title = full_width_title('Informações gerais')
+    start_table(title[:height])
+    draw_row(title)
+    @cursor += title[:height]
+
+    columns = general_columns
+    head = general_head_row(columns)
+    rows = @records.map { |record| general_row(record, columns) }
+    start_table(head[:height] + (rows.first ? rows.first[:height] : 0))
+    flow_rows(head, rows)
+  end
+
+  # Linha que não cabe no que resta da página vai para a seguinte, com o cabeçalho repetido. Uma
+  # linha mais alta que a página é desenhada assim mesmo e passa da borda da folha. A zebra
+  # recomeça a cada página, sempre pela cor cinza; uma página que só teria o cabeçalho não o
+  # desenha.
+  def flow_rows(head, rows)
+    head_elements = draw_row(head)
+    @cursor += head[:height]
+    rows_on_page = 0
+
+    rows.each do |row|
+      unless row[:height] < space_left
+        remove_elements(head_elements) if rows_on_page.zero?
+        new_page
+        head_elements = draw_row(head)
+        @cursor += head[:height]
+        rows_on_page = 0
+      end
+
+      draw_row(row, background: rows_on_page.even? ? ZEBRA_COLOR : nil)
+      @cursor += row[:height]
+      rows_on_page += 1
+    end
+  end
+
+  # As duas caixas de assinatura não têm altura: o texto só sai nas linhas que cabem entre o
+  # cursor e o fim da área, o que pode deixar a segunda linha de fora.
+  def signatures
+    new_page if space_left < 45
+    @cursor += 30
+
+    available = space_left
+    [[0, 'Professor(a)'], [306, 'Coordenador(a)/diretor(a)']].each do |left, label|
+      lines = wrapper(10).lines("#{SIGNATURE_LINE}\n#{label}", width: SIGNATURE_WIDTH)
+      lines = lines.first(max_lines(available, 10, :normal))
+      add_text(x: left, baseline: @cursor + (ASCENDER * 10), width: SIGNATURE_WIDTH, lines: lines, size: 10,
+               align: :center)
+    end
+  end
+
+  def finish_page(page, index)
+    footer_baseline = BOUNDS_HEIGHT
+    add_text(page: page, x: 0, baseline: footer_baseline, width: BOUNDS_WIDTH, size: 8,
+             lines: ["Data e hora: #{Time.zone.now.strftime('%d/%m/%Y %H:%M')}"])
+    add_text(page: page, x: BOUNDS_WIDTH - 150, baseline: BOUNDS_HEIGHT - 6 + (ASCENDER * 8), width: 150, size: 8,
+             align: :right, lines: ["Página #{index + 1} de #{@pages.size}"])
+    page
+  end
+
+  # --- tabelas -------------------------------------------------------------------------------
+
+  def header_table
+    logo_column = prawn_header_logo_column
+    entity_width = BOUNDS_WIDTH - logo_column
+    entity_lines = wrapper(12).lines(entity_organ_and_unity, width: entity_width + 1)
+    entity_height = text_height(entity_lines.size, 12, :normal, leading: ENTITY_LEADING) +
+                    ENTITY_PADDING[0] + ENTITY_PADDING[2]
+    logo = logo_image
+    logo_height = logo ? logo[:height] + 10 : 10
+    body_height = [entity_height, logo_height].max
+
+    { height: TITLE_HEIGHT + body_height, body_height: body_height, entity_lines: entity_lines, logo: logo,
+      logo_column: logo_column, entity_width: entity_width }
+  end
+
+  # O título ocupa as duas colunas do cabeçalho. Quando ele é mais largo que o brasão e o texto
+  # da entidade juntos, o prawn-table reparte a largura do título igualmente entre as colunas, e
+  # a do brasão passa dos 70pt. A largura sai do próprio prawn-table, com uma célula de texto no
+  # lugar da imagem (a largura da célula do brasão é fixa, a imagem não entra na conta).
+  def prawn_header_logo_column
+    document = Prawn::Document.new(page_size: 'A4', margin: MARGIN)
+    title = document.make_cell(content: TITLE, size: 12, font_style: :bold, height: TITLE_HEIGHT,
+                               padding: COLUMN_HEADER_PADDING, colspan: 2)
+    logo = document.make_cell(content: '', width: LOGO_COLUMN_WIDTH, rowspan: 4)
+    entity = document.make_cell(content: entity_organ_and_unity, size: 12, leading: ENTITY_LEADING, rowspan: 4,
+                                padding: ENTITY_PADDING)
+
+    document.make_table([[title], [logo, entity]], width: BOUNDS_WIDTH).column_widths.first
+  end
+
+  def draw_header_table
+    table = @header_table
+    title = full_width_title(TITLE)
+    @cursor = 0
+    draw_row(title)
+
+    top = TITLE_HEIGHT
+    add_rect(x: 0, y: top, width: table[:logo_column], height: table[:body_height])
+    add_rect(x: table[:logo_column], y: top, width: table[:entity_width], height: table[:body_height])
+    draw_logo(table, top) if table[:logo]
+    draw_entity_text(table, top)
+  end
+
+  # A imagem é centralizada na área de conteúdo da célula, que o prawn-table desenha 1pt maior
+  # que a largura e a altura úteis.
+  def draw_logo(table, top)
+    logo = table[:logo]
+    @page[:images] << {
+      x: page_x(5 + ((table[:logo_column] - 10 + 1 - logo[:width]) / 2.0)),
+      y: page_y(top + 5 + ((table[:body_height] - 10 + 1 - logo[:height]) / 2.0)),
+      width: logo[:width], height: logo[:height]
+    }
+  end
+
+  # Centralização vertical do Text::Box do Prawn: desce metade da sobra, descontado o
+  # descendente, dentro de uma caixa 1pt mais alta que a área de conteúdo.
+  def draw_entity_text(table, top)
+    lines = table[:entity_lines]
+    box_height = table[:body_height] - ENTITY_PADDING[0] - ENTITY_PADDING[2] + 1
+    text_block = ASCENDER * 12 + ((lines.size - 1) * (line_height(12) + ENTITY_LEADING)) + (DESCENDER * 12)
+    center_shift = (box_height - text_block + (DESCENDER * 12)) * 0.5
+    baseline = top + ENTITY_PADDING[0] + cell_text_offset(12) + center_shift
+
+    add_text(x: table[:logo_column], baseline: baseline, width: table[:entity_width] + 1, lines: lines,
+             size: 12, align: :center, leading: ENTITY_LEADING)
+  end
+
+  def full_width_title(text)
+    cell = text_cell(text, width: BOUNDS_WIDTH, size: 12, style: :bold, padding: COLUMN_HEADER_PADDING,
+                           align: :center)
+    { height: TITLE_HEIGHT, background: ZEBRA_COLOR, cells: [cell.merge(x: 0)] }
+  end
+
+  # A tabela de identificação é curta; larguras e alturas saem do próprio prawn-table, que
+  # distribui a largura entre as duas colunas conforme o texto de cada célula.
+  def identification_table
+    values = identification_values
+    layout = prawn_identification_layout(values)
+    left, right = layout[:column_widths]
+    heights = layout[:row_heights]
+
+    header = ->(text, width, x) { cell_at(text, x, width, 8, :bold, COLUMN_HEADER_PADDING, 'LRT') }
+    value = ->(text, width, x) { cell_at(text, x, width, 10, :normal, VALUE_PADDING, 'LRB') }
+
+    rows = [
+      [header.call('Unidade', left + right, 0)],
+      [value.call(values[:unity], left + right, 0)],
+      [header.call('Disciplina', left, 0), header.call('Turma', right, left)],
+      [value.call(values[:discipline], left, 0), value.call(values[:classroom], right, left)],
+      [header.call('Professor', left, 0), header.call('Período', right, left)],
+      [value.call(values[:teacher], left, 0), value.call(values[:period], right, left)]
+    ].each_with_index.map { |cells, index| { height: heights[index + 1], cells: cells } }
+
+    { rows: [full_width_title('Identificação')] + rows }
+  end
+
+  def prawn_identification_layout(values)
+    document = Prawn::Document.new(page_size: 'A4', margin: MARGIN)
+    header = ->(text, colspan = 1) {
+      document.make_cell(content: text, size: 8, font_style: :bold,
+                         padding: COLUMN_HEADER_PADDING, colspan: colspan)
+    }
+    value = ->(text, options = {}) {
+      document.make_cell({ content: text, size: 10, padding: VALUE_PADDING }.merge(options))
+    }
+    title = document.make_cell(content: 'Identificação', size: 12, font_style: :bold, height: TITLE_HEIGHT,
+                               padding: COLUMN_HEADER_PADDING, colspan: 2)
+
+    table = document.make_table(
+      [
+        [title],
+        [header.call('Unidade', 2)],
+        [value.call(values[:unity], width: 240, colspan: 2)],
+        [header.call('Disciplina'), header.call('Turma')],
+        [value.call(values[:discipline]), value.call(values[:classroom])],
+        [header.call('Professor'), header.call('Período')],
+        [value.call(values[:teacher]), value.call(values[:period])]
+      ],
+      width: BOUNDS_WIDTH
+    )
+
+    { column_widths: table.column_widths, row_heights: table.row_heights }
+  end
+
+  def general_columns
+    widths = column_widths(general_column_cells)
+    widths.map { |width| { width: width } }.tap do |columns|
+      columns.each_with_index { |column, index| column[:x] = widths.first(index).sum }
+    end
+  end
+
+  def general_head_row(columns)
+    labels = ['Data', contents_label]
+    labels << 'Registro das atividades' if @show_daily_activities
+    cells = labels.each_with_index.map do |label, index|
+      cell_at(label, columns[index][:x], columns[index][:width], 8, :bold, COLUMN_HEADER_PADDING, 'LRT')
+    end
+
+    { height: row_height(cells), cells: cells }
+  end
+
+  def general_row(record, columns)
+    texts = general_texts(record)
+    cells = texts.each_with_index.map do |text, index|
+      cell_at(text, columns[index][:x], columns[index][:width], 10, :normal, CONTENT_PADDING, 'LRTB')
+    end
+
+    { height: row_height(cells), cells: cells }
+  end
+
+  def general_texts(record)
+    content_record = record.content_record
+    texts = [content_record.record_date.strftime('%d/%m/%Y'), contents_text(content_record)]
+    texts << content_record.daily_activities_record.to_s if @show_daily_activities
+    texts
+  end
+
+  # Conteúdos na ordem em que foram vinculados ao registro.
+  def contents_text(content_record)
+    content_record.content_records_contents.sort_by(&:id).map(&:content).compact.map(&:to_s).join(', ')
+  end
+
+  # Células da tabela de informações gerais, na forma que o cálculo de larguras usa: a coluna da
+  # data tem largura fixa, as demais dividem o resto conforme o texto.
+  def general_column_cells
+    head = [['Data', 8, :bold, COLUMN_HEADER_PADDING], [contents_label, 8, :bold, COLUMN_HEADER_PADDING]]
+    head << ['Registro das atividades', 8, :bold, COLUMN_HEADER_PADDING] if @show_daily_activities
+    rows = @records.map do |record|
+      general_texts(record).map { |text| [text, 10, :normal, CONTENT_PADDING] }
+    end
+
+    [head] + rows
+  end
+
+  # Larguras de coluna do prawn-table para uma tabela sem células mescladas e com a largura da
+  # área: cada coluna tem largura natural (texto numa linha só, limitado à largura da área),
+  # mínima (um caractere) e máxima; a sobra ou a falta é repartida na proporção dessas faixas.
+  def column_widths(rows)
+    columns = rows.transpose.each_with_index.map do |cells, index|
+      index.zero? ? fixed_column(DATE_COLUMN_WIDTH) : text_column(cells)
+    end
+
+    natural = columns.sum { |column| column[:natural] }
+    if BOUNDS_WIDTH - natural < -FLOAT_PRECISION
+      shrink_columns(columns, natural)
+    elsif BOUNDS_WIDTH - natural > FLOAT_PRECISION
+      expand_columns(columns, natural)
+    else
+      columns.map { |column| column[:natural] }
+    end
+  end
+
+  def fixed_column(width)
+    { natural: width, min: width, max: width }
+  end
+
+  def text_column(cells)
+    measures = cells.map do |text, size, style, padding|
+      horizontal = padding[1] + padding[3]
+      content = [wrapper(size, style).single_line_width(text), BOUNDS_WIDTH].min
+      { natural: content + horizontal, min: horizontal + [content, wrapper(size, style).single_line_width('M')].min }
+    end
+
+    { natural: measures.map { |m| m[:natural] }.max, min: measures.map { |m| m[:min] }.max, max: BOUNDS_WIDTH }
+  end
+
+  def shrink_columns(columns, natural)
+    minimum = columns.sum { |column| column[:min] }
+    factor = (BOUNDS_WIDTH - minimum).to_f / (natural - minimum)
+    columns.map { |column| (factor * (column[:natural] - column[:min])) + column[:min] }
+  end
+
+  def expand_columns(columns, natural)
+    maximum = columns.sum { |column| column[:max] }
+    factor = (BOUNDS_WIDTH - natural).to_f / (maximum - natural)
+    columns.map { |column| (factor * (column[:max] - column[:natural])) + column[:natural] }
+  end
+
+  # --- células -------------------------------------------------------------------------------
+
+  def cell_at(text, x, width, size, style, padding, borders)
+    text_cell(text, width: width, size: size, style: style, padding: padding).merge(x: x, borders: borders)
+  end
+
+  # Célula de texto do prawn-table: quebra na largura útil mais 1pt de tolerância e altura natural
+  # limitada à altura da área.
+  def text_cell(text, width:, size:, style: :normal, padding:, align: :left)
+    lines = wrapper(size, style).lines(text, width: width - padding[1] - padding[3] + 1)
+    lines = lines.first(max_lines(frame_height, size, style))
+
+    { width: width, size: size, style: style, padding: padding, align: align, lines: lines,
+      height: text_height(lines.size, size, style) + padding[0] + padding[2] }
+  end
+
+  def row_height(cells)
+    cells.map { |cell| cell[:height] }.max
+  end
+
+  def draw_row(row, background: row[:background])
+    elements = []
+    row[:cells].each do |cell|
+      elements << add_rect(x: cell[:x], y: @cursor, width: cell[:width], height: row[:height],
+                           background: background, borders: cell[:borders] || 'LRTB')
+      elements << draw_cell_text(cell, row[:height])
+    end
+    elements.compact
+  end
+
+  # Só saem as linhas que cabem na caixa de texto da célula, com a altura da linha menos o
+  # padding e 1pt de tolerância.
+  def draw_cell_text(cell, row_height)
+    padding = cell[:padding]
+    box_height = row_height - padding[0] - padding[2] + 1
+    lines = cell[:lines].first(max_lines(box_height, cell[:size], cell[:style]))
+    return if lines.empty?
+
+    add_text(x: cell[:x] + padding[3], baseline: @cursor + padding[0] + cell_text_offset(cell[:size]),
+             width: cell[:width] - padding[1] - padding[3] + 1, lines: lines, size: cell[:size],
+             style: cell[:style], align: cell[:align])
+  end
+
+  def remove_elements(elements)
+    elements.each do |element|
+      @page[:rects].delete(element)
+      @page[:texts].delete(element)
+    end
+  end
+
+  # --- elementos posicionados ----------------------------------------------------------------
+
+  def add_rect(x:, y:, width:, height:, background: nil, borders: 'LRTB')
+    rect = { x: page_x(x), y: page_y(y), width: width, height: height, background: background, borders: borders }
+    @page[:rects] << rect
+    rect
+  end
+
+  # O texto é posicionado pela linha de base do Prawn; a view desenha caixas de linha, então o
+  # topo da primeira caixa é a linha de base menos a distância até ela na fonte embutida.
+  def add_text(x:, baseline:, width:, lines:, size:, style: :normal, align: :left, leading: 0, page: @page)
+    css_line_height = line_height(size, style) + leading
+    baseline_in_box = ((css_line_height - ((EMBEDDED_ASCENT + EMBEDDED_DESCENT) * size)) / 2) +
+                      (EMBEDDED_ASCENT * size)
+    lines = lines.map { |line| wrapper(size, style).spaced_chunks(drawable(line)) }
+    text = {
+      x: page_x(x), y: page_y(baseline - baseline_in_box), width: width, lines: lines,
+      size: size,
+      bold: style == :bold, align: align, line_height: css_line_height
+    }
+    page[:texts] << text
+    text
+  end
+
+  # Tabulação, retorno de carro e demais caracteres de controle não têm largura na Helvetica do
+  # Prawn e não aparecem no PDF; no HTML eles abririam espaço.
+  def drawable(line)
+    line.gsub(/[\u0000-\u001F]/, '')
+  end
+
+  def page_x(x)
+    MARGIN + x
+  end
+
+  def page_y(y)
+    MARGIN + y
+  end
+
+  # --- medidas -------------------------------------------------------------------------------
+
+  def wrapper(size, style = :normal)
+    @wrappers[[size, style]] ||= PrawnTextWrapper.new(size: size, style: style)
+  end
+
+  def line_height(size, style = :normal)
+    PrawnTextWrapper.line_height(size, style)
+  end
+
+  def text_height(lines, size, style, leading: 0)
+    return 0 if lines.zero?
+
+    (lines * line_height(size, style)) + ((lines - 1) * leading)
+  end
+
+  # Linhas que cabem numa caixa de texto do Prawn com a altura informada.
+  def max_lines(height, size, style)
+    gap = LINE_GAP.fetch(style) * size
+    ((height + TEXT_BOX_TOLERANCE + gap) / line_height(size, style)).floor
+  end
+
+  # A célula de tabela do Prawn desce metade da entrelinha e do descendente antes do texto,
+  # medidos na fonte regular do documento no corpo padrão, não no corpo da célula.
+  def cell_text_offset(size)
+    (((LINE_GAP[:normal] + DESCENDER) * DOCUMENT_FONT_SIZE) / 2) + (ASCENDER * size)
+  end
+
+  # --- textos --------------------------------------------------------------------------------
+
+  def entity_organ_and_unity
+    entity_name = @entity_configuration ? @entity_configuration.entity_name : ''
+    organ_name = @entity_configuration ? @entity_configuration.organ_name : ''
+
+    "#{entity_name}\n#{organ_name}\n#{@first_record.content_record.classroom.unity.name}"
+  end
+
+  def identification_values
+    content_record = @first_record.content_record
+
+    {
+      unity: content_record.classroom.unity.name,
+      discipline: @first_record.discipline.to_s,
+      classroom: content_record.classroom.description,
+      teacher: @teacher.name,
+      period: @date_start == '' || @date_end == '' ? '-' : "#{@date_start} a #{@date_end}"
+    }
+  end
+
+  def contents_label
+    @contents_label ||= Translator.t('activerecord.attributes.discipline_content_record.contents')
+  end
+
+  # O brasão só aparece quando o Prawn conseguiria ler a imagem; formato que ele não lê deixa a
+  # célula vazia. A imagem é reduzida para caber em 50x50pt, mantendo a proporção.
+  def logo_image
+    data = @entity_configuration&.cached_logo_data
+    return unless data
+
+    info = Prawn.image_handler.find(data[:data]).new(data[:data])
+    width, height = info.calc_image_dimensions(fit: [LOGO_FIT, LOGO_FIT])
+
+    { width: width, height: height, src: @entity_configuration.logo_base64_data_uri }
+  rescue Prawn::Errors::UnsupportedImageType, Prawn::Errors::UnsupportedImageFormat
+    nil
+  end
+end
