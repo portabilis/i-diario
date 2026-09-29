@@ -178,29 +178,40 @@ RSpec.describe DisciplineContentRecordReportData, type: :service do
 
   describe 'a record taller than the page' do
     let(:records) do
-      [build_record(Date.new(2017, 2, 1), [Array.new(200) { |index| "linha #{index}" }.join("\n")])]
+      [
+        build_record(Date.new(2017, 2, 1), [Array.new(200) { |index| "linha #{index}" }.join("\n")]),
+        build_record(Date.new(2017, 2, 2), ['Gramática'])
+      ]
     end
 
-    # O Prawn limita a altura natural da célula à altura da página: 70 linhas de corpo 10.
-    it 'keeps only the lines that fit in the page height' do
-      contents_text = report[:pages].flat_map { |page| page[:texts] }
-                                    .find { |text| text[:lines].first.map(&:first).join == 'linha 0' }
-
-      expect(contents_text[:lines].size).to eq(70)
+    def contents_lines(page)
+      page[:texts].map { |text| text[:lines].map { |chunks| chunks.map(&:first).join } }
+                  .select { |lines| lines.first.to_s.start_with?('linha ') }
+                  .flatten
     end
 
-    # A tabela não cabe abaixo da identificação e vai para a página seguinte; ali a linha também
-    # não cabe e o cabeçalho sozinho não é desenhado. A página fica só com o rodapé.
-    it 'leaves a page with only the footer before the record' do
-      expect(report[:pages].size).to eq(4)
-      expect(all_texts[1]).to eq(['Data e hora: ' + Time.zone.now.strftime('%d/%m/%Y %H:%M'), 'Página 2 de 4'])
-      expect(all_texts[2]).to include('Data')
-      expect(all_texts[2].grep(/\Alinha 0\n/).size).to eq(1)
+    it 'starts right below the column header and continues on the next pages without losing lines' do
+      lines = report[:pages].flat_map { |page| contents_lines(page) }
+
+      expect(lines).to eq(Array.new(200) { |index| "linha #{index}" })
+      expect(report[:pages].first(3).map { |page| contents_lines(page).empty? }).to eq([false, false, false])
     end
 
-    it 'moves the signatures to a new page' do
-      expect(all_texts.last).to include("______________________________________________\nProfessor(a)")
-      expect(all_texts.last.grep(/\Alinha 0\n/)).to eq([])
+    it 'repeats the column header and prints the date only on the first part' do
+      expect(all_texts.map { |texts| texts.count('Data') }).to all(eq(1))
+      expect(all_texts.map { |texts| texts.count('01/02/2017') }).to eq([1] + [0] * (all_texts.size - 1))
+    end
+
+    it 'keeps the next record after the last part' do
+      expect(all_texts.last).to include('02/02/2017', 'Gramática')
+    end
+
+    it 'keeps every part of the record inside the page' do
+      report[:pages].each do |page|
+        bottom = page[:rects].map { |rect| rect[:y] + rect[:height] }.max
+
+        expect(bottom).to be <= described_class::MARGIN + described_class::BOUNDS_HEIGHT
+      end
     end
   end
 
