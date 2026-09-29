@@ -12,7 +12,9 @@ class DisciplineContentRecordReportData
   GAP = 8
   FOOTER_SPACE = 10
   SIGNATURE_GAP = 30
-  GRID_LINE_WIDTH = 0.25
+  # 1px a 96 dpi, a escala do visualizador em 100%.
+  PIXEL = 0.75
+  GRID_LINE_WIDTH = PIXEL
 
   TITLE = 'Registros de conteúdos por disciplina - Registros de conteúdo'.freeze
   ZEBRA_COLOR = '#DEDEDE'.freeze
@@ -253,14 +255,15 @@ class DisciplineContentRecordReportData
              lines: ["Data e hora: #{Time.zone.now.strftime('%d/%m/%Y %H:%M')}"])
     add_text(page: page, x: BOUNDS_WIDTH - 150, baseline: BOUNDS_HEIGHT - 6 + (ASCENDER * 8), width: 150, size: 8,
              align: :right, lines: ["Página #{index + 1} de #{@pages.size}"])
-    page.merge(rects: page[:rects].select { |rect| rect[:background] }, lines: grid_lines(page[:rects]))
+    backgrounds = page[:rects].select { |rect| rect[:background] }.map { |rect| snapped_rect(rect) }
+    page.merge(rects: backgrounds, lines: grid_lines(page[:rects]))
   end
 
-  # Bordas das células como segmentos de traço, cada um uma vez só. Célula vizinha repete a borda
-  # compartilhada; desenhada duas vezes, ou como área preenchida, ela sai com espessura diferente
-  # conforme a posição no visualizador.
+  # Bordas das células como segmentos de 1px, cada um uma vez só e sobre a grade de pixels, como a
+  # borda de 1px das tabelas dos demais relatórios no motor. Linha em posição fracionária, ou
+  # repetida pela célula vizinha, sai mais grossa ou mais fina conforme onde cai no visualizador.
   def grid_lines(rects)
-    rects.flat_map { |rect| rect_sides(rect) }.map { |line| line.map { |value| value.round(3) } }.uniq
+    rects.flat_map { |rect| rect_sides(snapped_rect(rect)) }.uniq
   end
 
   def rect_sides(rect)
@@ -272,6 +275,20 @@ class DisciplineContentRecordReportData
               'L' => [left, top, left, bottom], 'R' => [right, top, right, bottom] }
 
     sides.values_at(*rect[:borders].chars)
+  end
+
+  # Retângulo com as bordas no centro do pixel mais próximo; o fundo vai de linha a linha.
+  def snapped_rect(rect)
+    left = pixel_center(rect[:x])
+    top = pixel_center(rect[:y])
+    right = pixel_center(rect[:x] + rect[:width])
+    bottom = pixel_center(rect[:y] + rect[:height])
+
+    rect.merge(x: left, y: top, width: (right - left).round(3), height: (bottom - top).round(3))
+  end
+
+  def pixel_center(value)
+    (((value / PIXEL) - 0.5).round + 0.5) * PIXEL
   end
 
   # --- tabelas -------------------------------------------------------------------------------

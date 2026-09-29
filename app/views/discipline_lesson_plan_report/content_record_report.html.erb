@@ -45,9 +45,8 @@
         position: absolute;
       }
 
-      /* A grade é desenhada como traço, como no relatório impresso, e cada borda uma vez só. Borda
-         de CSS vira área preenchida no PDF, que o visualizador desenha com 1 ou 2 pixels conforme
-         a posição, e a borda compartilhada por duas células sai mais grossa. */
+      /* A grade é desenhada uma vez por página, com linhas de 1px sobre a grade de pixels que o
+         serviço de dados calcula; a ponta quadrada fecha os cantos entre linhas. */
       .grid {
         position: absolute;
         left: 0;
@@ -92,7 +91,8 @@
         <% end %>
         <svg class="grid" width="595.28pt" height="841.89pt" viewBox="0 0 595.28 841.89" aria-hidden="true">
           <path d="<%= page[:lines].map { |x1, y1, x2, y2| "M#{x1} #{y1}L#{x2} #{y2}" }.join %>" stroke="#000000"
-                stroke-width="<%= DisciplineContentRecordReportData::GRID_LINE_WIDTH %>" fill="none"/>
+                stroke-width="<%= DisciplineContentRecordReportData::GRID_LINE_WIDTH %>" stroke-linecap="square"
+                fill="none"/>
         </svg>
         <% page[:images].each do |image| %>
           <%= content_tag(:div, nil, class: 'logo',
