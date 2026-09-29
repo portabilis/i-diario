@@ -149,15 +149,22 @@ RSpec.describe DisciplineContentRecordReportData, type: :service do
       expect(all_texts.map { |texts| texts.count(title) }).to eq([1] + [0] * (all_texts.size - 1))
     end
 
-    it 'repeats the column header on every page' do
-      expect(all_texts.map { |texts| texts.count('Registro das atividades') }).to all(eq(1))
+    it 'repeats the column header on every page with records' do
+      pages_with_records = all_texts.select { |texts| texts.any? { |text| text.start_with?('Conteúdo ') } }
+
+      expect(pages_with_records.size).to be > 1
+      expect(pages_with_records.map { |texts| texts.count('Registro das atividades') }).to all(eq(1))
     end
 
+    # Só as linhas cinza têm fundo desenhado: a primeira logo abaixo do cabeçalho das colunas e
+    # as seguintes a cada duas linhas de registro.
     it 'restarts the zebra on every page with a gray first row' do
-      second_page = report[:pages][1][:rects]
-      backgrounds = second_page.each_slice(3).map { |row| row.map { |rect| rect[:background] }.uniq }
+      gray_tops = report[:pages][1][:rects].map { |rect| rect[:y] }.uniq
+      row_height = PrawnTextWrapper.line_height(10) + 10
+      head_height = PrawnTextWrapper.line_height(8, :bold) + 6
 
-      expect(backgrounds.first(5)).to eq([[nil], ['#DEDEDE'], [nil], ['#DEDEDE'], [nil]])
+      expect(gray_tops.first).to be_within(0.001).of(described_class::MARGIN + head_height)
+      expect(gray_tops.each_cons(2).map { |a, b| (b - a).round(3) }.uniq).to eq([(row_height * 2).round(3)])
     end
 
     it 'prints the signatures on the last page' do
