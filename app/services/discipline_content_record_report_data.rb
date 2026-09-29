@@ -10,6 +10,9 @@ class DisciplineContentRecordReportData
   BOUNDS_WIDTH = PAGE_WIDTH - (2 * MARGIN)
   BOUNDS_HEIGHT = PAGE_HEIGHT - (2 * MARGIN)
   GAP = 8
+  FOOTER_SPACE = 10
+  SIGNATURE_GAP = 30
+  GRID_LINE_WIDTH = 0.25
 
   TITLE = 'Registros de conteúdos por disciplina - Registros de conteúdo'.freeze
   ZEBRA_COLOR = '#DEDEDE'.freeze
@@ -110,13 +113,15 @@ class DisciplineContentRecordReportData
     @header_table[:height] + GAP
   end
 
+  # O conteúdo termina FOOTER_SPACE acima da margem inferior, onde ficam a data de emissão e o
+  # número da página.
   def flow_bottom
-    @header_on_all_pages ? BOUNDS_HEIGHT - 10 : BOUNDS_HEIGHT
+    BOUNDS_HEIGHT - FOOTER_SPACE
   end
 
   # Altura da área em que o conteúdo é montado.
   def frame_height
-    @header_on_all_pages ? BOUNDS_HEIGHT - content_top - 10 : BOUNDS_HEIGHT
+    flow_bottom - (@header_on_all_pages ? content_top : 0)
   end
 
   def space_left
@@ -231,28 +236,42 @@ class DisciplineContentRecordReportData
     line_height(10) + CONTENT_PADDING[0] + CONTENT_PADDING[2]
   end
 
-  # As duas caixas de assinatura não têm altura: o texto só sai nas linhas que cabem entre o
-  # cursor e o fim da área, o que pode deixar a segunda linha de fora.
+  # As assinaturas vão para a página seguinte quando o traço e o rótulo não cabem inteiros.
   def signatures
-    new_page if space_left < 45
-    @cursor += 30
+    new_page if space_left < SIGNATURE_GAP + text_height(2, 10, :normal)
+    @cursor += SIGNATURE_GAP
 
-    available = space_left
     [[0, 'Professor(a)'], [306, 'Coordenador(a)/diretor(a)']].each do |left, label|
       lines = wrapper(10).lines("#{SIGNATURE_LINE}\n#{label}", width: SIGNATURE_WIDTH)
-      lines = lines.first(max_lines(available, 10, :normal))
       add_text(x: left, baseline: @cursor + (ASCENDER * 10), width: SIGNATURE_WIDTH, lines: lines, size: 10,
                align: :center)
     end
   end
 
   def finish_page(page, index)
-    footer_baseline = BOUNDS_HEIGHT
-    add_text(page: page, x: 0, baseline: footer_baseline, width: BOUNDS_WIDTH, size: 8,
+    add_text(page: page, x: 0, baseline: BOUNDS_HEIGHT, width: BOUNDS_WIDTH, size: 8,
              lines: ["Data e hora: #{Time.zone.now.strftime('%d/%m/%Y %H:%M')}"])
     add_text(page: page, x: BOUNDS_WIDTH - 150, baseline: BOUNDS_HEIGHT - 6 + (ASCENDER * 8), width: 150, size: 8,
              align: :right, lines: ["Página #{index + 1} de #{@pages.size}"])
-    page
+    page.merge(rects: page[:rects].select { |rect| rect[:background] }, lines: grid_lines(page[:rects]))
+  end
+
+  # Bordas das células como segmentos de traço, cada um uma vez só. Célula vizinha repete a borda
+  # compartilhada; desenhada duas vezes, ou como área preenchida, ela sai com espessura diferente
+  # conforme a posição no visualizador.
+  def grid_lines(rects)
+    rects.flat_map { |rect| rect_sides(rect) }.map { |line| line.map { |value| value.round(3) } }.uniq
+  end
+
+  def rect_sides(rect)
+    left = rect[:x]
+    top = rect[:y]
+    right = left + rect[:width]
+    bottom = top + rect[:height]
+    sides = { 'T' => [left, top, right, top], 'B' => [left, bottom, right, bottom],
+              'L' => [left, top, left, bottom], 'R' => [right, top, right, bottom] }
+
+    sides.values_at(*rect[:borders].chars)
   end
 
   # --- tabelas -------------------------------------------------------------------------------
