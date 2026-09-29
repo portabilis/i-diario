@@ -232,6 +232,42 @@ RSpec.describe DisciplineContentRecordReportData, type: :service do
     end
   end
 
+  describe 'a record that does not fit in the space left on the page' do
+    let(:records) do
+      [build_record(Date.new(2017, 2, 1), [Array.new(60) { |index| "linha #{index}" }.join("\n")])]
+    end
+
+    def pages_with(line)
+      all_texts.each_index.select { |index| all_texts[index].any? { |text| text.split("\n").include?(line) } }
+    end
+
+    it 'starts on the same page and continues on the next one' do
+      expect(pages_with('linha 0')).to eq([0])
+      expect(pages_with('linha 59')).to eq([1])
+      expect(all_texts[1]).to include('Data')
+    end
+
+    it 'does not leave a single line for the next page' do
+      continued = all_texts[1].find { |text| text.start_with?('linha ') }
+
+      expect(continued.split("\n").size).to be >= 2
+    end
+  end
+
+  describe 'short records' do
+    let(:records) do
+      Array.new(40) { |index| build_record(Date.new(2017, 1, 1) + index, ["Primeira #{index}\nSegunda #{index}"]) }
+    end
+
+    it 'never splits a record of two lines' do
+      40.times do |index|
+        page = all_texts.index { |texts| texts.include?("Primeira #{index}\nSegunda #{index}") }
+
+        expect(page).not_to be_nil
+      end
+    end
+  end
+
   describe 'loading from the database' do
     let(:teacher_discipline_classroom) { create(:teacher_discipline_classroom, :with_classroom_semester_steps) }
 
