@@ -7,8 +7,8 @@
     <style>
       /* Cada página é uma folha A4 inteira sem margem: o serviço de dados já entrega a posição de
          cada elemento em pontos a partir do canto da folha, com a margem de 5mm do relatório
-         impresso incluída. A folha recorta o que passa da borda, como no relatório impresso,
-         em que um registro mais alto que a página continua além do papel. */
+         impresso incluída. A altura da folha é fixa porque a paginação vem pronta: cada bloco já
+         termina dentro da página em que foi posicionado. */
       @page {
         size: A4 portrait;
         margin: 0;

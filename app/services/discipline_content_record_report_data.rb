@@ -114,8 +114,7 @@ class DisciplineContentRecordReportData
     @header_on_all_pages ? BOUNDS_HEIGHT - 10 : BOUNDS_HEIGHT
   end
 
-  # Altura da área em que o conteúdo é montado. O Prawn limita a altura natural de uma célula a
-  # ela: as linhas de texto que passam disso são descartadas antes do desenho.
+  # Altura da área em que o conteúdo é montado.
   def frame_height
     @header_on_all_pages ? BOUNDS_HEIGHT - content_top - 10 : BOUNDS_HEIGHT
   end
@@ -149,32 +148,87 @@ class DisciplineContentRecordReportData
     columns = general_columns
     head = general_head_row(columns)
     rows = @records.map { |record| general_row(record, columns) }
-    start_table(head[:height] + (rows.first ? rows.first[:height] : 0))
+    start_table(head[:height] + (rows.first ? first_segment_height(rows.first, head) : 0))
     flow_rows(head, rows)
   end
 
-  # Linha que não cabe no que resta da página vai para a seguinte, com o cabeçalho repetido. Uma
-  # linha mais alta que a página é desenhada assim mesmo e passa da borda da folha. A zebra
-  # recomeça a cada página, sempre pela cor cinza; uma página que só teria o cabeçalho não o
-  # desenha.
+  # Linha que não cabe no que resta da página vai inteira para a seguinte, com o cabeçalho das
+  # colunas repetido e a zebra recomeçando pela cor cinza. A linha mais alta que uma página
+  # inteira é dividida: começa onde está e continua nas páginas seguintes, sem perder texto.
   def flow_rows(head, rows)
-    head_elements = draw_row(head)
-    @cursor += head[:height]
-    rows_on_page = 0
+    draw_head(head)
+    gray = true
 
     rows.each do |row|
-      unless row[:height] < space_left
-        remove_elements(head_elements) if rows_on_page.zero?
-        new_page
-        head_elements = draw_row(head)
-        @cursor += head[:height]
-        rows_on_page = 0
+      if row[:height] >= space_left && row[:height] < page_space_below(head)
+        new_page_with_head(head)
+        gray = true
       end
 
-      draw_row(row, background: rows_on_page.even? ? ZEBRA_COLOR : nil)
-      @cursor += row[:height]
-      rows_on_page += 1
+      background = gray ? ZEBRA_COLOR : nil
+      row[:height] < space_left ? place_row(row, background) : place_split_row(row, head, background)
+      gray = !gray
     end
+  end
+
+  def draw_head(head)
+    draw_row(head)
+    @cursor += head[:height]
+  end
+
+  def new_page_with_head(head)
+    new_page
+    draw_head(head)
+  end
+
+  def place_row(row, background)
+    draw_row(row, background: background)
+    @cursor += row[:height]
+  end
+
+  # Cada pedaço leva as linhas de texto que cabem até o fim da página; a data sai só no primeiro.
+  def place_split_row(row, head, background)
+    first_line = 0
+    total_lines = row[:cells].map { |cell| cell[:lines].size }.max
+
+    while first_line < total_lines
+      count = lines_fitting(space_left)
+      if count.zero?
+        new_page_with_head(head)
+        next
+      end
+
+      place_row(row_segment(row, first_line, count), background)
+      first_line += count
+      new_page_with_head(head) if first_line < total_lines
+    end
+  end
+
+  def row_segment(row, first_line, count)
+    cells = row[:cells].map { |cell| cell.merge(lines: Array(cell[:lines][first_line, count])) }
+    cells.first[:lines] = [] unless first_line.zero?
+    height = (cells.map { |cell| cell[:lines].size }.max * line_height(10)) + CONTENT_PADDING[0] + CONTENT_PADDING[2]
+
+    { height: height, cells: cells }
+  end
+
+  # Linhas de corpo 10 que cabem numa linha de tabela que precisa ser menor que o espaço.
+  def lines_fitting(space)
+    available = space - CONTENT_PADDING[0] - CONTENT_PADDING[2] - FLOAT_PRECISION
+    [(available / line_height(10)).floor, 0].max
+  end
+
+  # Espaço para as linhas numa página nova, abaixo do cabeçalho das colunas.
+  def page_space_below(head)
+    flow_bottom - (@header_on_all_pages ? content_top : 0) - head[:height]
+  end
+
+  # Altura que precisa caber para a tabela começar na página: a linha inteira, ou uma linha de
+  # texto quando ela vai ser dividida.
+  def first_segment_height(row, head)
+    return row[:height] if row[:height] < page_space_below(head)
+
+    line_height(10) + CONTENT_PADDING[0] + CONTENT_PADDING[2]
   end
 
   # As duas caixas de assinatura não têm altura: o texto só sai nas linhas que cabem entre o
@@ -430,7 +484,6 @@ class DisciplineContentRecordReportData
   # limitada à altura da área.
   def text_cell(text, width:, size:, style: :normal, padding:, align: :left)
     lines = wrapper(size, style).lines(text, width: width - padding[1] - padding[3] + 1)
-    lines = lines.first(max_lines(frame_height, size, style))
 
     { width: width, size: size, style: style, padding: padding, align: align, lines: lines,
       height: text_height(lines.size, size, style) + padding[0] + padding[2] }
@@ -461,13 +514,6 @@ class DisciplineContentRecordReportData
     add_text(x: cell[:x] + padding[3], baseline: @cursor + padding[0] + cell_text_offset(cell[:size]),
              width: cell[:width] - padding[1] - padding[3] + 1, lines: lines, size: cell[:size],
              style: cell[:style], align: cell[:align])
-  end
-
-  def remove_elements(elements)
-    elements.each do |element|
-      @page[:rects].delete(element)
-      @page[:texts].delete(element)
-    end
   end
 
   # --- elementos posicionados ----------------------------------------------------------------
