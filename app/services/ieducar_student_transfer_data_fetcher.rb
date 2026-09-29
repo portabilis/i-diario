@@ -20,6 +20,8 @@ class IeducarStudentTransferDataFetcher
     end
 
     steps.each do |step|
+      next if step_not_started?(step)
+
       post_numerical_scores_for_step(step)
       post_conceptual_scores_for_step(step)
       post_absences_for_step(step)
@@ -32,6 +34,12 @@ class IeducarStudentTransferDataFetcher
   private
 
   attr_reader :student, :classroom
+
+  # O diário não aceita lançamento com data futura, então etapa que ainda não começou não tem nota
+  # nem frequência. Enviá-la mandaria faltas = 0, que a contagem devolve para um período sem aulas.
+  def step_not_started?(step)
+    step.start_at.present? && step.start_at.to_date > Date.current
+  end
 
   def steps
     @steps ||= StepsFetcher.new(classroom).steps
