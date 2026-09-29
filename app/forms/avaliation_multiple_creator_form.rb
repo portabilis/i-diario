@@ -17,6 +17,7 @@ class AvaliationMultipleCreatorForm
   validates :test_setting_id,      presence: true
   validates :test_setting_test_id, presence: true, if: :sum_calculation_type?
   validates :description,       presence: true, if: -> { !sum_calculation_type? || allow_break_up? }
+  validates :description,       length: { maximum: Avaliation::DESCRIPTION_MAX_LENGTH }
   validates :weight,            presence: true, if: :should_validate_weight?
   validate :at_least_one_assigned_avaliation
 

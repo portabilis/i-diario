@@ -154,4 +154,24 @@ RSpec.describe AvaliationMultipleCreatorForm, type: :form do
     expect(avaliation.errors[:test_date]).to be_present
     expect(avaliation.errors[:classroom].join).not_to include('Data')
   end
+
+  # A Descrição é campo único do topo do formulário; a validação precisa falhar aqui, porque a
+  # mensagem de cada turma não aparece na linha (description não está em CLASSROOM_ROW_ERROR_ATTRIBUTES).
+  it 'is invalid when the description exceeds the maximum length' do
+    form = build_form(test_date: '10/03/2026', weight: '5')
+    form.description = 'a' * 81
+
+    expect(form).not_to be_valid
+    expect(form.errors[:description])
+      .to include('deve ter no máximo 80 caracteres. Use o campo Observações para textos longos')
+  end
+
+  it 'accepts a description exactly on the maximum length' do
+    form = build_form(test_date: '10/03/2026', weight: '5')
+    form.description = 'a' * Avaliation::DESCRIPTION_MAX_LENGTH
+
+    form.valid?
+
+    expect(form.errors[:description]).to be_empty
+  end
 end

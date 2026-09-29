@@ -196,6 +196,7 @@ $(function () {
   $(document).ready(function(){
     initFields();
     syncSelectAllRecovery();
+    $('#avaliation_multiple_creator_form_description').maxlength();
     $('.recovery-hint-tooltip').tooltip({ placement: 'top', container: 'body' });
   });
 });

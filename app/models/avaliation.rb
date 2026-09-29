@@ -13,6 +13,10 @@ class Avaliation < ApplicationRecord
 
   attr_accessor :test_date_copy, :daily_notes_allow_destroy, :grades_allow_destroy, :recovery_allow_destroy
 
+  # 8 linhas é o que cabe no cabeçalho da coluna do Registro de avaliações numa página cheia;
+  # cada linha comporta cerca de 10 caracteres.
+  DESCRIPTION_MAX_LENGTH = 80
+
   before_destroy :valid_for_destruction?
   before_destroy :try_destroy, if: :valid_for_destruction?
 
@@ -40,6 +44,7 @@ class Avaliation < ApplicationRecord
   validates :test_setting,      presence: true
   validates :test_setting_test, presence: true, if: :sum_calculation_type?
   validates :description,       presence: true, if: -> { !sum_calculation_type? || allow_break_up? }
+  validates :description,       length: { maximum: DESCRIPTION_MAX_LENGTH }, if: :validate_description_length?
   validates :weight,            presence: true, if: :should_validate_weight?
   validates :grade_ids,         presence: true
 
@@ -156,6 +161,10 @@ class Avaliation < ApplicationRecord
     allow_break_up? || arithmetic_and_sum_calculation_type?
   end
 
+  def description_over_max_length?
+    description.to_s.length > DESCRIPTION_MAX_LENGTH
+  end
+
   def classroom_description
     return classroom if grades.count == 1
 
@@ -191,6 +200,12 @@ class Avaliation < ApplicationRecord
 
   def should_validate_classroom_score_type?
     classroom
+  end
+
+  # Decisão de produto: a avaliação já gravada com texto longo continua salvando quando o professor
+  # altera data, peso ou notas; só a edição da própria descrição exige o limite.
+  def validate_description_length?
+    new_record? || description_changed?
   end
 
   def classroom_score_type_must_be_numeric

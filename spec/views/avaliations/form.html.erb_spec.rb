@@ -75,4 +75,43 @@ RSpec.describe 'avaliations/_form', type: :view do
 
     expect(rendered_test_setting_id).to be_nil
   end
+
+  # O texto de ajuda e o limite do campo vêm da chave `avaliations.form.description_hint`, resolvida
+  # pelo escopo derivado do partial.
+  it 'renders the description hint and the character limit on the field' do
+    assign_form_options(avaliation, [record_test_setting])
+
+    render partial: 'avaliations/form'
+
+    description_input = Nokogiri::HTML(rendered).at_css('#avaliation_description')
+
+    expect(description_input['maxlength']).to eq(Avaliation::DESCRIPTION_MAX_LENGTH.to_s)
+    expect(rendered).to include('Máximo de 80 caracteres. Para textos longos, use o campo Observações.')
+  end
+
+  # Decisão 3 da issue: a avaliação antiga longa avisa, mas o aviso não bloqueia o salvamento.
+  it 'warns when a persisted avaliation is over the description limit' do
+    avaliation.id = 1
+    avaliation.description = 'a' * (Avaliation::DESCRIPTION_MAX_LENGTH + 1)
+    allow(avaliation).to receive(:persisted?).and_return(true)
+    assign_form_options(avaliation, [record_test_setting])
+
+    render partial: 'avaliations/form'
+
+    expect(rendered).to include(
+      'A descrição desta avaliação tem mais de 80 caracteres. Recomendamos mover o texto para ' \
+      'o campo Observações. O salvamento não é bloqueado enquanto a descrição não for alterada.'
+    )
+  end
+
+  it 'does not warn when the description is within the limit' do
+    avaliation.id = 1
+    avaliation.description = 'Prova'
+    allow(avaliation).to receive(:persisted?).and_return(true)
+    assign_form_options(avaliation, [record_test_setting])
+
+    render partial: 'avaliations/form'
+
+    expect(rendered).not_to include('tem mais de 80 caracteres')
+  end
 end

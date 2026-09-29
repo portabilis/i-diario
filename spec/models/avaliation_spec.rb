@@ -237,5 +237,65 @@ RSpec.describe Avaliation, type: :model do
         expect(subject.errors[:test_date]).to include(I18n.t('errors.messages.blank'))
       end
     end
+
+    # O limite vale para cadastro novo e para a descrição editada. A avaliação antiga com texto
+    # longo continua salvando quando o professor mexe só em data, peso ou notas.
+    describe 'description length' do
+      let(:too_long_message) do
+        'deve ter no máximo 80 caracteres. Use o campo Observações para textos longos'
+      end
+
+      it 'adds an error when a new avaliation exceeds the maximum length' do
+        avaliation = build(:avaliation, :with_teacher_discipline_classroom, description: 'a' * 81)
+
+        avaliation.valid?
+
+        expect(avaliation.errors[:description]).to include(too_long_message)
+      end
+
+      it 'accepts a new avaliation with a description exactly on the maximum length' do
+        avaliation = build(:avaliation, :with_teacher_discipline_classroom,
+                           description: 'a' * Avaliation::DESCRIPTION_MAX_LENGTH)
+
+        avaliation.valid?
+
+        expect(avaliation.errors[:description]).to be_empty
+      end
+
+      it 'keeps a persisted avaliation over the limit valid when the description is not edited' do
+        avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+        avaliation.update_column(:description, 'a' * 81)
+        avaliation.not_validate_columns = true
+
+        avaliation.observations = 'Observação nova'
+        avaliation.valid?
+
+        expect(avaliation.errors[:description]).to be_empty
+      end
+
+      it 'adds an error when the description of a persisted avaliation is edited beyond the limit' do
+        avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+        avaliation.update_column(:description, 'a' * 81)
+        avaliation.not_validate_columns = true
+
+        avaliation.description = 'b' * 81
+        avaliation.valid?
+
+        expect(avaliation.errors[:description]).to include(too_long_message)
+      end
+
+      describe '#description_over_max_length?' do
+        it 'is true only when the stored description exceeds the maximum length' do
+          avaliation = build(:avaliation, :with_teacher_discipline_classroom,
+                             description: 'a' * Avaliation::DESCRIPTION_MAX_LENGTH)
+
+          expect(avaliation.description_over_max_length?).to be(false)
+
+          avaliation.description = 'a' * (Avaliation::DESCRIPTION_MAX_LENGTH + 1)
+
+          expect(avaliation.description_over_max_length?).to be(true)
+        end
+      end
+    end
   end
 end
