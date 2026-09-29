@@ -163,8 +163,18 @@ RSpec.describe DisciplineContentRecordReportData, type: :service do
       row_height = PrawnTextWrapper.line_height(10) + 10
       head_height = PrawnTextWrapper.line_height(8, :bold) + 6
 
-      expect(gray_tops.first).to be_within(0.001).of(described_class::MARGIN + head_height)
-      expect(gray_tops.each_cons(2).map { |a, b| (b - a).round(3) }.uniq).to eq([(row_height * 2).round(3)])
+      # As faixas ficam sobre a grade de pixels: até meio pixel da posição calculada.
+      expect(gray_tops.first).to be_within(0.375).of(described_class::MARGIN + head_height)
+      expect(gray_tops.each_cons(2).map { |a, b| b - a }).to all(be_within(0.75).of(row_height * 2))
+    end
+
+    # Linha de 1px no centro de um pixel sai com a mesma espessura em todo o relatório.
+    it 'draws each grid line once, on the center of a pixel' do
+      report[:pages].each { |page| expect(page[:lines]).to eq(page[:lines].uniq) }
+
+      coordinates = report[:pages].flat_map { |page| page[:lines].flatten }
+      expect(coordinates).not_to be_empty
+      expect(coordinates.map { |value| ((value / 0.75) - 0.5).round(6) % 1 }.uniq).to eq([0.0])
     end
 
     it 'prints the signatures on the last page' do
