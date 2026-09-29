@@ -11,6 +11,7 @@ class DisciplineContentRecordReportData
   BOUNDS_HEIGHT = PAGE_HEIGHT - (2 * MARGIN)
   GAP = 8
   FOOTER_SPACE = 10
+  MIN_SPLIT_LINES = 2
   SIGNATURE_GAP = 30
   # 1px a 96 dpi, a escala do visualizador em 100%.
   PIXEL = 0.75
@@ -155,19 +156,20 @@ class DisciplineContentRecordReportData
     columns = general_columns
     head = general_head_row(columns)
     rows = @records.map { |record| general_row(record, columns) }
-    start_table(head[:height] + (rows.first ? first_segment_height(rows.first, head) : 0))
+    start_table(head[:height] + (rows.first ? first_segment_height(rows.first) : 0))
     flow_rows(head, rows)
   end
 
-  # Linha que não cabe no que resta da página vai inteira para a seguinte, com o cabeçalho das
-  # colunas repetido e a zebra recomeçando pela cor cinza. A linha mais alta que uma página
-  # inteira é dividida: começa onde está e continua nas páginas seguintes, sem perder texto.
+  # Linha que não cabe no que resta da página é dividida: começa onde está e continua nas
+  # páginas seguintes, com o cabeçalho das colunas repetido, sem perder texto. Ela só vai inteira
+  # para a página seguinte quando ali não cabem MIN_SPLIT_LINES linhas dela, ou quando é curta
+  # demais para dividir; aí a zebra recomeça pela cor cinza.
   def flow_rows(head, rows)
     draw_head(head)
     gray = true
 
     rows.each do |row|
-      if row[:height] >= space_left && row[:height] < page_space_below(head)
+      unless row[:height] < space_left || splittable_here?(row)
         new_page_with_head(head)
         gray = true
       end
@@ -193,13 +195,23 @@ class DisciplineContentRecordReportData
     @cursor += row[:height]
   end
 
-  # Cada pedaço leva as linhas de texto que cabem até o fim da página; a data sai só no primeiro.
+  def splittable_here?(row)
+    row_lines(row) > MIN_SPLIT_LINES && lines_fitting(space_left) >= MIN_SPLIT_LINES
+  end
+
+  def row_lines(row)
+    row[:cells].map { |cell| cell[:lines].size }.max
+  end
+
+  # Cada pedaço leva as linhas de texto que cabem até o fim da página, sem deixar uma linha
+  # sozinha para a página seguinte; a data sai só no primeiro.
   def place_split_row(row, head, background)
     first_line = 0
-    total_lines = row[:cells].map { |cell| cell[:lines].size }.max
+    total_lines = row_lines(row)
 
     while first_line < total_lines
       count = lines_fitting(space_left)
+      count -= 1 if count > MIN_SPLIT_LINES && total_lines - first_line - count == 1
       if count.zero?
         new_page_with_head(head)
         next
@@ -225,17 +237,12 @@ class DisciplineContentRecordReportData
     [(available / line_height(10)).floor, 0].max
   end
 
-  # Espaço para as linhas numa página nova, abaixo do cabeçalho das colunas.
-  def page_space_below(head)
-    flow_bottom - (@header_on_all_pages ? content_top : 0) - head[:height]
-  end
+  # Altura que precisa caber para a tabela começar na página: a linha inteira, ou o primeiro
+  # pedaço quando ela pode ser dividida.
+  def first_segment_height(row)
+    return row[:height] if row_lines(row) <= MIN_SPLIT_LINES
 
-  # Altura que precisa caber para a tabela começar na página: a linha inteira, ou uma linha de
-  # texto quando ela vai ser dividida.
-  def first_segment_height(row, head)
-    return row[:height] if row[:height] < page_space_below(head)
-
-    line_height(10) + CONTENT_PADDING[0] + CONTENT_PADDING[2]
+    (MIN_SPLIT_LINES * line_height(10)) + CONTENT_PADDING[0] + CONTENT_PADDING[2]
   end
 
   # As assinaturas vão para a página seguinte quando o traço e o rótulo não cabem inteiros.
