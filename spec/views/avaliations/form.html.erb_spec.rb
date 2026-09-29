@@ -89,7 +89,7 @@ RSpec.describe 'avaliations/_form', type: :view do
     expect(rendered).to include('Máximo de 80 caracteres. Para textos longos, use o campo Observações.')
   end
 
-  # Decisão 3 da issue: a avaliação antiga longa avisa, mas o aviso não bloqueia o salvamento.
+  # A avaliação antiga longa avisa, mas o aviso não bloqueia o salvamento.
   it 'warns when a persisted avaliation is over the description limit' do
     avaliation.id = 1
     avaliation.description = 'a' * (Avaliation::DESCRIPTION_MAX_LENGTH + 1)
