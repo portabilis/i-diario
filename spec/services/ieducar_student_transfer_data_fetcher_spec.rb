@@ -318,6 +318,25 @@ RSpec.describe IeducarStudentTransferDataFetcher, type: :service do
       end
     end
 
+    context 'when a step has not started yet' do
+      let(:last_step) { classroom.calendar.classroom_steps.last }
+
+      it 'does not send the step that has not started' do
+        Timecop.freeze(first_step.start_at + 1.day) do
+          subject.post_to_ieducar!
+        end
+
+        expect(
+          a_request(:post, 'http://test.ieducar.com.br/api/v2/falta-geral')
+            .with(body: hash_including('etapa' => first_step.to_number))
+        ).to have_been_made.once
+        expect(
+          a_request(:post, 'http://test.ieducar.com.br/api/v2/falta-geral')
+            .with(body: hash_including('etapa' => last_step.to_number))
+        ).not_to have_been_made
+      end
+    end
+
     context 'with absences by discipline' do
       let!(:daily_frequency) do
         create(
