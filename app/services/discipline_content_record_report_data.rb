@@ -13,9 +13,14 @@ class DisciplineContentRecordReportData
   FOOTER_SPACE = 10
   MIN_SPLIT_LINES = 2
   SIGNATURE_GAP = 30
-  # 1px a 96 dpi, a escala do visualizador em 100%.
-  PIXEL = 0.75
-  GRID_LINE_WIDTH = PIXEL
+  # O visualizador de PDF do Chrome desenha a folha A4 em 100% com um número inteiro de pixels,
+  # arredondando para baixo os 793,7 x 1122,5 da conta a 96 dpi: 793 x 1122. O pixel da folha é
+  # esse tamanho dividido pela quantidade de pixels, diferente na largura e na altura.
+  PAGE_PIXELS_WIDE = 793
+  PAGE_PIXELS_HIGH = 1122
+  PIXEL_WIDTH = PAGE_WIDTH / PAGE_PIXELS_WIDE
+  PIXEL_HEIGHT = PAGE_HEIGHT / PAGE_PIXELS_HIGH
+  GRID_LINE_WIDTH = 0.75
 
   TITLE = 'Registros de conteúdos por disciplina - Registros de conteúdo'.freeze
   ZEBRA_COLOR = '#DEDEDE'.freeze
@@ -286,16 +291,16 @@ class DisciplineContentRecordReportData
 
   # Retângulo com as bordas no centro do pixel mais próximo; o fundo vai de linha a linha.
   def snapped_rect(rect)
-    left = pixel_center(rect[:x])
-    top = pixel_center(rect[:y])
-    right = pixel_center(rect[:x] + rect[:width])
-    bottom = pixel_center(rect[:y] + rect[:height])
+    left = pixel_center(rect[:x], PIXEL_WIDTH)
+    top = pixel_center(rect[:y], PIXEL_HEIGHT)
+    right = pixel_center(rect[:x] + rect[:width], PIXEL_WIDTH)
+    bottom = pixel_center(rect[:y] + rect[:height], PIXEL_HEIGHT)
 
-    rect.merge(x: left, y: top, width: (right - left).round(3), height: (bottom - top).round(3))
+    rect.merge(x: left, y: top, width: (right - left).round(4), height: (bottom - top).round(4))
   end
 
-  def pixel_center(value)
-    (((value / PIXEL) - 0.5).round + 0.5) * PIXEL
+  def pixel_center(value, pixel)
+    ((((value / pixel) - 0.5).round + 0.5) * pixel).round(4)
   end
 
   # --- tabelas -------------------------------------------------------------------------------
