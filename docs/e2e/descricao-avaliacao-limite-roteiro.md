@@ -79,9 +79,11 @@ Telas envolvidas:
 - **Então** a avaliação é salva sem exigir mudança na descrição e o aviso de limite não aparece
 
 **Detalhes Técnicos:**
-- Registro: primeiro `Editar` da lista `/avaliacoes`, que leva a `/avaliacoes/:id/editar`
+- Registro: primeira `Editar` da lista `/avaliacoes` cuja descrição esteja dentro do limite, que
+  leva a `/avaliacoes/:id/editar`
 - Data: `#avaliation_test_date`. O campo tem `data-mask="99/99/9999"` e `fill()` não altera o
   valor: a troca é feita com clique, seleção do texto e digitação (`pressSequentially`)
+- A data nova é o dia seguinte, pulando fim de semana, para continuar sendo dia letivo
 - Assertions na abertura: sem `.alert-warning` e contador igual a 80 menos o tamanho da descrição
 - Oráculo do salvamento: URL de volta em `/avaliacoes` e a linha da avaliação na lista com a data
   nova
@@ -123,21 +125,22 @@ Telas envolvidas:
 
 ## Autovalidação do roteiro
 
-Critérios do pedido cobertos: 6 de 6 (nenhum critério sem `CT`).
+Cobertura: 6 das 7 linhas de critério do pedido têm `CT`; a sétima (o Registro de avaliações) fica
+declarada fora do roteiro.
 
 | Critério | `CT` que exercita |
 | --- | --- |
 | Não é possível salvar uma nova avaliação com descrição acima de 80 caracteres | CT-02 (limite no campo), CT-03 (validação no servidor) |
-| Alterar data, peso ou notas salva normalmente, sem exigir mudança na descrição | CT-04 (alteração de data) |
-| Alterar a descrição exige que ela fique dentro do limite | CT-05 |
+| Em avaliação existente, alterar data, peso ou notas salva sem exigir mudança na descrição | CT-04 (alteração de data); o registro usado tem descrição dentro do limite, porque a base demo não tem registro acima dele |
+| Em avaliação existente, alterar a descrição exige que ela fique dentro do limite | CT-05 |
 | É exibido o aviso sugerindo o uso do campo Observações, sem bloquear o salvamento | CT-05 |
 | Em nenhum caso a descrição é truncada automaticamente pelo sistema | CT-03, CT-05 (o campo preserva os 81 caracteres) |
 | O professor é orientado, na própria tela, a usar o campo Observações | CT-01, CT-06 (texto de ajuda) |
-| O Registro de avaliações continua exibindo descrições de até 80 caracteres | Fora do roteiro: o relatório é Read-only e a mudança não toca o código dele. O limite de 8 linhas no cabeçalho é da portabilis/i-diario-portabilis#5027 |
+| O Registro de avaliações continua exibindo descrições de até 80 caracteres | Fora do roteiro: o relatório é somente leitura para esta mudança, que não toca o código dele. O limite de 8 linhas no cabeçalho é da portabilis/i-diario-portabilis#5027 |
 
 | Achado | Decisão | Evidência |
 | --- | --- | --- |
-| A base demo não tem nenhuma avaliação com descrição acima de 80 caracteres (maior valor: 67) | O aviso de avaliação antiga (decisão 3) é exercitado pelo caminho de edição recusada, que renderiza a mesma condição da view (`persisted? && description_over_max_length?`). O cenário "abrir avaliação já gravada acima do limite" fica como não verificável neste ambiente, porque o ambiente é somente leitura de dados e a criação de registro acima do limite é justamente o que a mudança bloqueia | `psql -c "select max(length(description)) from avaliations"` = 67; `app/views/avaliations/_form.html.erb:16` |
+| A base demo não tem nenhuma avaliação com descrição acima de 80 caracteres (maior valor: 67) | O aviso de avaliação antiga (decisão 3) é exercitado pelo caminho de edição recusada, que renderiza a mesma condição da view (`persisted? && description_over_max_length?`). O cenário "abrir avaliação já gravada acima do limite" fica como não verificável neste ambiente, porque a fase usa os dados existentes e criar registro acima do limite é justamente o que a mudança bloqueia | `psql -c "select max(length(description)) from avaliations"` = 67; `app/views/avaliations/_form.html.erb:16` |
 | O limite no campo impede digitar mais de 80, então a validação do servidor não é alcançável só pela interface | O `maxlength` é removido no próprio teste para exercitar a validação do servidor. O limite do campo é verificado separadamente, no CT-02 | `vendor/assets/javascripts/jquery-maxlength.min.js`; `app/views/avaliations/_form.html.erb:68` |
 | O campo de data não aceita `fill()` por causa do `inputmask` | A troca de data é feita por clique, seleção e digitação | `data-mask="99/99/9999"` em `#avaliation_test_date` |
 | A URL após falha no cadastro novo e a URL de sucesso são a mesma (`/avaliacoes`) | O oráculo do CT-03 é a mensagem de erro com o campo preservado, não a URL | `app/controllers/avaliations_controller.rb:106` (render `:new`) e `:364` (redirect para `avaliations_path`) |
