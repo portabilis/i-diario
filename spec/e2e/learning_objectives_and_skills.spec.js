@@ -51,27 +51,41 @@ async function selectFilterOption(page, inputId, optionText) {
   await dropdown.locator('.select2-results li').filter({ hasText: exactText(optionText) }).click();
 }
 
-// O filtro incompatível tem de ser descartado ANTES de o formulário ser serializado: a prova é
-// o valor que sai na requisição, não o estado da tela depois do render.
+// A busca remota troca o corpo da tabela e o paginador por script. A espera é pela RESPOSTA da
+// busca certa: esperar o render pelo timeout padrão do expect reprova na máquina lenta, em que a
+// volta ao servidor passa de 5s.
+function isListingSearch(response, expectedParams) {
+  const request = response.request();
+  const url = new URL(response.url());
+
+  if (request.method() !== 'GET' || request.resourceType() === 'document' || url.pathname !== LIST_PATH) {
+    return false;
+  }
+
+  return Object.keys(expectedParams).every(
+    (key) => url.searchParams.get(`filter[${key}]`) === expectedParams[key]
+  );
+}
+
+// Devolve os parâmetros da busca: o filtro incompatível tem de ser descartado ANTES de o formulário
+// ser serializado, então a prova é o valor que sai na requisição, não o estado da tela depois.
+async function search(page, action, expectedParams = {}) {
+  const responsePromise = page.waitForResponse((response) => isListingSearch(response, expectedParams));
+
+  await action();
+
+  return new URL((await responsePromise).request().url()).searchParams;
+}
+
 async function selectAndCaptureParams(page, inputId, optionText, expectedParams = {}) {
-  const requestPromise = page.waitForRequest((request) => {
-    if (request.method() !== 'GET') {
-      return false;
-    }
-
-    const params = new URL(request.url()).searchParams;
-
-    return Object.keys(expectedParams).every(
-      (key) => params.get(`filter[${key}]`) === expectedParams[key]
-    );
-  });
-
-  await selectFilterOption(page, inputId, optionText);
-
-  return new URL((await requestPromise).url()).searchParams;
+  return search(page, () => selectFilterOption(page, inputId, optionText), expectedParams);
 }
 
 test.describe('Filtros de componente curricular e campo de experiência', () => {
+  // A máquina que roda esta fase é bem mais lenta que a de desenvolvimento, e cada teste encadeia
+  // a espera de várias buscas: quatro no caso da paginação remota.
+  test.describe.configure({ timeout: 60000 });
+
   test.beforeEach(async ({ page }) => {
     await openListing(page);
   });
@@ -135,7 +149,9 @@ test.describe('Filtros de componente curricular e campo de experiência', () => 
 
   test.describe('CT-04: troca de Etapa para a Educação Infantil', () => {
     test('oculta e limpa o filtro de Componente Curricular antes da busca', async ({ page }) => {
-      await selectFilterOption(page, DISCIPLINE_INPUT, 'Computação');
+      await search(page, () => selectFilterOption(page, DISCIPLINE_INPUT, 'Computação'), {
+        by_discipline: 'computing'
+      });
       await expect(rows(page).first()).toContainText('EF01CO01');
 
       const params = await selectAndCaptureParams(page, STEP_INPUT, 'Educação infantil');
@@ -158,8 +174,12 @@ test.describe('Filtros de componente curricular e campo de experiência', () => 
 
   test.describe('CT-05: troca de Etapa para o Ensino Fundamental', () => {
     test('oculta e limpa o filtro de Campo de Experiência antes da busca', async ({ page }) => {
-      await selectFilterOption(page, STEP_INPUT, 'Educação infantil');
-      await selectFilterOption(page, FIELD_OF_EXPERIENCE_INPUT, 'Computação');
+      await search(page, () => selectFilterOption(page, STEP_INPUT, 'Educação infantil'), {
+        by_step: 'child_school'
+      });
+      await search(page, () => selectFilterOption(page, FIELD_OF_EXPERIENCE_INPUT, 'Computação'), {
+        by_field_of_experience: 'computing'
+      });
       await expect(entriesInfo(page)).toContainText('de 11 no total');
 
       const params = await selectAndCaptureParams(page, STEP_INPUT, 'Ensino fundamental');
@@ -180,17 +200,24 @@ test.describe('Filtros de componente curricular e campo de experiência', () => 
 
   test.describe('CT-06: filtros combinados com a paginação remota', () => {
     test('mantém Etapa, Componente e Série na segunda página', async ({ page }) => {
-      await selectFilterOption(page, STEP_INPUT, 'Ensino fundamental');
-      await selectFilterOption(page, DISCIPLINE_INPUT, 'Computação');
-      await selectFilterOption(page, GRADE_INPUT, '1º ano');
+      await search(page, () => selectFilterOption(page, STEP_INPUT, 'Ensino fundamental'), {
+        by_step: 'elementary_school'
+      });
+      await search(page, () => selectFilterOption(page, DISCIPLINE_INPUT, 'Computação'), {
+        by_discipline: 'computing'
+      });
+      await search(page, () => selectFilterOption(page, GRADE_INPUT, '1º ano'), {
+        by_grade: 'first_year'
+      });
       await expect(entriesInfo(page)).toContainText('de 16 no total');
 
-      const requestPromise = page.waitForRequest(
-        (request) => new URL(request.url()).searchParams.get('page') === '2'
+      const responsePromise = page.waitForResponse(
+        (response) =>
+          isListingSearch(response, {}) && new URL(response.url()).searchParams.get('page') === '2'
       );
 
       await page.locator('#paginator').getByRole('link', { name: '2', exact: true }).click();
-      const params = new URL((await requestPromise).url()).searchParams;
+      const params = new URL((await responsePromise).request().url()).searchParams;
 
       expect(params.get('filter[by_step]')).toBe('elementary_school');
       expect(params.get('filter[by_discipline]')).toBe('computing');
@@ -208,10 +235,15 @@ test.describe('Filtros de componente curricular e campo de experiência', () => 
 
   test.describe('CT-07: filtro de Código combinado com o filtro novo', () => {
     test('estreita o resultado pelo código digitado', async ({ page }) => {
-      await selectFilterOption(page, DISCIPLINE_INPUT, 'Computação');
+      await search(page, () => selectFilterOption(page, DISCIPLINE_INPUT, 'Computação'), {
+        by_discipline: 'computing'
+      });
       await expect(rows(page).first()).toContainText('EF01CO01');
 
-      await page.locator('#filter_by_code').pressSequentially('EF01CO03');
+      await search(page, () => page.locator('#filter_by_code').pressSequentially('EF01CO03'), {
+        by_code: 'EF01CO03',
+        by_discipline: 'computing'
+      });
 
       await expect(entriesInfo(page)).toContainText('de 1 no total');
       await expect(rows(page)).toHaveCount(1);
@@ -223,7 +255,9 @@ test.describe('Filtros de componente curricular e campo de experiência', () => 
 
   test.describe('CT-08: estado vazio', () => {
     test('a mensagem de vazio cobre a largura das colunas da tabela', async ({ page }) => {
-      await page.locator('#filter_by_code').pressSequentially('ZZZZZZZZ');
+      await search(page, () => page.locator('#filter_by_code').pressSequentially('ZZZZZZZZ'), {
+        by_code: 'ZZZZZZZZ'
+      });
 
       await expect(entriesInfo(page)).toContainText('de 0 no total');
       await expect(rows(page)).toHaveCount(1);
