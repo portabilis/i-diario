@@ -42,7 +42,10 @@ class ApplicationController < ActionController::Base
   end
 
   has_scope :filter, type: :hash do |controller, scope, value|
-   filters = value.select { |filter_name, filter_value| filter_value.present? }
+   # 'empty' é o id da opção em branco que os select2 inserem; escolhê-la equivale a não filtrar
+   filters = value.select do |_filter_name, filter_value|
+     filter_value.present? && filter_value != Select2Input::EMPTY_ELEMENT_ID
+   end
    filters.each do |filter_name, filter_value|
      scope = scope.send(filter_name, filter_value)
    end
