@@ -88,6 +88,22 @@ O caminho de tela tem duas rotas até o servidor, e só uma delas é coberta pel
 - Oráculo: `#page_entries_info` igual ao da URL sem filtro e ausência de `no_record_found`
 - Segunda tela com select2 da mesma listagem, alimentado por `@grades` (`learning_objectives_and_skills_controller.rb:18`)
 
+## Prova de vermelho
+
+O spec foi rodado contra uma segunda instância da aplicação, na mesma árvore, com a trava do filtro genérico revertida para o estado da base (`application_controller.rb`, `has_scope :filter` só com `present?`). Resultado: **4 de 6 cenários vermelhos** (2 passaram).
+
+| Cenário | Sem a correção | Por quê |
+| --- | --- | --- |
+| CT-01 | passa | o handler do select2 limpa o campo antes de serializar, então a tela manda `filter[by_step]=` |
+| CT-02 | **falha** | esperado `Exibindo 1 à 10 de 1515 no total`, recebido `Exibindo 0 à 0 de 0 no total` |
+| CT-03 (série) | **falha** | esperado `171 no total`, recebido `0 no total` |
+| CT-03 (código) | **falha** | esperado `93 no total`, recebido `0 no total` |
+| CT-04 | passa | contraprova: um valor sem correspondência continua zerando a listagem, com ou sem a correção |
+| CT-05 | **falha** | esperado `1515 no total`, recebido `0 no total` |
+
+O `CT-01` e o `CT-04` passarem nos dois estados é o esperado e é o que mostra que o spec mede o conserto, e não a tela em geral: só os cenários que mandam o sentinela ao servidor ficam vermelhos sem ele.
+Depois de restaurar a trava, os mesmos 6 cenários voltam verdes.
+
 ## Autovalidação do roteiro
 
 Cobertura e aderência: 5 cenários para 1 critério de aceite (escolher a linha em branco devolve a listagem sem aquele filtro), exercitado pelos dois caminhos que chegam ao servidor (tela e URL) e por dois filtros da tela (Etapa e Série).
