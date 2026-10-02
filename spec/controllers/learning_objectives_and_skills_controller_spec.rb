@@ -4,12 +4,14 @@ RSpec.describe LearningObjectivesAndSkillsController, type: :controller do
   let(:entity) { Entity.find_by(domain: 'test.host') }
   let(:user) { create(:user, :with_user_role_administrator) }
 
-  # A migração de seed carrega o currículo do BNCC no banco da entidade, e a
-  # listagem é paginada em 10: o currículo semeado entraria na conta das
-  # asserções e ocuparia as primeiras páginas. Este hook vem antes dos `let!`
-  # porque cada `let!` é um hook próprio que cria a massa do exemplo, e ela
-  # precisa encontrar a tabela vazia. A exclusão cai na transação do
-  # DatabaseCleaner e o currículo volta no fim do exemplo.
+  # A migração de seed carrega o currículo do BNCC, e a listagem é paginada em
+  # 10: o currículo semeado entraria na conta das asserções e ocuparia as
+  # primeiras páginas. O truncation do `before(:suite)` limpa só a conexão
+  # padrão de teste, então o currículo continua lá quando a entidade aponta
+  # para outro banco. Este hook vem antes dos `let!` porque cada `let!` é um
+  # hook próprio que cria a massa do exemplo, e ela precisa encontrar a tabela
+  # vazia. A exclusão cai na transação do DatabaseCleaner e o currículo volta
+  # no fim do exemplo.
   before { LearningObjectivesAndSkill.delete_all }
 
   let!(:computing) do
@@ -34,9 +36,9 @@ RSpec.describe LearningObjectivesAndSkillsController, type: :controller do
     sign_in(user)
     allow(controller).to receive(:authorize).and_return(true)
     # A entidade ativa da request é dada aqui, e não resolvida pelo domínio: a
-    # resolução depende de `entities` estar no banco que a entidade aponta, e a
-    # request continua trocando de conexão pelo `handle_customer`, como nos
-    # demais specs de controller que abrem `using_connection`.
+    # resolução depende de `entities` estar no banco que a entidade aponta. A
+    # request continua trocando de conexão pelo `handle_customer`, como em
+    # spec/controllers/ieducar_api_exam_postings_controller_spec.rb.
     allow(controller).to receive(:current_entity).and_return(entity)
   end
 
