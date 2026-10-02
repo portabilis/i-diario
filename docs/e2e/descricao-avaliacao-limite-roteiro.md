@@ -2,13 +2,11 @@
 
 ## Contexto
 
-O campo **Descrição** da avaliação numérica não tinha limite de tamanho e era usado por
-professores para textos longos (até 4.203 caracteres).
-No Registro de avaliações o título quebra em muitas linhas no cabeçalho da coluna e empurra a
-tabela para fora da folha.
-Esta mudança evita novos casos na origem: a Descrição passa a aceitar no máximo 80 caracteres,
-a tela mostra um contador e um texto de ajuda apontando o campo **Observações**, e a avaliação
-já gravada acima do limite exibe um aviso que não bloqueia o salvamento.
+A **Descrição** da avaliação numérica vira o título da coluna no Registro de avaliações; texto
+longo quebra em muitas linhas no cabeçalho e empurra a tabela para fora da folha.
+Por isso a Descrição aceita no máximo 80 caracteres, a tela mostra um contador e um texto de
+ajuda apontando o campo **Observações**, e a avaliação já gravada acima do limite exibe um aviso
+que não bloqueia o salvamento enquanto a descrição não for alterada.
 
 Telas envolvidas:
 
@@ -79,14 +77,16 @@ Telas envolvidas:
 - **Então** a avaliação é salva sem exigir mudança na descrição e o aviso de limite não aparece
 
 **Detalhes Técnicos:**
-- Registro: primeira `Editar` da lista `/avaliacoes` cuja descrição esteja dentro do limite, que
-  leva a `/avaliacoes/:id/editar`
+- Registro: o primeiro link `Editar` da lista `/avaliacoes` cuja edição (`/avaliacoes/:id/editar`)
+  abre com a descrição dentro do limite. A descrição é lida no formulário, e não na lista: a
+  coluna da lista mostra o nome do tipo de avaliação quando ele não permite desmembramento
 - Data: `#avaliation_test_date`. O campo tem `data-mask="99/99/9999"` e `fill()` não altera o
   valor: a troca é feita com clique, seleção do texto e digitação (`pressSequentially`)
-- A data nova é o dia seguinte, pulando fim de semana, para continuar sendo dia letivo
+- A data nova é o dia seguinte, pulando sábado e domingo. Não há consulta a etapa nem a feriado:
+  se o dia seguinte não for letivo no calendário da escola, o salvamento é recusado
 - Assertions na abertura: sem `.alert-warning` e contador igual a 80 menos o tamanho da descrição
-- Oráculo do salvamento: URL de volta em `/avaliacoes` e a linha da avaliação na lista com a data
-  nova
+- Oráculo do salvamento: URL de volta em `/avaliacoes` e a linha da avaliação, localizada pelo link
+  de edição, com a data nova
 - A data original é restaurada no fim do teste, para a base voltar ao estado anterior
 
 #### CT-05: A edição de avaliação existente com descrição acima de 80 é recusada e mostra o aviso
@@ -101,6 +101,7 @@ Telas envolvidas:
   `A descrição desta avaliação tem mais de 80 caracteres. Recomendamos mover o texto para o campo Observações. O salvamento não é bloqueado enquanto a descrição não for alterada.`
 - O valor no campo continua com 81 caracteres, sem truncamento
 - A URL permanece na edição (`/avaliacoes/:id`), e não volta para a lista
+- A edição reaberta mostra a descrição anterior: a alteração recusada não foi gravada
 
 ### Cadastro em múltiplas turmas
 
@@ -136,14 +137,14 @@ declarada fora do roteiro.
 | É exibido o aviso sugerindo o uso do campo Observações, sem bloquear o salvamento | CT-05 |
 | Em nenhum caso a descrição é truncada automaticamente pelo sistema | CT-03, CT-05 (o campo preserva os 81 caracteres) |
 | O professor é orientado, na própria tela, a usar o campo Observações | CT-01, CT-06 (texto de ajuda) |
-| O Registro de avaliações continua exibindo descrições de até 80 caracteres | Fora do roteiro: o relatório é somente leitura para esta mudança, que não toca o código dele. O limite de 8 linhas no cabeçalho é da portabilis/i-diario-portabilis#5027 |
+| O Registro de avaliações continua exibindo descrições de até 80 caracteres | Fora do roteiro: o limite de 80 caracteres é garantido na origem, no cadastro, e o roteiro não cobre o relatório |
 
 | Achado | Decisão | Evidência |
 | --- | --- | --- |
-| A base demo não tem nenhuma avaliação com descrição acima de 80 caracteres (maior valor: 67) | O aviso de avaliação antiga (decisão 3) é exercitado pelo caminho de edição recusada, que renderiza a mesma condição da view (`persisted? && description_over_max_length?`). O cenário "abrir avaliação já gravada acima do limite" fica como não verificável neste ambiente, porque a fase usa os dados existentes e criar registro acima do limite é justamente o que a mudança bloqueia | `psql -c "select max(length(description)) from avaliations"` = 67; `app/views/avaliations/_form.html.erb:16` |
+| A base demo não tem avaliação com descrição acima de 80 caracteres | O aviso de avaliação acima do limite é exercitado pelo caminho de edição recusada, que renderiza a mesma condição da view (`persisted? && description_over_max_length?`). O cenário "abrir avaliação já gravada acima do limite" fica como não verificável neste ambiente, porque o roteiro usa os dados existentes e o cadastro não aceita registro acima do limite | `select max(length(description)) from avaliations` na base do ambiente; `app/views/avaliations/_form.html.erb:16` |
 | O limite no campo impede digitar mais de 80, então a validação do servidor não é alcançável só pela interface | O `maxlength` é removido no próprio teste para exercitar a validação do servidor. O limite do campo é verificado separadamente, no CT-02 | `vendor/assets/javascripts/jquery-maxlength.min.js`; `app/views/avaliations/_form.html.erb:68` |
 | O campo de data não aceita `fill()` por causa do `inputmask` | A troca de data é feita por clique, seleção e digitação | `data-mask="99/99/9999"` em `#avaliation_test_date` |
-| A URL após falha no cadastro novo e a URL de sucesso são a mesma (`/avaliacoes`) | O oráculo do CT-03 é a mensagem de erro com o campo preservado, não a URL | `app/controllers/avaliations_controller.rb:106` (render `:new`) e `:364` (redirect para `avaliations_path`) |
+| A URL após falha no cadastro novo e a URL de sucesso são a mesma (`/avaliacoes`) | O oráculo do CT-03 é a mensagem de erro com o campo preservado, não a URL | `AvaliationsController#create` (`render :new` na falha, `respond_with resource, location: avaliations_path` no sucesso) |
 
 ## Fora de escopo (não automatizado)
 
@@ -151,4 +152,4 @@ declarada fora do roteiro.
 | --- | --- |
 | Avaliação já gravada acima de 80 caracteres abrindo com o aviso | A base demo não tem registro nessa condição, e o roteiro não cria dado de teste |
 | Avaliações conceituais | Não têm descrição livre nem coluna de título no relatório |
-| Impressão do Registro de avaliações com descrição de 80 caracteres | O relatório não foi alterado por esta mudança |
+| Impressão do Registro de avaliações com descrição de 80 caracteres | O relatório não faz parte desta funcionalidade; o limite é garantido no cadastro |

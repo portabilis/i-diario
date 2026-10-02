@@ -18,11 +18,13 @@ const counter = (page, groupClass) => page.locator(`.${groupClass} .maxlength`);
 const multipleDescriptionField = (page) =>
   page.locator('#avaliation_multiple_creator_form_description');
 
-const avaliationRows = (page) =>
-  page.locator('tbody tr').filter({ has: page.getByRole('link', { name: 'Editar' }) });
+const avaliationEditLinks = (page) =>
+  page.locator('tbody tr').getByRole('link', { name: 'Editar' });
 
-const avaliationRow = (page, description) =>
-  avaliationRows(page).filter({ hasText: description }).first();
+// A linha é localizada pelo link de edição, e não pelo texto: a coluna de descrição da lista mostra
+// o nome do tipo de avaliação quando ele não permite desmembramento.
+const avaliationRow = (page, editPath) =>
+  page.locator('tbody tr').filter({ has: page.locator(`a[href="${editPath}"]`) });
 
 // O campo de data tem inputmask (`data-mask="99/99/9999"`): `fill()` não altera o valor, então a
 // troca é feita como o professor faz, com clique, seleção e digitação.
@@ -45,33 +47,41 @@ async function submitSave(page) {
   await page.locator('input[type=submit][value="Salvar"]').click();
 }
 
-// A lista é a fonte do registro dos cenários de edição. A descrição entra como critério porque
-// uma avaliação já gravada acima do limite exibe o aviso e não serve para o cenário que exige
-// uma edição aceita sem tocar na descrição.
+// A lista é a fonte do registro dos cenários de edição. A descrição é lida no próprio formulário,
+// porque a coluna da lista nem sempre é a descrição, e entra como critério porque uma avaliação
+// já gravada acima do limite exibe o aviso e não serve para o cenário que exige uma edição aceita
+// sem tocar na descrição. Devolve o caminho de edição, ou null quando a lista está vazia ou não
+// tem avaliação dentro do limite.
 async function openAvaliationEditWithinLimit(page) {
   await page.goto('/avaliacoes');
   await expect(page.locator('#left-panel')).toBeVisible({ timeout: 15000 });
 
-  const rows = avaliationRows(page);
-  const total = await rows.count();
+  if ((await page.locator('td.no_record_found').count()) > 0) {
+    return null;
+  }
 
-  for (let index = 0; index < total; index += 1) {
-    const row = rows.nth(index);
-    const description = (await row.locator('td').nth(5).innerText()).trim();
+  const editPaths = await avaliationEditLinks(page).evaluateAll((links) =>
+    links.map((link) => link.getAttribute('href'))
+  );
 
-    if (description.length <= MAX_LENGTH) {
-      await row.getByRole('link', { name: 'Editar' }).click();
-      await expect(page).toHaveURL(/\/avaliacoes\/\d+\/editar$/);
+  expect(
+    editPaths.length,
+    'a lista tem linhas, mas nenhum link Editar foi encontrado'
+  ).toBeGreaterThan(0);
 
-      return true;
+  for (const editPath of editPaths) {
+    await page.goto(editPath);
+
+    if ((await descriptionField(page).inputValue()).length <= MAX_LENGTH) {
+      return editPath;
     }
   }
 
-  return false;
+  return null;
 }
 
-// Mantém a data dentro da mesma etapa e fora do fim de semana, quando o calendário da escola
-// costuma não permitir lançamento.
+// Pula sábado e domingo, dias que o calendário da escola costuma não permitir lançamento. Não
+// consulta etapa nem feriado: a data nova pode ser recusada se cair fora do calendário letivo.
 function nextSchoolDay(value) {
   const [day, month, year] = value.split('/').map(Number);
   const date = new Date(year, month - 1, day);
@@ -147,10 +157,14 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
     test('salva a troca de data sem exigir mudança na descrição e restaura a data original', async ({
       page,
     }) => {
-      const hasAvaliation = await openAvaliationEditWithinLimit(page);
+      // Quatro navegações e dois salvamentos não cabem no tempo padrão do teste com o app frio, e
+      // estourar o tempo entre os dois salvamentos deixa a data alterada na base.
+      test.slow();
+
+      const editPath = await openAvaliationEditWithinLimit(page);
 
       test.skip(
-        !hasAvaliation,
+        !editPath,
         'sem avaliação com descrição dentro do limite para o usuário do .env.e2e'
       );
 
@@ -167,17 +181,16 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       await submitSave(page);
 
       await expect(page).toHaveURL(/\/avaliacoes$/, { timeout: 15000 });
-      await expect(avaliationRow(page, description)).toContainText(changedDate);
+      await expect(avaliationRow(page, editPath)).toContainText(changedDate);
 
       // Devolve a base ao estado anterior: o roteiro não deixa dado alterado.
-      await avaliationRow(page, description).getByRole('link', { name: 'Editar' }).click();
-      await expect(page).toHaveURL(/\/avaliacoes\/\d+\/editar$/);
+      await page.goto(editPath);
 
       await setDate(page, originalDate);
       await submitSave(page);
 
       await expect(page).toHaveURL(/\/avaliacoes$/, { timeout: 15000 });
-      await expect(avaliationRow(page, description)).toContainText(originalDate);
+      await expect(avaliationRow(page, editPath)).toContainText(originalDate);
     });
   });
 
@@ -185,10 +198,10 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
     test('recusa a alteração, exibe o aviso de Observações e mantém a descrição gravada', async ({
       page,
     }) => {
-      const hasAvaliation = await openAvaliationEditWithinLimit(page);
+      const editPath = await openAvaliationEditWithinLimit(page);
 
       test.skip(
-        !hasAvaliation,
+        !editPath,
         'sem avaliação com descrição dentro do limite para o usuário do .env.e2e'
       );
 
@@ -203,11 +216,10 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       await expect(page.locator('.alert-warning')).toContainText(OVER_LIMIT_WARNING);
       expect((await descriptionField(page).inputValue()).length).toBe(MAX_LENGTH + 1);
 
-      // A alteração não foi gravada: a descrição anterior continua na lista.
-      await page.goto('/avaliacoes');
-      await expect(page.locator('#left-panel')).toBeVisible({ timeout: 15000 });
+      // A alteração não foi gravada: a edição reaberta mostra a descrição anterior.
+      await page.goto(editPath);
 
-      await expect(avaliationRow(page, description)).toBeVisible();
+      await expect(descriptionField(page)).toHaveValue(description);
     });
   });
 
