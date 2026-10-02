@@ -82,7 +82,7 @@ async function openAvaliationEditWithinLimit(page) {
 
 // Pula sábado e domingo, dias que o calendário da escola costuma não permitir lançamento. Não
 // consulta etapa nem feriado: a data nova pode ser recusada se cair fora do calendário letivo.
-function nextSchoolDay(value) {
+function nextWeekday(value) {
   const [day, month, year] = value.split('/').map(Number);
   const date = new Date(year, month - 1, day);
 
@@ -154,11 +154,31 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
   });
 
   test.describe('CT-04: edição de avaliação existente salva alterando só a data', () => {
+    let pendingDateRestore = null;
+
+    // O roteiro não deixa dado alterado na base. A data original volta no afterEach, que o
+    // Playwright roda com prazo próprio também quando o teste falha ou estoura o tempo depois do
+    // primeiro salvamento.
+    test.afterEach(async ({ page }) => {
+      if (!pendingDateRestore) {
+        return;
+      }
+
+      const { editPath, originalDate } = pendingDateRestore;
+
+      pendingDateRestore = null;
+      await page.goto(editPath);
+      await setDate(page, originalDate);
+      await submitSave(page);
+
+      await expect(page).toHaveURL(/\/avaliacoes$/, { timeout: 15000 });
+      await expect(avaliationRow(page, editPath)).toContainText(originalDate);
+    });
+
     test('salva a troca de data sem exigir mudança na descrição e restaura a data original', async ({
       page,
     }) => {
-      // Quatro navegações e dois salvamentos não cabem no tempo padrão do teste com o app frio, e
-      // estourar o tempo entre os dois salvamentos deixa a data alterada na base.
+      // Com o app frio, a lista, a edição e o salvamento passam do tempo padrão do teste.
       test.slow();
 
       const editPath = await openAvaliationEditWithinLimit(page);
@@ -170,31 +190,47 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
 
       const description = await descriptionField(page).inputValue();
       const originalDate = await page.locator('#avaliation_test_date').inputValue();
-      const changedDate = nextSchoolDay(originalDate);
+      const changedDate = nextWeekday(originalDate);
 
       await expect(page.locator('.alert-warning')).toHaveCount(0);
       await expect(counter(page, 'avaliation_description')).toHaveText(
         `${MAX_LENGTH - description.length} caractere(s) restante(s)`
       );
 
+      pendingDateRestore = { editPath, originalDate };
       await setDate(page, changedDate);
       await submitSave(page);
 
       await expect(page).toHaveURL(/\/avaliacoes$/, { timeout: 15000 });
       await expect(avaliationRow(page, editPath)).toContainText(changedDate);
-
-      // Devolve a base ao estado anterior: o roteiro não deixa dado alterado.
-      await page.goto(editPath);
-
-      await setDate(page, originalDate);
-      await submitSave(page);
-
-      await expect(page).toHaveURL(/\/avaliacoes$/, { timeout: 15000 });
-      await expect(avaliationRow(page, editPath)).toContainText(originalDate);
     });
   });
 
   test.describe('CT-05: edição com descrição acima de 80 é recusada e mostra o aviso', () => {
+    let pendingDescriptionRestore = null;
+
+    // Quando a recusa falha e a descrição longa chega a ser gravada, o afterEach devolve a descrição
+    // anterior, para o roteiro não deixar dado alterado na base.
+    test.afterEach(async ({ page }) => {
+      if (!pendingDescriptionRestore) {
+        return;
+      }
+
+      const { editPath, description } = pendingDescriptionRestore;
+
+      pendingDescriptionRestore = null;
+      await page.goto(editPath);
+
+      if ((await descriptionField(page).inputValue()) === description) {
+        return;
+      }
+
+      await forceDescription(page, 'avaliation_description', description);
+      await submitSave(page);
+
+      await expect(page).toHaveURL(/\/avaliacoes$/, { timeout: 15000 });
+    });
+
     test('recusa a alteração, exibe o aviso de Observações e mantém a descrição gravada', async ({
       page,
     }) => {
@@ -207,6 +243,7 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
 
       const description = await descriptionField(page).inputValue();
 
+      pendingDescriptionRestore = { editPath, description };
       await forceDescription(page, 'avaliation_description', longDescription());
       await submitSave(page);
 

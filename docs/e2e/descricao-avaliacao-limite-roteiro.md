@@ -87,7 +87,8 @@ Telas envolvidas:
 - Assertions na abertura: sem `.alert-warning` e contador igual a 80 menos o tamanho da descrição
 - Oráculo do salvamento: URL de volta em `/avaliacoes` e a linha da avaliação, localizada pelo link
   de edição, com a data nova
-- A data original é restaurada no fim do teste, para a base voltar ao estado anterior
+- A data original é restaurada depois do teste, também quando ele falha ou estoura o tempo depois do
+  primeiro salvamento, para a base voltar ao estado anterior
 
 #### CT-05: A edição de avaliação existente com descrição acima de 80 é recusada e mostra o aviso
 - **Dado que** o professor edita uma avaliação existente
@@ -102,6 +103,8 @@ Telas envolvidas:
 - O valor no campo continua com 81 caracteres, sem truncamento
 - A URL permanece na edição (`/avaliacoes/:id`), e não volta para a lista
 - A edição reaberta mostra a descrição anterior: a alteração recusada não foi gravada
+- Se a descrição longa chegar a ser gravada (a recusa falhou), a descrição anterior é devolvida
+  depois do teste
 
 ### Cadastro em múltiplas turmas
 
