@@ -24,6 +24,7 @@ const TEST_SETTING_ID = '10';
 const TEST_SETTING_TEST_ID = '14';
 const SETTING_URL = '/configuracoes-de-avaliacoes-numericas/' + TEST_SETTING_ID;
 const TEST_URL = '/test_setting_tests/' + TEST_SETTING_TEST_ID;
+const DESCRIPTION_MAX_LENGTH = 80;
 
 let requests;
 
@@ -46,7 +47,7 @@ function formHtml(testSettingTestId) {
       <input id="avaliation_multiple_creator_form_test_setting_test_id" type="hidden" value="${testSettingTestId}">
     </section>
     <section class="avaliation_multiple_creator_form_description">
-      <input id="avaliation_multiple_creator_form_description" type="text">
+      <input id="avaliation_multiple_creator_form_description" type="text" maxlength="${DESCRIPTION_MAX_LENGTH}">
     </section>
     <section class="avaliation_multiple_creator_form_weight">
       <input id="avaliation_multiple_creator_form_weight" type="text">
@@ -109,6 +110,7 @@ function displayOf(selector) {
 beforeAll(async () => {
   loadIntoWindow(path.join(VENDOR_PATH, 'jquery.js'));
   loadIntoWindow(path.join(VENDOR_PATH, 'underscore.js'));
+  loadIntoWindow(path.join(VENDOR_PATH, 'jquery-maxlength.min.js'));
 
   // deixa o `ready` do jQuery resolver; a partir daqui os callbacks rodam na hora
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -150,6 +152,20 @@ describe('description and weight visibility on load', () => {
     expect(requests[TEST_URL]).toBeUndefined();
     expect(displayOf('.avaliation_multiple_creator_form_description')).not.toBe('none');
     expect(displayOf('.avaliation_multiple_creator_form_weight')).not.toBe('none');
+  });
+});
+
+describe('description character counter', () => {
+  beforeEach(() => {
+    runScript(TEST_SETTING_TEST_ID);
+  });
+
+  it('renders the remaining characters counter below the description field', () => {
+    const counter = document.querySelector(
+      '.avaliation_multiple_creator_form_description .maxlength'
+    );
+
+    expect(counter.textContent).toBe(`${DESCRIPTION_MAX_LENGTH} caractere(s) restante(s)`);
   });
 });
 
