@@ -4,10 +4,10 @@
 
 A listagem administrativa de Objetivos de Aprendizagem e Habilidades
 (`/objetivos-de-aprendizagem-e-habilidades`, rota interna `/learning_objectives_and_skills`)
-ganhou dois filtros novos no cabeçalho da tabela, com opções vindas das enumerações
-`BnccDisciplines` (componente curricular, usado no Ensino Fundamental e na EJA) e
-`BnccExperienceFields` (campo de experiência, usado na Educação Infantil), e uma coluna nova
-que mostra o valor traduzido de cada registro.
+tem, no cabeçalho da tabela, um filtro de componente curricular e um de campo de experiência,
+com opções vindas das enumerações `BnccDisciplines` (componente curricular, usado no Ensino
+Fundamental e na EJA) e `BnccExperienceFields` (campo de experiência, usado na Educação
+Infantil), e uma coluna que mostra o valor traduzido de cada registro.
 
 Os dois filtros são exclusivos por etapa: o JS da listagem
 (`app/assets/javascripts/views/learning_objectives_and_skills/index.js`) mostra só o filtro
@@ -19,12 +19,9 @@ paginador (`#page_entries_info`) e os parâmetros da requisição que a interaç
 cabeçalho com os filtros não é re-renderizado pela busca remota: o `index.js.erb` troca só o
 `tbody` e o paginador.
 
-> *Histórico:* o card original pedia os filtros e a coluna; o comportamento condicional pela
-> Etapa veio junto, na mesma entrega.
-
 ## Pré-requisitos
 
-- Aplicação acessível na URL de `E2E_BASE_URL` (`http://demo.localhost:63761` neste run)
+- Aplicação acessível na URL de `E2E_BASE_URL`
 - Sessão autenticada em `spec/e2e/.auth/user.json` (o projeto `setup` do Playwright a renova;
   o roteiro não refaz login à mão)
 - Base com objetivos das três etapas e com o valor `computing` presente em **Componente
@@ -156,20 +153,20 @@ cabeçalho com os filtros não é re-renderizado pela busca remota: o `index.js.
 - Assertion: a linha de vazio tem `colspan` igual à contagem de `th` da linha de títulos da
   tabela (6 na tabela atual)
 
-## Não verificado nesta fase
+## Não verificado neste roteiro
 
 | Item | Por quê |
 |---|---|
 | Endpoint `contents` (seleção de objetivos nos planos de aula/ensino) | Não é exercitado por esta tela; o `Index` da listagem não o consome. A garantia é que o diff não toca o endpoint nem a action `contents` |
-| Comportamento com a Etapa vazia ao recarregar a URL com filtros no `query string` | Os inputs do formulário de filtro não são repreenchidos a partir da URL (comportamento anterior ao card, igual para Código, Descrição, Etapa e Série); o roteiro cobre o fluxo interativo |
+| Comportamento com a Etapa vazia ao recarregar a URL com filtros no `query string` | Os inputs do formulário de filtro não são repreenchidos a partir da URL (comportamento da listagem inteira, igual para Código, Descrição, Etapa e Série); o roteiro cobre o fluxo interativo |
 
 ## Fora de escopo (não automatizado)
 
 | Cenário | Motivo |
 |---|---|
-| Escolher a linha em branco do select2 | Comportamento conhecido e registrado em card próprio: o valor `empty` é enviado como filtro e zera a listagem, o que já acontece em Etapa e Série |
+| Escolher a linha em branco do select2 | Comportamento conhecido, a ser tratado em alteração própria: o valor `empty` é enviado como filtro e zera a listagem, o que já acontece em Etapa e Série |
 | Dependente entre Série e Etapa | Declarado fora de escopo no próprio pedido |
-| Filtro de Descrição | Coberto pelo spec de controller; nesta tela o caminho de texto é o mesmo do Código, exercitado no CT-07 |
+| Filtro de Descrição | Combinação com o componente curricular coberta pelo spec de controller (`combines description and discipline`); nesta tela o caminho de texto é o mesmo do Código, exercitado no CT-07 |
 
 ## Autovalidação do roteiro
 
@@ -184,14 +181,14 @@ Cobertura e aderência:
 | Trocar a Etapa oculta/desabilita e limpa o filtro incompatível | CT-04, CT-05 |
 | Coluna Componente/Campo mostra o valor traduzido de cada registro | CT-01 (e confirmado por CT-02, CT-03 e CT-06) |
 | `colspan` da linha de vazio e do rodapé ajustado para a nova quantidade de colunas | CT-08 |
-| Nada muda no endpoint `contents` | Sem CT: a tela coberta não o consome; trazido em "Não verificado nesta fase" |
+| Nada muda no endpoint `contents` | Sem CT: a tela coberta não o consome; trazido em "Não verificado neste roteiro" |
 
 Achados e decisões:
 
 | Achado | Decisão | Evidência |
 |---|---|---|
-| A linha em branco do select2 envia `empty` e zera a listagem | Fora de escopo, com card próprio; nenhum CT automatiza o comportamento defeituoso | `app/controllers/application_controller.rb:44-51`, `app/assets/javascripts/select2.js:36-45` |
-| URL com filtros no `query string` não repreenche os inputs do formulário | Não vira CT: comportamento anterior ao card e igual para todos os filtros; registrado em "Não verificado" | `app/inputs/select2_input.rb`, `app/views/learning_objectives_and_skills/index.html.erb:9-10` |
+| A linha em branco do select2 envia `empty` e zera a listagem | Fora de escopo, a ser tratado em alteração própria; nenhum CT automatiza o comportamento defeituoso | `app/controllers/application_controller.rb:44-51`, `app/assets/javascripts/select2.js:36-41` |
+| URL com filtros no `query string` não repreenche os inputs do formulário | Não vira CT: comportamento da listagem inteira, igual para todos os filtros; registrado em "Não verificado" | `app/inputs/select2_input.rb`, `app/views/learning_objectives_and_skills/index.html.erb:7-8` |
 | "Computação" existe nas duas enumerações | Vira CT, é justamente a prova de que os filtros não se misturam | CT-02 (só `EF..CO`) comparado com CT-03 (só `EI..CO`) |
 
 Contadores: 8 cenários, 8 aderentes a um critério, 0 sem rastreio. Critérios com cobertura:

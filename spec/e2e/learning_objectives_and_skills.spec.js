@@ -82,8 +82,8 @@ async function selectAndCaptureParams(page, inputId, optionText, expectedParams 
 }
 
 test.describe('Filtros de componente curricular e campo de experiência', () => {
-  // A máquina que roda esta fase é bem mais lenta que a de desenvolvimento, e cada teste encadeia
-  // a espera de várias buscas: quatro no caso da paginação remota.
+  // Cada teste encadeia a espera de várias buscas remotas (quatro no caso da paginação), e cada
+  // uma pode levar vários segundos no servidor.
   test.describe.configure({ timeout: 60000 });
 
   test.beforeEach(async ({ page }) => {

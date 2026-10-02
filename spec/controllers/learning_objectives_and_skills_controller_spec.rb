@@ -63,6 +63,19 @@ RSpec.describe LearningObjectivesAndSkillsController, type: :controller do
       expect(assigns(:learning_objectives_and_skills)).to contain_exactly(child_other)
     end
 
+    it 'combines description and discipline' do
+      computing_algorithms = create(
+        :learning_objectives_and_skill,
+        discipline: 'computing',
+        description: 'Compreender algoritmos simples'
+      )
+      create(:learning_objectives_and_skill, description: 'Ler algoritmos em voz alta')
+
+      get_index(by_description: 'algoritmo', by_discipline: 'computing')
+
+      expect(assigns(:learning_objectives_and_skills)).to contain_exactly(computing_algorithms)
+    end
+
     it 'ignores a blank filter value' do
       get_index(by_discipline: '')
 
