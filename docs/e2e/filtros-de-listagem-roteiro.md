@@ -25,8 +25,8 @@ esses dois valores, e é o que o spec compara.
 
 - Aplicação acessível na URL de `E2E_BASE_URL` (`http://demo.localhost:<porta>` neste run).
 - Sessão de autenticação já gravada em `spec/e2e/.auth/user.json`, carregada pelo projeto `setup`.
-- Base demo com objetivos de aprendizagem cadastrados: 1515 registros no total, 104 com a etapa
-  `child_school` (Educação infantil).
+- Base demo com objetivos de aprendizagem cadastrados, incluindo a etapa `child_school`
+  (Educação infantil).
   O total não é fixado no spec; ele é lido da listagem sem filtro, e o que se compara é o estado
   antes e depois de cada filtro.
 
