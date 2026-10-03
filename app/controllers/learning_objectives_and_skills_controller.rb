@@ -11,6 +11,10 @@ class LearningObjectivesAndSkillsController < ApplicationController
   def index
     @learning_objectives_and_skills = apply_scopes(LearningObjectivesAndSkill.ordered)
 
+    # O formulário de filtro lê o valor do objeto, não de params: sem ele a tela
+    # aplica o filtro da URL e mostra os campos vazios.
+    @filter = OpenStruct.new(params[:filter])
+
     group_children_education = GeneralConfiguration.current.group_children_education
 
     @grades = if group_children_education
