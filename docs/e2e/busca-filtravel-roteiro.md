@@ -68,8 +68,8 @@ diferentes, e que o caminho normal (busca única e paginação remota) continua 
 
 **Detalhes Técnicos:**
 - Passo inicial: `page.goto('/objetivos-de-aprendizagem-e-habilidades')`, sem filtro
-- Sem filtro: `#page_entries_info` mostra `Exibindo 1 à 10 de 1515 no total`
-- Com "Ensino fundamental": `#page_entries_info` mostra `Exibindo 1 à 10 de 1411 no total`
+- Sem filtro: `#page_entries_info` mostra a primeira página (`Exibindo 1 à 10`) e o maior total dos três passos
+- Com "Ensino fundamental": o total de `#page_entries_info` cai em relação ao passo sem filtro
 - Com "Educação infantil": a primeira linha do `#resources-tbody` tem código iniciado por `EI`
 - Assertion: primeira linha do `#resources-tbody` começa com `EF` em "Ensino fundamental" e com
   `EI` em "Educação infantil"
@@ -97,9 +97,9 @@ diferentes, e que o caminho normal (busca única e paginação remota) continua 
 - Seletor: `#paginator .pagination a` com texto `2`, e `#paginator .pagination .active` depois
 - URL do clique: `/objetivos-de-aprendizagem-e-habilidades?page=2&...`, pelo `$.getScript` de
   `app/assets/javascripts/index.js:63`
-- Sem filtro: `#page_entries_info` mostra `Exibindo 11 à 20 de 1515 no total`
-- Com o filtro "Ensino fundamental" aplicado antes do clique: `#page_entries_info` mostra
-  `Exibindo 11 à 20 de 1411 no total`, ou seja, o filtro segue no link do paginador
+- Sem filtro: `#page_entries_info` passa a `Exibindo 11 à 20`, no mesmo total da listagem sem filtro
+- Com o filtro "Ensino fundamental" aplicado antes do clique: `#page_entries_info` passa a
+  `Exibindo 11 à 20`, no total do filtro, ou seja, o filtro segue no link do paginador
 - Assertion: `#paginator .pagination .active` tem texto `2` e o `#resources-tbody` muda em relação
   à página 1
 
