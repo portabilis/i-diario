@@ -53,6 +53,13 @@ RSpec.describe ApplicationController do
       it { is_expected.to be true }
     end
 
+    context 'with the listing scope that does not use the by_ prefix' do
+      let(:filter_name) { 'scheduled' }
+      let(:scope) { instance_double(ActiveRecord::Relation, respond_to?: true) }
+
+      it { is_expected.to be true }
+    end
+
     %w[where order update_all delete_all destroy_all].each do |relation_method|
       context "with the relation method #{relation_method}" do
         let(:filter_name) { relation_method }
