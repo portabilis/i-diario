@@ -50,7 +50,7 @@ class ApplicationController < ActionController::Base
     filters = value.select { |_filter_name, filter_value| filter_value.present? }
     filters.each do |filter_name, filter_value|
       unless filter_scope_allowed?(scope, filter_name)
-        Rails.logger.warn("Filtro recusado: #{filter_name} em #{controller.class.name}")
+        Rails.logger.warn("Filtro recusado: #{filter_name.to_s.inspect} em #{controller.class.name}")
         next
       end
 
