@@ -6,7 +6,7 @@ class ApplicationController < ActionController::Base
   # Scopes de filtro legítimos que não seguem o prefixo by_. Os demais vêm da URL e só
   # passam se a relation responder por eles: sem isso, filter[where] vira SQL e
   # filter[delete_all]/filter[update_all] escrevem em massa.
-  FILTER_SCOPES_WITHOUT_BY_PREFIX = %w[page per different_than start_with_description].freeze
+  FILTER_SCOPES_WITHOUT_BY_PREFIX = %w[page per different_than start_with_description scheduled].freeze
 
   unless Rails.env.development?
     rescue_from Exception, :with => :error_generic
