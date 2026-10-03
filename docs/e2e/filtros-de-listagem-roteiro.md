@@ -9,7 +9,7 @@ Como o nome vem da URL, `filter[where]=1=0` entrava no `WHERE` e `filter[update_
 `filter[delete_all]` alcançavam os métodos de escrita em massa da relation.
 
 A correção restringe os nomes aceitos aos scopes de consulta: passa o nome com prefixo `by_` e os
-quatro que não seguem o prefixo (`page`, `per`, `different_than`, `start_with_description`), desde
+cinco que não seguem o prefixo (`page`, `per`, `different_than`, `start_with_description`, `scheduled`), desde
 que a relation responda por ele.
 O nome recusado é ignorado com aviso no log, e a listagem segue com os demais filtros.
 
