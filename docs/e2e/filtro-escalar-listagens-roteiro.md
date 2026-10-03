@@ -8,7 +8,7 @@ como hash (`?filter[by_classroom_id]=1`). Uma URL escrita à mão com `filter` d
 montagem do filtro quebra: fora de development o usuário volta para a tela inicial com um
 fault no monitoramento, e em development aparece a página de exceção.
 
-O contrato passou a ser explícito no ponto de entrada: qualquer `filter` que não seja hash é
+O contrato é explícito no ponto de entrada: qualquer `filter` que não seja hash é
 tratado como ausência de filtro, e a listagem abre exatamente como abriria sem filtro nenhum.
 O formulário e o paginador continuam no caminho do hash, que é o caminho normal de uso.
 
