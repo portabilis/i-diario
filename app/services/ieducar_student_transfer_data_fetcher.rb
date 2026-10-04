@@ -463,8 +463,9 @@ class IeducarStudentTransferDataFetcher
     year = step.school_calendar&.year || classroom.year
 
     Rails.logger.warn(
-      "IeducarStudentTransferDataFetcher: classroom #{classroom.id} sem configuração de avaliação " \
-      "para o ano #{year} (etapa #{step.to_number}) - #{ignored_postings} não serão enviadas"
+      "IeducarStudentTransferDataFetcher: entity #{Entity.current&.id} classroom #{classroom.id} " \
+      "sem configuração de avaliação para o ano #{year} (etapa #{step.to_number}) - " \
+      "#{ignored_postings} não serão enviadas"
     )
     @all_postings_sent = false
   end
