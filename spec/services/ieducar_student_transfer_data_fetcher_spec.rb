@@ -587,6 +587,41 @@ RSpec.describe IeducarStudentTransferDataFetcher, type: :service do
 
         expect(subject.all_postings_sent).to eq(false)
       end
+
+      # O guard só vale para aluno com nota de recuperação final: registro sem nota lançada não
+      # tem o que enviar e não pode marcar o envio como parcial.
+      context 'when the student has no final recovery score' do
+        let!(:final_recovery_diary_record) do
+          recovery_record = build(
+            :recovery_diary_record,
+            :with_teacher_discipline_classroom,
+            unity: unity,
+            classroom: classroom,
+            discipline: discipline,
+            teacher_id: teacher.id,
+            recorded_at: final_recovery_recorded_at
+          )
+          recovery_record.students << build(
+            :recovery_diary_record_student,
+            student: student,
+            score: nil,
+            recovery_diary_record: recovery_record
+          )
+          recovery_record.save!
+
+          create(
+            :final_recovery_diary_record,
+            recovery_diary_record: recovery_record,
+            school_calendar: classroom.calendar.school_calendar
+          )
+        end
+
+        it 'keeps all_postings_sent as true' do
+          subject.post_to_ieducar!
+
+          expect(subject.all_postings_sent).to eq(true)
+        end
+      end
     end
 
     context 'with conceptual scores' do
