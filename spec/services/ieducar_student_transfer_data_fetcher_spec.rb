@@ -494,11 +494,12 @@ RSpec.describe IeducarStudentTransferDataFetcher, type: :service do
         expect(subject.all_postings_sent).to eq(false)
       end
 
-      it 'logs the classroom and the year' do
+      it 'logs the entity, the classroom and the year' do
         subject.post_to_ieducar!
 
+        expect(Rails.logger).to have_received(:warn).with(/entity #{entity.id} classroom #{classroom.id}/)
         expect(Rails.logger).to have_received(:warn).with(
-          /classroom #{classroom.id} sem configuração de avaliação para o ano #{first_step.school_calendar.year}/
+          /sem configuração de avaliação para o ano #{first_step.school_calendar.year}/
         )
       end
     end
