@@ -76,17 +76,49 @@ RSpec.describe 'avaliations/_form', type: :view do
     expect(rendered_test_setting_id).to be_nil
   end
 
-  # O texto de ajuda e o limite do campo vêm da chave `avaliations.form.description_hint`, resolvida
-  # pelo escopo derivado do partial.
+  def rendered_description_input
+    Nokogiri::HTML(rendered).at_css('#avaliation_description')
+  end
+
+  # O texto de ajuda vem da chave `avaliations.form.description_hint`, resolvida pelo escopo derivado
+  # do partial. O limite é de validação: sem `maxlength`, o campo aceita o texto colado inteiro.
   it 'renders the description hint and the character limit on the field' do
     assign_form_options(avaliation, [record_test_setting])
 
     render partial: 'avaliations/form'
 
-    description_input = Nokogiri::HTML(rendered).at_css('#avaliation_description')
-
-    expect(description_input['maxlength']).to eq(Avaliation::DESCRIPTION_MAX_LENGTH.to_s)
+    expect(rendered_description_input['data-character-limit']).to eq(Avaliation::DESCRIPTION_MAX_LENGTH.to_s)
+    expect(rendered_description_input['maxlength']).to be_nil
     expect(rendered).to include('Máximo de 80 caracteres. Para textos longos, use o campo Observações.')
+  end
+
+  it 'does not accept an over-limit value as saved on a new avaliation' do
+    assign_form_options(avaliation, [record_test_setting])
+
+    render partial: 'avaliations/form'
+
+    expect(rendered_description_input['data-character-limit-allow-saved-value']).to eq('false')
+  end
+
+  context 'when the avaliation is persisted' do
+    let(:avaliation) { create(:avaliation, :with_teacher_discipline_classroom) }
+
+    it 'accepts the saved description while it is not edited' do
+      assign_form_options(avaliation, [avaliation.test_setting])
+
+      render partial: 'avaliations/form'
+
+      expect(rendered_description_input['data-character-limit-allow-saved-value']).to eq('true')
+    end
+
+    it 'enforces the limit once the description is edited' do
+      avaliation.description = 'Descrição alterada'
+      assign_form_options(avaliation, [avaliation.test_setting])
+
+      render partial: 'avaliations/form'
+
+      expect(rendered_description_input['data-character-limit-allow-saved-value']).to eq('false')
+    end
   end
 
   # A avaliação antiga longa avisa, mas o aviso não bloqueia o salvamento.

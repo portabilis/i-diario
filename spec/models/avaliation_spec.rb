@@ -284,6 +284,22 @@ RSpec.describe Avaliation, type: :model do
         expect(avaliation.errors[:description]).to include(too_long_message)
       end
 
+      describe '#description_length_enforced?' do
+        it 'is true for a new avaliation' do
+          expect(build(:avaliation)).to be_description_length_enforced
+        end
+
+        it 'is true only after the description of a persisted avaliation changes' do
+          avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+
+          expect(avaliation).not_to be_description_length_enforced
+
+          avaliation.description = 'Descrição alterada'
+
+          expect(avaliation).to be_description_length_enforced
+        end
+      end
+
       describe '#description_over_max_length?' do
         it 'is true only when the stored description exceeds the maximum length' do
           avaliation = build(:avaliation, :with_teacher_discipline_classroom,
