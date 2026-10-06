@@ -51,7 +51,9 @@
     /* Listas de habilidades das seções 4/5, no visual da lista de conteúdos do plano de ensino e do
        registro de conteúdo (well cinza, item ativo azul, lápis e lixeira de 80px à direita). */
     #pei-wizard .iep-skill-items.list-group { margin-bottom: 0; }
-    #pei-wizard li.iep-skill-item { display: flex; align-items: center; }
+    /* !important: o handler global do cocoon (cocoon-nested-inputs.js) está ligado direto no form e
+       roda antes do handler desta lista, então o fadeIn dele grava display:block inline no item novo. */
+    #pei-wizard li.iep-skill-item { display: flex !important; align-items: center; }
     #pei-wizard li.iep-skill-item .iep-skill-text { display: block; width: calc(100% - 85px); margin-left: 5px; word-break: break-word; white-space: pre-wrap; }
     #pei-wizard li.iep-skill-item .iep-skill-input { width: calc(100% - 85px); margin-left: 5px; }
     #pei-wizard .iep-skill-actions { width: 80px; flex: 0 0 80px; white-space: nowrap; }

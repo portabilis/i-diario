@@ -1,10 +1,10 @@
 // Listas de habilidades das seções 4 e 5 do PEI (.iep-skill-list): adicionar ao pressionar
 // Enter no campo abaixo da lista, editar o texto pelo lápis e remover pela lixeira do cocoon.
 // Os handlers são delegados ao document porque as seções 4/5 são trocadas a cada rascunho salvo.
-// Os eventos do cocoon disparados dentro da lista não sobem: o handler global
-// (cocoon-nested-inputs.js) esconderia mensagens de "nenhum item" de outras telas,
-// reinicializaria todos os select2 da página e quebraria o layout do item com o fadeIn, e o da
-// linha de componente (form.js) trocaria o painel ativo.
+// Os eventos do cocoon disparados dentro da lista não chegam aos handlers delegados ao document
+// da linha de componente (form.js), que trocariam o painel ativo. O handler global
+// (cocoon-nested-inputs.js) está ligado direto no form e roda antes, no bubbling nativo: o
+// fadeIn dele grava display:block no item novo, e o CSS do item responde com !important.
 (function() {
   'use strict';
 
@@ -45,12 +45,6 @@
 
     $list.data(PENDING_TEXT, text);
     $list.find('.iep-skill-add-line').first().trigger('click'); // cocoon insere o item
-  });
-
-  // Sem o fadeIn do handler global: ele grava display:block inline no item e desfaz o flex do li.
-  $(document).on('cocoon:before-insert', LIST, function(event, insertedItem) {
-    if (!insertedItem.is(ITEM)) { return; }
-    event.stopPropagation();
   });
 
   $(document).on('cocoon:after-insert', LIST, function(event, insertedItem) {

@@ -68,7 +68,6 @@ function stubCocoonInsert() {
     const $hidden = $(this).parent();
     const $item = $(skillItem(nextKey += 1, '', { persisted: false }));
     $hidden.before($item);
-    $hidden.trigger('cocoon:before-insert', [$item]);
     $hidden.trigger('cocoon:after-insert', [$item]);
   });
   $(document).on('click.cocoonStub', '.remove_fields', function(event) {
@@ -125,10 +124,10 @@ describe('adding a skill', () => {
     expect($('.iep-skill-add').val()).toBe('');
   });
 
-  // O handler global do cocoon e o da linha de componente (form.js) não podem ver estes eventos.
+  // O handler da linha de componente (form.js), delegado ao document, não pode ver estes eventos.
   it('does not let the cocoon events of the list reach the component panels', () => {
     const seen = [];
-    $(document).on('cocoon:before-insert cocoon:after-insert cocoon:after-remove', '.iep-component-panels', (event) => {
+    $(document).on('cocoon:after-insert cocoon:after-remove', '.iep-component-panels', (event) => {
       seen.push(event.type);
     });
 
