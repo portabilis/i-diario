@@ -48,6 +48,29 @@
     #pei-wizard fieldset[disabled] select { background-color: #eee; cursor: not-allowed; }
     .iep-save-status { float: left; margin: 10px 0 0 15px; line-height: 31px; color: #666; }
     .iep-save-status.iep-save-failed { color: #b94a48; }
+    /* Listas de habilidades das seções 4/5 (visual da lista de conteúdos do registro de conteúdo). */
+    #pei-wizard .iep-skill-well { max-height: 300px; overflow-y: auto; padding: 10px; margin-bottom: 10px; }
+    #pei-wizard .iep-skill-well .list-group { margin-bottom: 0; }
+    #pei-wizard li.iep-skill-item { display: flex; align-items: center; }
+    #pei-wizard .iep-skill-item .iep-skill-text { flex: 1; margin-left: 8px; word-break: break-word; white-space: pre-wrap; }
+    #pei-wizard .iep-skill-item .iep-skill-input { flex: 1; margin-left: 8px; }
+    #pei-wizard .iep-skill-actions { white-space: nowrap; margin-left: 8px; }
+    #pei-wizard .iep-skill-actions .btn + .btn { margin-left: 4px; }
+    #pei-wizard .iep-skill-table { margin-bottom: 10px; }
+    #pei-wizard .iep-skill-table td { vertical-align: middle; }
+    #pei-wizard .iep-skill-table .iep-skill-status-head { width: 110px; }
+    #pei-wizard .iep-skill-table .iep-skill-actions-head { width: 80px; }
+    #pei-wizard .iep-skill-table td.iep-skill-cell { display: flex; align-items: center; flex-wrap: wrap; border-right: 0; }
+    #pei-wizard .iep-skill-table .iep-skill-text { flex: 0 1 auto; margin-left: 0; }
+    #pei-wizard .iep-skill-table .iep-skill-input { flex: 1; margin-left: 0; max-width: 100%; }
+    #pei-wizard .iep-skill-badge { margin-left: 6px; }
+    #pei-wizard .smart-form .iep-skill-status { display: inline-block; width: 17px; height: 17px; padding: 0; margin: 0; line-height: 17px; }
+    #pei-wizard .iep-planning-reference { margin: 5px 0 10px; }
+    #pei-wizard .iep-planning-reference-toggle { font-weight: bold; margin-right: 6px; }
+    #pei-wizard .iep-planning-reference-body { margin: 8px 0 0; }
+    #pei-wizard .iep-planning-reference-body p { margin-bottom: 5px; }
+    #pei-wizard .iep-planning-reference-body .iep-planning-reference-label { margin-top: 8px; }
+    #pei-wizard .iep-planning-reference-body .iep-planning-reference-label:first-child { margin-top: 0; }
   </style>
 
   <div id="pei-wizard" data-plan-id="<%= @individualized_educational_plan.id %>"

@@ -1,0 +1,29 @@
+<%# Objetivos e metodologias da linha da seção 4 par (mesma revisão e componente), em leitura,
+    como referência para a avaliação. Some quando não há par ou os dois textos estão vazios.
+    Locals: planning (IepCurricularPlanning ou nil), dom_key %>
+<% return if planning.nil? || (planning.stage_objectives.blank? && planning.methodologies.blank?) %>
+<% label_scope = 'individualized_educational_plans.iep_periodic_evaluation_fields' %>
+<% field_scope = 'individualized_educational_plans.iep_curricular_planning_fields' %>
+<% collapse_id = "iep-planning-reference-#{dom_key}".parameterize %>
+<div class="row spaced-row">
+  <div class="col col-sm-12">
+    <div class="iep-planning-reference">
+      <a href="javascript:void(0)" class="iep-planning-reference-toggle" data-toggle="collapse" data-target="#<%= collapse_id %>">
+        <i class="fa fa-caret-down"></i> <%= t("#{label_scope}.planning_reference") %>
+      </a>
+      <small class="text-muted"><%= t("#{label_scope}.planning_reference_hint") %></small>
+      <div id="<%= collapse_id %>" class="collapse in">
+        <div class="well well-sm iep-planning-reference-body">
+          <% if planning.stage_objectives.present? %>
+            <p class="iep-planning-reference-label"><strong><%= t("#{field_scope}.stage_objectives") %></strong></p>
+            <%= simple_format(planning.stage_objectives) %>
+          <% end %>
+          <% if planning.methodologies.present? %>
+            <p class="iep-planning-reference-label"><strong><%= t("#{field_scope}.methodologies") %></strong></p>
+            <%= simple_format(planning.methodologies) %>
+          <% end %>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

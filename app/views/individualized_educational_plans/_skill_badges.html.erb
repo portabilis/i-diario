@@ -1,0 +1,9 @@
+<%# Sinalizações de uma habilidade avaliada: pendente de classificação e removida do planejamento.
+    Locals: skill %>
+<% label_scope = 'individualized_educational_plans.iep_periodic_evaluation_fields' %>
+<% if skill.pending? %>
+  <span class="label label-warning iep-skill-badge iep-skill-badge-pending"><%= t("#{label_scope}.pending_classification") %></span>
+<% end %>
+<% if skill.unlinked? %>
+  <span class="label label-default iep-skill-badge iep-skill-badge-unlinked"><%= t("#{label_scope}.removed_from_planning") %></span>
+<% end %>

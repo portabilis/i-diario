@@ -11,6 +11,10 @@
      row.iep_review_date_id == review_date.id && !row.marked_for_destruction? &&
        row.public_send("#{component_type}_id").present?
    } %>
+<%# Chave da linha no formulário (child_index, data-key e pill): o id, ou, para a linha sem id
+    (espelhada da seção 4 ou recém-adicionada numa re-renderização), um inteiro negativo único no
+    formulário. Precisa ser numérica: o strong params só aceita chave inteira em *_attributes. %>
+<% lines_with_keys = lines.map { |line| [line, line.id || (@iep_new_line_key = (@iep_new_line_key || 0) - 1)] } %>
 
 <%# Só mostra o botão de adicionar quando há componente daquele tipo (o professor vê só os seus). %>
 <% components_available = component_type == :discipline ? @disciplines.present? : @knowledge_areas.present? %>
@@ -23,9 +27,9 @@
 <% end %>
 
 <ul class="nav nav-pills iep-component-pills" style="margin: 0 0 15px;">
-  <% lines.each_with_index do |line, index| %>
+  <% lines_with_keys.each_with_index do |(line, key), index| %>
     <li class="<%= 'active' if index.zero? %>">
-      <a href="javascript:void(0)" data-target-key="<%= line.id %>">
+      <a href="javascript:void(0)" data-target-key="<%= key %>">
         <%= line.public_send(component_type)&.description %>
       </a>
     </li>
@@ -34,11 +38,11 @@
 
 <div class="iep-component-panels" id="<%= dom_id %>-panels" data-review-id="<%= review_date.id %>"
      data-component-type="<%= component_type %>">
-  <% lines.each_with_index do |line, index| %>
-    <%# child_index: line.id faz os name/id dos campos usarem o id real da linha (não o
-        índice sequencial), casando com a pill (data-target-key) e o hidden lido pelo JS. %>
+  <% lines_with_keys.each_with_index do |(line, key), index| %>
+    <%# child_index: a chave da linha faz os name/id dos campos usarem o id real (não o índice
+        sequencial), casando com a pill (data-target-key) e o hidden lido pelo JS. %>
     <% line_view_only = view_only || (component_scope.present? && !component_scope.owns_line?(line)) %>
-    <%= f.simple_fields_for association, line, child_index: line.id do |line_form| %>
+    <%= f.simple_fields_for association, line, child_index: key do |line_form| %>
       <%= render fields_partial, f: line_form, hidden: !index.zero?, view_only: line_view_only %>
     <% end %>
   <% end %>

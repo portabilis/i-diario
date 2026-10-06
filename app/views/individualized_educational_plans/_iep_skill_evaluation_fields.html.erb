@@ -1,0 +1,32 @@
+<%# Linha da tabela de habilidades da seção 5. O texto fica no span; o input só aparece ao editar
+    (lápis). Só sai pela lixeira a habilidade extra ou a que não consta mais no planejamento: a
+    espelhada da seção 4 voltaria pendente. Serve também de template do cocoon (objeto novo).
+    Locals: f %>
+<% skill = f.object %>
+<% label_scope = 'individualized_educational_plans.iep_periodic_evaluation_fields' %>
+<tr class="nested-fields iep-skill-item <%= 'iep-skill-pending' if skill.pending? %>">
+  <td class="iep-skill-cell">
+    <%= f.input_field :position, as: :hidden, class: 'iep-skill-position' %>
+    <%= f.input_field :iep_planned_skill_id, as: :hidden if skill.iep_planned_skill_id.present? %>
+    <span class="iep-skill-text"><%= skill.description %></span>
+    <%= f.input_field :description, as: :string, class: 'form-control input-sm iep-skill-input',
+          style: 'display: none;', autocomplete: 'off' %>
+    <%= render 'individualized_educational_plans/skill_badges', skill: skill %>
+  </td>
+  <% IepSkillStatuses.list.each do |status| %>
+    <td class="text-center iep-skill-status-cell">
+      <label class="radio iep-skill-status" title="<%= IepSkillStatuses.t(status) %>">
+        <%= f.radio_button :status, status %><i></i>
+      </label>
+    </td>
+  <% end %>
+  <td class="iep-skill-actions text-right">
+    <a href="javascript:void(0)" class="btn btn-success btn-xs iep-skill-edit" title="<%= t("#{label_scope}.edit_skill") %>">
+      <i class="fa fa-pencil"></i>
+    </a>
+    <% if skill.removable? %>
+      <%= link_to_remove_association content_tag(:i, '', class: 'fa fa-trash'), f,
+            class: 'btn btn-danger btn-xs', title: t("#{label_scope}.remove_skill") %>
+    <% end %>
+  </td>
+</tr>

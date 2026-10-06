@@ -1,0 +1,18 @@
+<%# Item da lista de habilidades a desenvolver (seção 4). O texto fica no span; o input só
+    aparece ao editar (lápis). Serve também de template do cocoon (objeto novo, sem descrição).
+    Locals: f %>
+<% label_scope = 'individualized_educational_plans.iep_curricular_planning_fields' %>
+<li class="list-group-item active nested-fields iep-skill-item">
+  <%= f.input_field :position, as: :hidden, class: 'iep-skill-position' %>
+  <i class="fa fa-check"></i>
+  <span class="iep-skill-text"><%= f.object.description %></span>
+  <%= f.input_field :description, as: :string, class: 'form-control input-sm iep-skill-input',
+        style: 'display: none;', autocomplete: 'off' %>
+  <span class="iep-skill-actions">
+    <a href="javascript:void(0)" class="btn btn-success btn-xs iep-skill-edit" title="<%= t("#{label_scope}.edit_skill") %>">
+      <i class="fa fa-pencil"></i>
+    </a>
+    <%= link_to_remove_association content_tag(:i, '', class: 'fa fa-trash'), f,
+          class: 'btn btn-danger btn-xs', title: t("#{label_scope}.remove_skill") %>
+  </span>
+</li>
