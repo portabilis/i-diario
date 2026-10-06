@@ -6,10 +6,10 @@
 <% view_only = local_assigns[:view_only] %>
 <% skills = f.object.iep_skill_evaluations.reject(&:marked_for_destruction?) %>
 <% label_scope = 'individualized_educational_plans.iep_periodic_evaluation_fields' %>
-<div class="row spaced-row">
+<div class="row textarea">
   <div class="col col-sm-12">
     <div class="iep-skill-list" data-mode="evaluation">
-      <label class="control-label"><%= t("#{label_scope}.skills") %></label>
+      <legend style="margin-bottom: 10px;"><%= t("#{label_scope}.skills") %></legend>
       <table class="table table-bordered table-condensed iep-skill-table">
         <thead>
           <tr>
@@ -21,9 +21,6 @@
           </tr>
         </thead>
         <tbody class="iep-skill-items">
-          <tr class="iep-skill-empty" <%= 'style="display:none;"'.html_safe if skills.any? %>>
-            <td colspan="<%= view_only ? 4 : 5 %>" class="text-muted"><%= t("#{label_scope}.no_skills") %></td>
-          </tr>
           <% if view_only %>
             <% skills.each do |skill| %>
               <tr class="iep-skill-item">
@@ -53,7 +50,7 @@
       </table>
       <% unless view_only %>
         <%# Sem name: o campo não entra no formulário nem na assinatura do rascunho; só alimenta a lista. %>
-        <div class="form-group">
+        <div class="form-group iep-skill-add-group">
           <label class="control-label" for="<%= "#{f.object_name}_add_skill".parameterize(separator: '_') %>">
             <%= t("#{label_scope}.add_skill") %>
           </label>

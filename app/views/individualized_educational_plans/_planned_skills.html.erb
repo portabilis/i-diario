@@ -1,20 +1,18 @@
 <%# Habilidades a desenvolver de uma linha da seção 4: lista ordenada (um item por habilidade,
-    com lápis e lixeira) e, abaixo, o campo que adiciona ao pressionar Enter (skill_lists.js).
+    com lápis e lixeira) e, abaixo, o campo que adiciona ao pressionar Enter (skill_lists.js),
+    no visual da lista de conteúdos do plano de ensino e do registro de conteúdo.
     O link do cocoon fica num li oculto no fim da lista: a inserção padrão (antes do pai do
     link) coloca o item novo no fim. Em leitura a lista sai sem campos nem botões.
     Locals: f (form da linha da seção 4), view_only (opcional) %>
 <% view_only = local_assigns[:view_only] %>
 <% skills = f.object.live_planned_skills %>
 <% label_scope = 'individualized_educational_plans.iep_curricular_planning_fields' %>
-<div class="row spaced-row">
+<div class="row textarea">
   <div class="col col-sm-12">
     <div class="iep-skill-list" data-mode="planning">
-      <label class="control-label"><%= t("#{label_scope}.skills_to_develop") %></label>
-      <div class="well iep-skill-well">
-        <ul class="list-group iep-skill-items">
-          <li class="list-group-item iep-skill-empty text-muted" <%= 'style="display:none;"'.html_safe if skills.any? %>>
-            <%= t("#{label_scope}.no_skills") %>
-          </li>
+      <legend style="margin-bottom: 10px;"><%= t("#{label_scope}.skills_to_develop") %></legend>
+      <div class="well" style="max-height: 300px; overflow-y: auto; margin-top: 10px;">
+        <ul class="list-group checked-list-box iep-skill-items">
           <% if view_only %>
             <% skills.each do |skill| %>
               <li class="list-group-item active iep-skill-item">
@@ -35,7 +33,7 @@
       </div>
       <% unless view_only %>
         <%# Sem name: o campo não entra no formulário nem na assinatura do rascunho; só alimenta a lista. %>
-        <div class="form-group">
+        <div class="form-group iep-skill-add-group">
           <label class="control-label" for="<%= "#{f.object_name}_add_skill".parameterize(separator: '_') %>">
             <%= t("#{label_scope}.add_skill") %>
           </label>

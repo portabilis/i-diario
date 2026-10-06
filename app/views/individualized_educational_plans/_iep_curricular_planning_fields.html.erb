@@ -1,5 +1,5 @@
 <%# Linha da seção 4 (planejamento curricular) de um componente: campos empilhados, com a lista
-    de habilidades a desenvolver entre os objetivos e as metodologias.
+    de habilidades a desenvolver logo abaixo da meta de longo prazo.
     Locals: f, hidden (opcional), view_only (opcional) %>
 <% view_only = local_assigns[:view_only] %>
 <div class="iep-component-panel nested-fields" data-key="<%= f.index %>"
@@ -12,13 +12,13 @@
     </div>
   </div>
 
+  <%= render 'planned_skills', f: f, view_only: view_only %>
+
   <div class="row textarea">
     <div class="col col-sm-12">
       <%= f.input :stage_objectives, label: t('.stage_objectives'), input_html: { rows: 3, class: 'form-control', readonly: view_only } %>
     </div>
   </div>
-
-  <%= render 'planned_skills', f: f, view_only: view_only %>
 
   <div class="row textarea">
     <div class="col col-sm-12">

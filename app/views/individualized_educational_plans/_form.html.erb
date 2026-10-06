@@ -48,23 +48,31 @@
     #pei-wizard fieldset[disabled] select { background-color: #eee; cursor: not-allowed; }
     .iep-save-status { float: left; margin: 10px 0 0 15px; line-height: 31px; color: #666; }
     .iep-save-status.iep-save-failed { color: #b94a48; }
-    /* Listas de habilidades das seções 4/5 (visual da lista de conteúdos do registro de conteúdo). */
-    #pei-wizard .iep-skill-well { max-height: 300px; overflow-y: auto; padding: 10px; margin-bottom: 10px; }
-    #pei-wizard .iep-skill-well .list-group { margin-bottom: 0; }
+    /* Listas de habilidades das seções 4/5, no visual da lista de conteúdos do plano de ensino e do
+       registro de conteúdo (well cinza, item ativo azul, lápis e lixeira de 80px à direita). */
+    #pei-wizard .iep-skill-items.list-group { margin-bottom: 0; }
     #pei-wizard li.iep-skill-item { display: flex; align-items: center; }
-    #pei-wizard .iep-skill-item .iep-skill-text { flex: 1; margin-left: 8px; word-break: break-word; white-space: pre-wrap; }
-    #pei-wizard .iep-skill-item .iep-skill-input { flex: 1; margin-left: 8px; }
-    #pei-wizard .iep-skill-actions { white-space: nowrap; margin-left: 8px; }
-    #pei-wizard .iep-skill-actions .btn + .btn { margin-left: 4px; }
+    #pei-wizard li.iep-skill-item .iep-skill-text { display: block; width: calc(100% - 85px); margin-left: 5px; word-break: break-word; white-space: pre-wrap; }
+    #pei-wizard li.iep-skill-item .iep-skill-input { width: calc(100% - 85px); margin-left: 5px; }
+    #pei-wizard .iep-skill-actions { width: 80px; flex: 0 0 80px; white-space: nowrap; }
+    /* Campo de adição no visual do campo de tags (select2) das outras listas: borda cinza, mais baixo. */
+    #pei-wizard .iep-skill-add-group { margin-top: 10px; }
+    #pei-wizard .iep-skill-add-group .form-control.iep-skill-add { height: 32px; padding: 4px 6px; border: 1px solid #aaa; border-radius: 0; box-shadow: none; font-size: 13px; }
+    #pei-wizard .iep-skill-add-group .form-control.iep-skill-add:focus { border-color: #5d98cc; }
     #pei-wizard .iep-skill-table { margin-bottom: 10px; }
     #pei-wizard .iep-skill-table td { vertical-align: middle; }
     #pei-wizard .iep-skill-table .iep-skill-status-head { width: 110px; }
-    #pei-wizard .iep-skill-table .iep-skill-actions-head { width: 80px; }
-    #pei-wizard .iep-skill-table td.iep-skill-cell { display: flex; align-items: center; flex-wrap: wrap; border-right: 0; }
-    #pei-wizard .iep-skill-table .iep-skill-text { flex: 0 1 auto; margin-left: 0; }
-    #pei-wizard .iep-skill-table .iep-skill-input { flex: 1; margin-left: 0; max-width: 100%; }
-    #pei-wizard .iep-skill-badge { margin-left: 6px; }
-    #pei-wizard .smart-form .iep-skill-status { display: inline-block; width: 17px; height: 17px; padding: 0; margin: 0; line-height: 17px; }
+    #pei-wizard .iep-skill-table .iep-skill-actions-head { width: 95px; }
+    /* Célula do texto sem flex: o vertical-align da tabela é o que alinha texto, rádios e botões na mesma linha. */
+    #pei-wizard .iep-skill-table td.iep-skill-cell { word-break: break-word; }
+    #pei-wizard .iep-skill-table .iep-skill-text { vertical-align: middle; }
+    #pei-wizard .iep-skill-table .iep-skill-input { display: inline-block; width: 70%; vertical-align: middle; }
+    #pei-wizard .iep-skill-table td.iep-skill-actions-cell { width: 95px; text-align: right; }
+    #pei-wizard .iep-skill-table .iep-skill-actions { display: inline-block; text-align: right; }
+    /* Sinalizações na altura do texto: fonte e padding menores que o .label padrão. */
+    #pei-wizard .iep-skill-badge { display: inline-block; margin-left: 6px; padding: 2px 6px; font-size: 11px; line-height: 1.3; font-weight: normal; vertical-align: middle; }
+    #pei-wizard .smart-form .iep-skill-status { display: inline-block; width: 17px; height: 17px; padding: 0; margin: 0; line-height: 17px; vertical-align: middle; }
+    #pei-wizard .smart-form .iep-skill-status i { top: 0; }
     #pei-wizard .iep-planning-reference { margin: 5px 0 10px; }
     #pei-wizard .iep-planning-reference-toggle { font-weight: bold; margin-right: 6px; }
     #pei-wizard .iep-planning-reference-body { margin: 8px 0 0; }

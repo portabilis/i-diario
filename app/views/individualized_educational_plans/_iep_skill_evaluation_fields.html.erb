@@ -20,13 +20,15 @@
       </label>
     </td>
   <% end %>
-  <td class="iep-skill-actions text-right">
-    <a href="javascript:void(0)" class="btn btn-success btn-xs iep-skill-edit" title="<%= t("#{label_scope}.edit_skill") %>">
-      <i class="fa fa-pencil"></i>
-    </a>
-    <% if skill.removable? %>
-      <%= link_to_remove_association content_tag(:i, '', class: 'fa fa-trash'), f,
-            class: 'btn btn-danger btn-xs', title: t("#{label_scope}.remove_skill") %>
-    <% end %>
+  <td class="iep-skill-actions-cell">
+    <div class="iep-skill-actions">
+      <a href="javascript:void(0)" class="btn new-btn-success iep-skill-edit" title="<%= t("#{label_scope}.edit_skill") %>">
+        <i class="fa fa-pencil"></i>
+      </a>
+      <% if skill.removable? %>
+        <%= link_to_remove_association content_tag(:i, '', class: 'fa fa-trash'), f,
+              class: 'btn new-btn-danger', title: t("#{label_scope}.remove_skill") %>
+      <% end %>
+    </div>
   </td>
 </tr>

@@ -31,15 +31,6 @@
     liveItems($list).each(function(index) { $(this).find('.iep-skill-position').val(index + 1); });
   }
 
-  function toggleEmptyMessage($list) {
-    $list.find('.iep-skill-empty').toggle(liveItems($list).length === 0);
-  }
-
-  function refresh($list) {
-    renumber($list);
-    toggleEmptyMessage($list);
-  }
-
   // ---- Adicionar: Enter no campo abaixo da lista ----
   $(document).on('keydown', LIST + ' .iep-skill-add', function(event) {
     if (event.which !== 13) { return; }
@@ -72,7 +63,7 @@
     $list.removeData(PENDING_TEXT);
     insertedItem.find('.iep-skill-input').val(text);
     insertedItem.find('.iep-skill-text').text(text);
-    refresh($list);
+    renumber($list);
     $list.find('.iep-skill-add').val('').focus();
   });
 
@@ -80,7 +71,7 @@
     if (!removedItem.is(ITEM)) { return; }
     event.stopPropagation();
 
-    refresh($(this));
+    renumber($(this));
   });
 
   // ---- Classificar (seção 5): a situação escolhida tira a sinalização de pendente ----
