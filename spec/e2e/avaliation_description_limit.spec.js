@@ -1,9 +1,8 @@
 const { test, expect } = require('@playwright/test');
 
-// Oráculo: o texto renderizado na tela (mensagem de limite, aviso e contador) e a data exibida
-// na lista depois do salvamento. O `maxlength` do campo é removido nos cenários de validação do
-// servidor, porque o limite do navegador impede digitar além de 80 e é justamente o caminho do
-// servidor que precisa ser exercitado.
+// Oráculo: o texto renderizado na tela (contador, mensagem do campo, mensagem do servidor e aviso)
+// e a data exibida na lista depois do salvamento. O campo não tem `maxlength`: aceita o texto
+// inteiro, digitado ou colado, e quem bloqueia o salvamento acima do limite é o servidor.
 
 const MAX_LENGTH = 80;
 const HINT = 'Máximo de 80 caracteres. Para textos longos, use o campo Observações.';
@@ -11,10 +10,21 @@ const TOO_LONG = 'deve ter no máximo 80 caracteres. Use o campo Observações p
 const OVER_LIMIT_WARNING =
   'A descrição desta avaliação tem mais de 80 caracteres. Recomendamos mover o texto para o campo Observações. O salvamento não é bloqueado enquanto a descrição não for alterada.';
 
+const fieldOverMessage = (excess) =>
+  `Descrição deve ter no máximo 80 caracteres. Você excedeu ${excess} ${
+    excess === 1 ? 'caractere' : 'caracteres'
+  }.`;
+
 const longDescription = () => 'D'.repeat(MAX_LENGTH + 1);
 
+// A tela pode ter outros avisos (perfil incompleto, notas lançadas): o de limite é achado pelo texto.
+const overLimitWarning = (page) =>
+  page.locator('.alert-warning', { hasText: 'tem mais de 80 caracteres' });
+
 const descriptionField = (page) => page.locator('#avaliation_description');
-const counter = (page, groupClass) => page.locator(`.${groupClass} .maxlength`);
+const counter = (page, groupClass) => page.locator(`.${groupClass} .character-counter`);
+const fieldMessage = (page, groupClass) =>
+  page.locator(`.${groupClass} .character-counter-message`);
 const multipleDescriptionField = (page) =>
   page.locator('#avaliation_multiple_creator_form_description');
 
@@ -36,23 +46,20 @@ async function setDate(page, value) {
   await field.pressSequentially(value);
 }
 
-async function forceDescription(page, fieldId, value) {
-  await page.locator(`#${fieldId}`).evaluate((element, text) => {
-    element.removeAttribute('maxlength');
-    element.value = text;
-  }, value);
-}
-
 async function submitSave(page) {
   await page.locator('input[type=submit][value="Salvar"]').click();
 }
 
+async function expectCounterOverLimit(page, groupClass, length) {
+  await expect(counter(page, groupClass)).toHaveText(`${length}/${MAX_LENGTH}`);
+  await expect(counter(page, groupClass)).toHaveClass(/character-counter-over/);
+  await expect(fieldMessage(page, groupClass)).toHaveText(fieldOverMessage(length - MAX_LENGTH));
+}
+
 // A lista é a fonte do registro dos cenários de edição. A descrição é lida no próprio formulário,
-// porque a coluna da lista nem sempre é a descrição, e entra como critério porque uma avaliação
-// já gravada acima do limite exibe o aviso e não serve para o cenário que exige uma edição aceita
-// sem tocar na descrição. Devolve o caminho de edição, ou null quando a lista está vazia ou não
-// tem avaliação dentro do limite.
-async function openAvaliationEditWithinLimit(page) {
+// porque a coluna da lista nem sempre é a descrição. Devolve o caminho da primeira edição que atende
+// ao critério, ou null quando a lista está vazia ou nenhuma atende.
+async function openAvaliationEdit(page, matchesEditForm) {
   await page.goto('/avaliacoes');
   await expect(page.locator('#left-panel')).toBeVisible({ timeout: 15000 });
 
@@ -72,7 +79,7 @@ async function openAvaliationEditWithinLimit(page) {
   for (const editPath of editPaths) {
     await page.goto(editPath);
 
-    if ((await descriptionField(page).inputValue()).length <= MAX_LENGTH) {
+    if (await matchesEditForm(page)) {
       return editPath;
     }
   }
@@ -80,8 +87,28 @@ async function openAvaliationEditWithinLimit(page) {
   return null;
 }
 
-// Pula sábado e domingo, dias que o calendário da escola costuma não permitir lançamento. Não
-// consulta etapa nem feriado: a data nova pode ser recusada se cair fora do calendário letivo.
+const descriptionLength = async (page) => (await descriptionField(page).inputValue()).length;
+
+// Uma avaliação já gravada acima do limite exibe o aviso e não serve para os cenários que exigem
+// uma edição aceita sem tocar na descrição.
+const withinLimit = async (page) => (await descriptionLength(page)) <= MAX_LENGTH;
+
+// O tipo de avaliação que não permite desmembramento esconde a Descrição: o professor não a edita.
+// A visibilidade só se decide depois das requisições que a tela dispara ao abrir.
+async function overLimitAndEditable(page) {
+  if ((await descriptionLength(page)) <= MAX_LENGTH) {
+    return false;
+  }
+
+  await page.waitForLoadState('networkidle');
+
+  return descriptionField(page).isVisible();
+}
+
+const NON_SCHOOL_DAY_ATTEMPTS = 5;
+
+// Pula sábado e domingo, dias que o calendário da escola costuma não permitir lançamento. Feriado
+// não é consultado: o CT-04 tenta o dia útil seguinte quando o servidor recusa a data.
 function nextWeekday(value) {
   const [day, month, year] = value.split('/').map(Number);
   const date = new Date(year, month - 1, day);
@@ -97,7 +124,7 @@ function nextWeekday(value) {
 
 test.describe('Limite de 80 caracteres na Descrição da avaliação numérica', () => {
   test.describe('CT-01: cadastro novo mostra o texto de ajuda e o contador', () => {
-    test('abre o formulário pelo menu com o limite, o contador em 80 e o texto de ajuda', async ({
+    test('abre o formulário pelo menu com o contador em 0/80 e o texto de ajuda', async ({
       page,
     }) => {
       await page.goto('/avaliacoes');
@@ -107,31 +134,44 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       await page.getByRole('link', { name: 'Da turma' }).click();
 
       await expect(page).toHaveURL(/\/avaliacoes\/novo$/);
-      await expect(descriptionField(page)).toHaveAttribute('maxlength', String(MAX_LENGTH));
+      await expect(descriptionField(page)).not.toHaveAttribute('maxlength');
       await expect(page.locator('.avaliation_description .help-block')).toHaveText(HINT);
-      await expect(counter(page, 'avaliation_description')).toHaveText(
-        '80 caractere(s) restante(s)'
-      );
+      await expect(counter(page, 'avaliation_description')).toHaveText(`0/${MAX_LENGTH}`);
+      await expect(fieldMessage(page, 'avaliation_description')).toBeHidden();
     });
   });
 
-  test.describe('CT-02: o contador acompanha a digitação e o campo para em 80', () => {
-    test('conta os caracteres restantes e não aceita digitação além do limite', async ({ page }) => {
+  test.describe('CT-02: o texto colado é aceito inteiro e o excesso é sinalizado no campo', () => {
+    test('mantém a colagem completa, mostra quanto excede e limpa o erro ao voltar para 80', async ({
+      page,
+      context,
+    }) => {
+      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
       await page.goto('/avaliacoes/novo');
       await expect(page.locator('#left-panel')).toBeVisible({ timeout: 15000 });
 
+      const pasted = 'P'.repeat(MAX_LENGTH + 12);
+
+      await page.evaluate((text) => navigator.clipboard.writeText(text), pasted);
       await descriptionField(page).click();
-      await descriptionField(page).pressSequentially('a'.repeat(20));
-      await expect(counter(page, 'avaliation_description')).toHaveText(
-        '60 caractere(s) restante(s)'
-      );
+      await descriptionField(page).press('ControlOrMeta+v');
 
-      await descriptionField(page).pressSequentially('b'.repeat(70));
+      await expect(descriptionField(page)).toHaveValue(pasted);
+      await expectCounterOverLimit(page, 'avaliation_description', MAX_LENGTH + 12);
+      await expect(descriptionField(page)).toHaveAttribute('aria-invalid', 'true');
 
-      expect((await descriptionField(page).inputValue()).length).toBe(MAX_LENGTH);
+      for (let index = 0; index < 12; index += 1) {
+        await descriptionField(page).press('Backspace');
+      }
+
       await expect(counter(page, 'avaliation_description')).toHaveText(
-        '0 caractere(s) restante(s)'
+        `${MAX_LENGTH}/${MAX_LENGTH}`
       );
+      await expect(counter(page, 'avaliation_description')).not.toHaveClass(
+        /character-counter-over/
+      );
+      await expect(fieldMessage(page, 'avaliation_description')).toBeHidden();
+      await expect(descriptionField(page)).not.toHaveAttribute('aria-invalid');
     });
   });
 
@@ -140,16 +180,15 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       await page.goto('/avaliacoes/novo');
       await expect(page.locator('#left-panel')).toBeVisible({ timeout: 15000 });
 
-      await forceDescription(page, 'avaliation_description', longDescription());
+      await descriptionField(page).fill(longDescription());
+      await expectCounterOverLimit(page, 'avaliation_description', MAX_LENGTH + 1);
       await submitSave(page);
 
       await expect(page.locator('.alert-danger', { hasText: TOO_LONG })).toBeVisible({
         timeout: 15000,
       });
-      expect((await descriptionField(page).inputValue()).length).toBe(MAX_LENGTH + 1);
-      await expect(counter(page, 'avaliation_description')).toHaveText(
-        '-1 caractere(s) restante(s)'
-      );
+      await expect(descriptionField(page)).toHaveValue(longDescription());
+      await expectCounterOverLimit(page, 'avaliation_description', MAX_LENGTH + 1);
     });
   });
 
@@ -181,7 +220,7 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       // Com o app frio, a lista, a edição e o salvamento passam do tempo padrão do teste.
       test.slow();
 
-      const editPath = await openAvaliationEditWithinLimit(page);
+      const editPath = await openAvaliationEdit(page, withinLimit);
 
       test.skip(
         !editPath,
@@ -190,16 +229,29 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
 
       const description = await descriptionField(page).inputValue();
       const originalDate = await page.locator('#avaliation_test_date').inputValue();
-      const changedDate = nextWeekday(originalDate);
 
-      await expect(page.locator('.alert-warning')).toHaveCount(0);
+      await expect(overLimitWarning(page)).toHaveCount(0);
       await expect(counter(page, 'avaliation_description')).toHaveText(
-        `${MAX_LENGTH - description.length} caractere(s) restante(s)`
+        `${description.length}/${MAX_LENGTH}`
       );
 
       pendingDateRestore = { editPath, originalDate };
-      await setDate(page, changedDate);
-      await submitSave(page);
+
+      let changedDate = originalDate;
+
+      for (let attempt = 1; attempt <= NON_SCHOOL_DAY_ATTEMPTS; attempt += 1) {
+        changedDate = nextWeekday(changedDate);
+        await setDate(page, changedDate);
+        await submitSave(page);
+        await page.waitForLoadState('load');
+
+        if (new URL(page.url()).pathname === '/avaliacoes') {
+          break;
+        }
+
+        // Só a recusa por dia não letivo justifica tentar outra data.
+        await expect(page.locator('.alert-danger', { hasText: 'deve ser um dia letivo' })).toBeVisible();
+      }
 
       await expect(page).toHaveURL(/\/avaliacoes$/, { timeout: 15000 });
       await expect(avaliationRow(page, editPath)).toContainText(changedDate);
@@ -225,7 +277,7 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
         return;
       }
 
-      await forceDescription(page, 'avaliation_description', description);
+      await descriptionField(page).fill(description);
       await submitSave(page);
 
       await expect(page).toHaveURL(/\/avaliacoes$/, { timeout: 15000 });
@@ -234,7 +286,7 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
     test('recusa a alteração, exibe o aviso de Observações e mantém a descrição gravada', async ({
       page,
     }) => {
-      const editPath = await openAvaliationEditWithinLimit(page);
+      const editPath = await openAvaliationEdit(page, withinLimit);
 
       test.skip(
         !editPath,
@@ -244,14 +296,17 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       const description = await descriptionField(page).inputValue();
 
       pendingDescriptionRestore = { editPath, description };
-      await forceDescription(page, 'avaliation_description', longDescription());
+      await descriptionField(page).fill(longDescription());
       await submitSave(page);
 
       await expect(page.locator('.alert-danger', { hasText: TOO_LONG })).toBeVisible({
         timeout: 15000,
       });
-      await expect(page.locator('.alert-warning')).toContainText(OVER_LIMIT_WARNING);
-      expect((await descriptionField(page).inputValue()).length).toBe(MAX_LENGTH + 1);
+      await expect(overLimitWarning(page)).toHaveText(OVER_LIMIT_WARNING);
+      await expect(descriptionField(page)).toHaveValue(longDescription());
+
+      // A descrição re-renderizada foi alterada pelo professor: o contador continua em erro.
+      await expectCounterOverLimit(page, 'avaliation_description', MAX_LENGTH + 1);
 
       // A alteração não foi gravada: a edição reaberta mostra a descrição anterior.
       await page.goto(editPath);
@@ -261,28 +316,55 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
   });
 
   test.describe('CT-06: cadastro em múltiplas turmas', () => {
-    test('exibe contador e texto de ajuda, e recusa a descrição acima de 80', async ({ page }) => {
+    test('exibe contador e texto de ajuda, sinaliza e recusa a descrição acima de 80', async ({
+      page,
+    }) => {
+      const groupClass = 'avaliation_multiple_creator_form_description';
+
       await page.goto('/avaliacoes/multiplas-turmas');
       await expect(page.locator('#left-panel')).toBeVisible({ timeout: 15000 });
 
-      await expect(multipleDescriptionField(page)).toHaveAttribute(
-        'maxlength',
-        String(MAX_LENGTH)
-      );
-      await expect(
-        page.locator('.avaliation_multiple_creator_form_description .help-block')
-      ).toHaveText(HINT);
-      await expect(counter(page, 'avaliation_multiple_creator_form_description')).toHaveText(
-        '80 caractere(s) restante(s)'
-      );
+      await expect(multipleDescriptionField(page)).not.toHaveAttribute('maxlength');
+      await expect(page.locator(`.${groupClass} .help-block`)).toHaveText(HINT);
+      await expect(counter(page, groupClass)).toHaveText(`0/${MAX_LENGTH}`);
 
-      await forceDescription(page, 'avaliation_multiple_creator_form_description', longDescription());
+      await multipleDescriptionField(page).fill(longDescription());
+      await expectCounterOverLimit(page, groupClass, MAX_LENGTH + 1);
       await submitSave(page);
 
       await expect(page).toHaveURL(/\/avaliacoes\/criar-multiplas-turmas$/);
-      await expect(
-        page.locator('.avaliation_multiple_creator_form_description.error .help-inline')
-      ).toHaveText(TOO_LONG);
+      await expect(page.locator(`.${groupClass}.error .help-inline`)).toHaveText(TOO_LONG);
+      await expect(multipleDescriptionField(page)).toHaveValue(longDescription());
+    });
+  });
+
+  test.describe('CT-07: avaliação já gravada acima de 80 abre com o contador neutro', () => {
+    test('mostra o aviso e só sinaliza erro quando a descrição é alterada', async ({ page }) => {
+      test.slow();
+
+      const editPath = await openAvaliationEdit(page, overLimitAndEditable);
+
+      test.skip(
+        !editPath,
+        'sem avaliação gravada acima do limite, com a Descrição visível, para o usuário do .env.e2e'
+      );
+
+      const description = await descriptionField(page).inputValue();
+
+      await expect(overLimitWarning(page)).toHaveText(OVER_LIMIT_WARNING);
+      await expect(counter(page, 'avaliation_description')).toHaveText(
+        `${description.length}/${MAX_LENGTH}`
+      );
+      await expect(counter(page, 'avaliation_description')).not.toHaveClass(
+        /character-counter-over/
+      );
+      await expect(fieldMessage(page, 'avaliation_description')).toBeHidden();
+
+      // Só a tela muda: o cenário não salva.
+      await descriptionField(page).press('End');
+      await descriptionField(page).pressSequentially('X');
+
+      await expectCounterOverLimit(page, 'avaliation_description', description.length + 1);
     });
   });
 });
