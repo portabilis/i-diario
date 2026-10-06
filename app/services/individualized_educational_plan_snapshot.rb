@@ -28,9 +28,16 @@
 # - Os medicamentos ficam em `support_team['medications']`, na ordem de cadastro. Versão publicada
 #   antes da lista tem só `medication_name`, `medication_dosage` e `medication_schedule`: ler
 #   sempre por `medications_from`, que converte esse formato numa lista de uma linha.
+# - As habilidades das seções 4/5 ficam em `skills` de cada linha, na ordem de cadastro. Versão
+#   publicada antes da lista tem só os textos `skills_to_develop` (seção 4) e `acquired_skills`,
+#   `in_progress_skills`, `not_acquired_skills` (seção 5): ler sempre por `planned_skills_from` e
+#   `skill_evaluations_from`, que quebram o texto numa habilidade por linha, como a migração.
 class IndividualizedEducationalPlanSnapshot
   LEGACY_MEDICATION_KEYS = { 'name' => 'medication_name', 'dosage' => 'medication_dosage',
                              'schedule' => 'medication_schedule' }.freeze
+  LEGACY_SKILL_COLUMNS = { 'acquired_skills' => IepSkillStatuses::ACQUIRED,
+                           'in_progress_skills' => IepSkillStatuses::IN_PROGRESS,
+                           'not_acquired_skills' => IepSkillStatuses::NOT_ACQUIRED }.freeze
 
   # Lista de medicamentos ({ 'name', 'dosage', 'schedule' }) de um support_team, nos dois formatos.
   def self.medications_from(support_team)
@@ -39,6 +46,34 @@ class IndividualizedEducationalPlanSnapshot
 
     legacy = LEGACY_MEDICATION_KEYS.each_with_object({}) { |(key, legacy_key), row| row[key] = support_team[legacy_key] }
     legacy.values.any?(&:present?) ? [legacy] : []
+  end
+
+  # Habilidades planejadas de uma linha da seção 4 ({ 'iep_planned_skill_id', 'description' }),
+  # nos dois formatos do documento.
+  def self.planned_skills_from(line)
+    line = line.to_h
+    return Array(line['skills']) if line.key?('skills')
+
+    split_lines(line['skills_to_develop']).map { |description| { 'description' => description } }
+  end
+
+  # Habilidades avaliadas de uma linha da seção 5 ({ 'iep_skill_evaluation_id', 'iep_planned_skill_id',
+  # 'description', 'status', 'from_planning' }), nos dois formatos do documento. No formato antigo a
+  # situação é a da coluna de origem e nenhuma habilidade tem vínculo com o planejamento.
+  def self.skill_evaluations_from(line)
+    line = line.to_h
+    return Array(line['skills']) if line.key?('skills')
+
+    LEGACY_SKILL_COLUMNS.flat_map do |column, status|
+      split_lines(line[column]).map do |description|
+        { 'description' => description, 'status' => status, 'from_planning' => false }
+      end
+    end
+  end
+
+  # Uma habilidade por linha de texto; linha em branco não conta.
+  def self.split_lines(text)
+    text.to_s.split(/\r?\n/).map(&:strip).reject(&:blank?)
   end
 
   def initialize(plan, student_data: nil, classroom: nil)
@@ -57,12 +92,13 @@ class IndividualizedEducationalPlanSnapshot
       'characterization' => characterization,
       'support_team' => support_team,
       'curricular_plannings' => section_lines(curricular_plannings, 'iep_curricular_planning_id') { |line|
-        line.slice('long_term_goal', 'stage_objectives', 'skills_to_develop', 'methodologies')
+        line.slice('long_term_goal', 'stage_objectives', 'methodologies')
+            .merge('skills' => planned_skills(line))
             .merge(accommodations(line))
       },
       'periodic_evaluations' => section_lines(periodic_evaluations, 'iep_periodic_evaluation_id') { |line|
-        line.slice('acquired_skills', 'in_progress_skills', 'not_acquired_skills',
-                   'period_report', 'next_stage_adjustments')
+        line.slice('period_report', 'next_stage_adjustments')
+            .merge('skills' => skill_evaluations(line))
       },
       'final_evaluation' => plan.slice('annual_report', 'overall_evolution',
                                        'next_year_recommendations', 'referrals_made')
@@ -171,14 +207,35 @@ class IndividualizedEducationalPlanSnapshot
     }
   end
 
+  # Habilidade removida no formulário (ainda em memória) não entra; o espelho intocado da
+  # seção 5 tampouco (não é conteúdo gravado).
+  def planned_skills(line)
+    line.live_planned_skills.map do |skill|
+      { 'iep_planned_skill_id' => skill.id, 'description' => skill.description }
+    end
+  end
+
+  def skill_evaluations(line)
+    line.live_skill_evaluations.map do |skill|
+      {
+        'iep_skill_evaluation_id' => skill.id,
+        'iep_planned_skill_id' => skill.iep_planned_skill_id,
+        'description' => skill.description,
+        'status' => skill.status,
+        'from_planning' => skill.from_planning
+      }
+    end
+  end
+
   def curricular_plannings
     plan.iep_curricular_plannings
-        .includes(:discipline, :knowledge_area, :iep_review_date,
+        .includes(:discipline, :knowledge_area, :iep_review_date, :iep_planned_skills,
                   iep_curricular_planning_options: :iep_option)
   end
 
   def periodic_evaluations
-    plan.iep_periodic_evaluations.includes(:discipline, :knowledge_area, :iep_review_date)
+    plan.iep_periodic_evaluations
+        .includes(:discipline, :knowledge_area, :iep_review_date, iep_skill_evaluations: :iep_planned_skill)
   end
 
   def selected_option_descriptions(kind)

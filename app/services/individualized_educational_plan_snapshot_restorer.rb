@@ -25,7 +25,9 @@ class IndividualizedEducationalPlanSnapshotRestorer
     @sequence = 0
     @options_by_kind = Hash.new { |hash, kind| hash[kind] = [] }
     @frozen_options = {}
+    @named_stand_ins = {}
     @review_id_by_number = {}
+    @planned_skill_id_by_snapshot_id = {}
   end
 
   def restore
@@ -109,11 +111,13 @@ class IndividualizedEducationalPlanSnapshotRestorer
     plan
   end
 
-  # Stand-in não salvo com id sintético (readonly!); nil se sem nome.
+  # Stand-in não salvo com id sintético (readonly!); nil se sem nome. Memoizado por [classe, nome]:
+  # a mesma disciplina nas seções 4 e 5 precisa do MESMO id para a avaliação achar o planejamento
+  # par (IepPeriodicEvaluation#planning compara discipline_id/knowledge_area_id).
   def build_named(klass, name, attribute)
     return if name.blank?
 
-    klass.new(id: next_id, attribute => name).tap(&:readonly!)
+    @named_stand_ins[[klass, name]] ||= klass.new(id: next_id, attribute => name).tap(&:readonly!)
   end
 
   # Opção congelada (readonly), memoizada por [kind, description]: a mesma acomodação em várias
@@ -159,11 +163,11 @@ class IndividualizedEducationalPlanSnapshotRestorer
       planning = plan.iep_curricular_plannings.build(
         long_term_goal: line['long_term_goal'],
         stage_objectives: line['stage_objectives'],
-        skills_to_develop: line['skills_to_develop'],
         methodologies: line['methodologies']
       )
       planning.id = next_id
       assign_component(planning, line)
+      build_planned_skills(planning, line)
 
       %i[instructional_accommodation environmental_accommodation assessment_accommodation].each do |kind|
         Array(line["#{kind}s"]).each do |description|
@@ -179,15 +183,38 @@ class IndividualizedEducationalPlanSnapshotRestorer
   def build_periodic_evaluations(plan)
     Array(content['periodic_evaluations']).each do |line|
       evaluation = plan.iep_periodic_evaluations.build(
-        acquired_skills: line['acquired_skills'],
-        in_progress_skills: line['in_progress_skills'],
-        not_acquired_skills: line['not_acquired_skills'],
         period_report: line['period_report'],
         next_stage_adjustments: line['next_stage_adjustments']
       )
       evaluation.id = next_id
       assign_component(evaluation, line)
+      build_skill_evaluations(evaluation, line)
       evaluation.readonly!
+    end
+  end
+
+  # O id gravado no documento vira o sintético da habilidade restaurada: é por ele que a
+  # avaliação da seção 5 reencontra a habilidade da seção 4 (vínculo congelado, não reconsultado).
+  def build_planned_skills(planning, line)
+    IndividualizedEducationalPlanSnapshot.planned_skills_from(line).each_with_index do |row, index|
+      skill = planning.iep_planned_skills.build(description: row['description'], position: index + 1)
+      skill.id = next_id
+      skill.readonly!
+      @planned_skill_id_by_snapshot_id[row['iep_planned_skill_id']] = skill.id if row['iep_planned_skill_id']
+    end
+  end
+
+  # Seção 4 é restaurada antes da 5, então o mapa de ids já está completo. Vínculo sem habilidade
+  # correspondente no documento fica nulo, e a tela sinaliza "não consta mais no planejamento".
+  def build_skill_evaluations(evaluation, line)
+    IndividualizedEducationalPlanSnapshot.skill_evaluations_from(line).each_with_index do |row, index|
+      skill = evaluation.iep_skill_evaluations.build(
+        description: row['description'], status: row['status'].presence,
+        from_planning: row['from_planning'] == true, position: index + 1,
+        iep_planned_skill_id: @planned_skill_id_by_snapshot_id[row['iep_planned_skill_id']]
+      )
+      skill.id = next_id
+      skill.readonly!
     end
   end
 
