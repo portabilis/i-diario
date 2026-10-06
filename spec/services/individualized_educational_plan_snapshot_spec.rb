@@ -241,13 +241,91 @@ RSpec.describe IndividualizedEducationalPlanSnapshot, type: :service do
       evaluation = create(:iep_periodic_evaluation, :by_knowledge_area, iep: plan,
                                                     iep_review_date: review_date,
                                                     knowledge_area: knowledge_area,
-                                                    acquired_skills: 'Habilidades')
+                                                    period_report: 'Parecer')
 
       line = described_class.build(plan, student_data: {})['periodic_evaluations'].first
 
       expect(line['iep_periodic_evaluation_id']).to eq(evaluation.id)
       expect(line['knowledge_area_id']).to eq(knowledge_area.id)
       expect(line['discipline_id']).to be_nil
+    end
+  end
+
+  describe 'skills of sections 4 and 5' do
+    let(:plan) { create(:individualized_educational_plan) }
+    let(:review_date) { create(:iep_review_date, iep: plan, review_date: Date.current) }
+    let(:discipline) { create(:discipline) }
+    let(:planning) { create(:iep_curricular_planning, iep: plan, iep_review_date: review_date, discipline: discipline) }
+
+    it 'freezes the planned skills of a section 4 line in order, with their ids' do
+      second = create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Segunda', position: 2)
+      first = create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Primeira', position: 1)
+
+      line = described_class.build(plan, student_data: {})['curricular_plannings'].first
+
+      expect(line['skills']).to eq([{ 'iep_planned_skill_id' => first.id, 'description' => 'Primeira' },
+                                    { 'iep_planned_skill_id' => second.id, 'description' => 'Segunda' }])
+      expect(line).not_to have_key('skills_to_develop')
+    end
+
+    it 'freezes the skill evaluations of a section 5 line with status, origin and link' do
+      planned = create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Planejada')
+      evaluation = create(:iep_periodic_evaluation, iep: plan, iep_review_date: review_date, discipline: discipline)
+      linked = create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation, iep_planned_skill: planned,
+                                             description: 'Planejada', status: IepSkillStatuses::IN_PROGRESS, position: 1)
+      extra = create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation, description: 'Extra', status: nil,
+                                            position: 2)
+
+      line = described_class.build(plan, student_data: {})['periodic_evaluations'].first
+
+      expect(line['skills']).to eq([
+        { 'iep_skill_evaluation_id' => linked.id, 'iep_planned_skill_id' => planned.id, 'description' => 'Planejada',
+          'status' => 'in_progress', 'from_planning' => true },
+        { 'iep_skill_evaluation_id' => extra.id, 'iep_planned_skill_id' => nil, 'description' => 'Extra',
+          'status' => nil, 'from_planning' => false }
+      ])
+      expect(line).not_to have_key('acquired_skills')
+    end
+  end
+
+  describe '.planned_skills_from' do
+    it 'reads the skills list of the current format' do
+      skills = [{ 'iep_planned_skill_id' => 1, 'description' => 'Uma' }]
+
+      expect(described_class.planned_skills_from('skills' => skills)).to eq(skills)
+    end
+
+    # Versão publicada antes da lista: uma habilidade por linha do texto, como na migração.
+    it 'splits the text of an older snapshot into one skill per line' do
+      line = { 'skills_to_develop' => "Primeira\r\n  \r\nSegunda  \nTerceira" }
+
+      expect(described_class.planned_skills_from(line)).to eq([
+        { 'description' => 'Primeira' }, { 'description' => 'Segunda' }, { 'description' => 'Terceira' }
+      ])
+    end
+
+    it 'is empty for a snapshot without skills' do
+      expect(described_class.planned_skills_from({})).to eq([])
+    end
+  end
+
+  describe '.skill_evaluations_from' do
+    it 'reads the skills list of the current format' do
+      skills = [{ 'description' => 'Uma', 'status' => 'acquired', 'from_planning' => false }]
+
+      expect(described_class.skill_evaluations_from('skills' => skills)).to eq(skills)
+    end
+
+    it 'converts the three texts of an older snapshot into skills with the status of their column' do
+      line = { 'acquired_skills' => "Adquirida A\nAdquirida B", 'in_progress_skills' => "\nEm processo\n",
+               'not_acquired_skills' => 'Não adquirida' }
+
+      expect(described_class.skill_evaluations_from(line)).to eq([
+        { 'description' => 'Adquirida A', 'status' => 'acquired', 'from_planning' => false },
+        { 'description' => 'Adquirida B', 'status' => 'acquired', 'from_planning' => false },
+        { 'description' => 'Em processo', 'status' => 'in_progress', 'from_planning' => false },
+        { 'description' => 'Não adquirida', 'status' => 'not_acquired', 'from_planning' => false }
+      ])
     end
   end
 
