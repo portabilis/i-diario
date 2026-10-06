@@ -3,6 +3,8 @@ class SplitIepSkillTextsIntoRows < ActiveRecord::Migration[5.0]
   # estruturada. SQL direto: a cópia não passa por callback nem auditoria, e os models já
   # ignoram as colunas de origem. NOT EXISTS mantém a migration reexecutável sem duplicar.
   # row_number() numera as posições sem buraco, porque linhas em branco são descartadas.
+  # BTRIM com tabulação: TRIM só tira espaço, e uma linha só de tabulação viraria habilidade
+  # que o model considera em branco.
   def up
     execute <<~SQL
       INSERT INTO iep_planned_skills (iep_curricular_planning_id, description, position, created_at, updated_at)
@@ -10,7 +12,7 @@ class SplitIepSkillTextsIntoRows < ActiveRecord::Migration[5.0]
              ROW_NUMBER() OVER (PARTITION BY lines.planning_id ORDER BY lines.ordinality),
              NOW(), NOW()
         FROM (
-          SELECT planning.id AS planning_id, TRIM(parts.line) AS description, parts.ordinality
+          SELECT planning.id AS planning_id, BTRIM(parts.line, E' \\t') AS description, parts.ordinality
             FROM iep_curricular_plannings planning
            CROSS JOIN LATERAL regexp_split_to_table(planning.skills_to_develop, E'\\r?\\n')
                       WITH ORDINALITY AS parts(line, ordinality)
@@ -33,7 +35,7 @@ class SplitIepSkillTextsIntoRows < ActiveRecord::Migration[5.0]
              NOW(), NOW()
         FROM (
           SELECT evaluation.id AS evaluation_id, columns.status, columns.status_order,
-                 TRIM(parts.line) AS description, parts.ordinality
+                 BTRIM(parts.line, E' \\t') AS description, parts.ordinality
             FROM iep_periodic_evaluations evaluation
            CROSS JOIN LATERAL (
              VALUES ('acquired', 1, evaluation.acquired_skills),
