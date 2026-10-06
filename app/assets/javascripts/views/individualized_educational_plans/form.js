@@ -722,14 +722,24 @@ $(function() {
   var pendingAdd = null;
   var newComponentKey = 0;
 
+  // Hidden _destroy da própria linha, não o de uma habilidade dentro dela (a linha espelhada da
+  // seção 5 não tem lixeira, então o primeiro _destroy do painel seria o de uma habilidade).
+  function lineDestroyValue($panel) {
+    return $panel.find('input[name$="[_destroy]"]').filter(function() {
+      return $(this).closest('.nested-fields').is($panel);
+    }).val();
+  }
+
+  function lineRemoved($panel) {
+    var destroy = lineDestroyValue($panel);
+    return destroy === '1' || destroy === 'true';
+  }
+
   function usedComponentIds($panels) {
     var field = $panels.data('component-type') + '_id';
 
     return $panels.find('.iep-component-panel')
-      .filter(function() {
-        var destroy = $(this).find('input[name$="[_destroy]"]').val();
-        return destroy !== '1' && destroy !== 'true'; // ignora os removidos (cocoon só os esconde)
-      })
+      .filter(function() { return !lineRemoved($(this)); }) // ignora os removidos (cocoon só os esconde)
       .map(function() { return $(this).find('input[name$="[' + field + ']"]').val(); })
       .get().filter(Boolean).map(String);
   }
@@ -796,6 +806,8 @@ $(function() {
 
   // Form removido (lixeira): remove a pill correspondente e ativa a primeira restante
   $(document).on('cocoon:after-remove', '.iep-component-panels', function(event, removedItem) {
+    if (!removedItem.is('.iep-component-panel')) { return; } // remoção de habilidade dentro da linha
+
     var $tabPane = $(this).closest('.tab-pane');
     var key = String(removedItem.data('key'));
     var $pills = $tabPane.find('.iep-component-pills');
@@ -815,8 +827,7 @@ $(function() {
     return $('.iep-component-panels').filter(function() {
       return String($(this).data('review-id')) === String(reviewId);
     }).find('.iep-component-panel').filter(function() {
-      var destroy = $(this).find('input[name$="[_destroy]"]').val();
-      return destroy !== '1' && destroy !== 'true';
+      return !lineRemoved($(this));
     });
   }
 
