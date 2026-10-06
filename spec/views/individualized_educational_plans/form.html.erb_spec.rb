@@ -273,7 +273,9 @@ RSpec.describe 'individualized_educational_plans/_form', type: :view do
   describe 'skills of sections 4 and 5' do
     let(:plan) { create(:individualized_educational_plan) }
     let(:review) { create(:iep_review_date, iep: plan) }
-    let(:planning) { create(:iep_curricular_planning, iep: plan, iep_review_date: review, stage_objectives: 'Objetivos') }
+    let(:planning) do
+      create(:iep_curricular_planning, iep: plan, iep_review_date: review, stage_objectives: 'Objetivos')
+    end
 
     before do
       create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Planejada', position: 1)
