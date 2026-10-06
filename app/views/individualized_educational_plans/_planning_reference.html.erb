@@ -4,7 +4,8 @@
 <% return if planning.nil? || (planning.stage_objectives.blank? && planning.methodologies.blank?) %>
 <% label_scope = 'individualized_educational_plans.iep_periodic_evaluation_fields' %>
 <% field_scope = 'individualized_educational_plans.iep_curricular_planning_fields' %>
-<% collapse_id = "iep-planning-reference-#{dom_key}".parameterize %>
+<%# A chave da linha espelhada é negativa: o sinal vira letra para não colidir com o id positivo. %>
+<% collapse_id = "iep-planning-reference-#{dom_key.to_s.sub('-', 'n')}" %>
 <div class="row spaced-row">
   <div class="col col-sm-12">
     <div class="iep-planning-reference">
