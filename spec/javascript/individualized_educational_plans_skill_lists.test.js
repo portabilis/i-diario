@@ -47,7 +47,6 @@ function listHtml(items) {
         <div class="iep-component-panel nested-fields" data-key="5">
           <div class="iep-skill-list" data-mode="planning">
             <ul class="list-group iep-skill-items">
-              <li class="list-group-item iep-skill-empty" ${items.length ? 'style="display:none;"' : ''}>Nenhuma habilidade</li>
               ${items.join('')}
               <li class="hidden iep-skill-template"><a class="iep-skill-add-line" href="#">add</a></li>
             </ul>
@@ -116,7 +115,6 @@ describe('adding a skill', () => {
     expect($('.iep-skill-item').last().find('.iep-skill-input').val()).toBe('Terceira');
     expect(items().map(function() { return $(this).find('.iep-skill-position').val(); }).get()).toEqual(['1', '2', '3']);
     expect($field.val()).toBe('');
-    expect($('.iep-skill-empty').css('display')).toBe('none');
   });
 
   it('ignores an empty text and a text already in the list', () => {
@@ -125,18 +123,6 @@ describe('adding a skill', () => {
 
     expect(items().length).toBe(2);
     expect($('.iep-skill-add').val()).toBe('');
-  });
-
-  // jsdom não calcula layout, então a visibilidade é lida pelo display inline que o jQuery grava.
-  it('shows the empty message only while the list has no live item', () => {
-    document.body.innerHTML = listHtml([]);
-    expect($('.iep-skill-empty').css('display')).not.toBe('none');
-
-    pressEnter($('.iep-skill-add').val('Única'));
-    expect($('.iep-skill-empty').css('display')).toBe('none');
-
-    $('.iep-skill-item .remove_fields').trigger('click');
-    expect($('.iep-skill-empty').css('display')).not.toBe('none');
   });
 
   // O handler global do cocoon e o da linha de componente (form.js) não podem ver estes eventos.
@@ -164,6 +150,7 @@ describe('removing a skill', () => {
 });
 
 describe('editing a skill', () => {
+  // jsdom não calcula layout, então a visibilidade é lida pelo display inline que o jQuery grava.
   it('shows the field on the pencil and writes the new text back on Enter', () => {
     const $item = $('.iep-skill-item').first();
 

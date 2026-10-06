@@ -149,7 +149,7 @@ test.describe.serial('Plano Educacional Individualizado - habilidades entre as e
     const list = pane(page, 4).locator('.iep-component-panel:visible .iep-skill-list');
     await list.locator('.iep-skill-item', { hasText: 'Habilidade E2E um' }).locator('.remove_fields').click();
     await list.locator('.iep-skill-item', { hasText: 'Habilidade E2E dois' }).locator('.remove_fields').click();
-    await expect(list.locator('.iep-skill-empty')).toBeVisible();
+    await expect(list.locator('.iep-skill-item:visible')).toHaveCount(0);
 
     await goToStepSaving(page, 5);
 
