@@ -377,7 +377,7 @@ RSpec.describe IndividualizedEducationalPlan, type: :model do
       review_date = create(:iep_review_date, iep: plan)
       planning = create(:iep_curricular_planning, iep: plan, iep_review_date: review_date, long_term_goal: 'Meta')
       evaluation = create(:iep_periodic_evaluation, iep: plan, iep_review_date: review_date,
-                                                    acquired_skills: 'Habilidades')
+                                                    period_report: 'Parecer')
       version = create(:iep_version, :current, iep: plan)
 
       expect(plan.discard).to eq(true)
@@ -442,7 +442,7 @@ RSpec.describe IndividualizedEducationalPlan, type: :model do
       plan = create(:individualized_educational_plan)
       review_date = create(:iep_review_date, iep: plan)
       create(:iep_curricular_planning, iep: plan, iep_review_date: review_date, long_term_goal: 'Meta')
-      create(:iep_periodic_evaluation, iep: plan, iep_review_date: review_date, acquired_skills: 'Habilidades')
+      create(:iep_periodic_evaluation, iep: plan, iep_review_date: review_date, period_report: 'Parecer')
 
       # Instância buscada do banco: numa instância cujas validações já rodaram, iep_review_dates
       # foi carregada ainda vazia e o cascade sobre esse cache não apagaria as revisões.
