@@ -311,6 +311,28 @@ RSpec.describe 'individualized_educational_plans/_form', type: :view do
       expect(row.at_css('.remove_fields')).to be_nil
       expect(panel.at_css('.iep-planning-reference').text).to include('Objetivos')
       expect(panel.at_css('.iep-planning-reference textarea')).to be_nil
+      # Chave negativa da linha espelhada: o sinal vira letra, senão o id colide com o da linha de id 1.
+      expect(panel.at_css('.iep-planning-reference-toggle')['data-target']).to eq('#iep-planning-reference-n1')
+      expect(panel.at_css('#iep-planning-reference-n1')).to be_present
+    end
+
+    # Para o professor, a linha espelhada de outro componente sai sem nenhum input de habilidade:
+    # um hidden ou um rádio habilitado mudaria a assinatura da linha, o rascunho enviaria a linha
+    # nova alheia e o escopo do professor responderia 403.
+    it 'renders the mirrored line of another teacher component without any skill input' do
+      other_teacher_scope = instance_double(IndividualizedEducationalPlanTeacherComponentPermission,
+                                            owns_line?: false)
+      IndividualizedEducationalPlanEvaluationMirror.apply(plan.reload)
+      assign_form_options(plan)
+      assign(:editable_component_scope, other_teacher_scope)
+
+      render partial: 'individualized_educational_plans/form'
+
+      panel = Nokogiri::HTML.fragment(rendered).at_css('#pei-step-5 .iep-component-panel')
+      expect(panel.css('.iep-skill-list input, .iep-skill-list .remove_fields')).to be_empty
+      expect(panel.css('.iep-skill-add-line')).to be_empty
+      expect(panel.at_css('tr.iep-skill-item .iep-skill-text').text).to eq('Planejada')
+      expect(panel.css('textarea').map { |field| field['readonly'] }).to all(be_present)
     end
 
     it 'renders the skills read only, without inputs, in the view only mode' do
@@ -323,7 +345,8 @@ RSpec.describe 'individualized_educational_plans/_form', type: :view do
 
       document = Nokogiri::HTML.fragment(rendered)
       expect(document.css('#pei-step-4 .iep-skill-list input, #pei-step-5 .iep-skill-list input')).to be_empty
-      expect(document.css('#pei-step-4 .iep-skill-list .remove_fields, #pei-step-5 .iep-skill-list .remove_fields')).to be_empty
+      expect(document.css('#pei-step-4 .iep-skill-list .remove_fields')).to be_empty
+      expect(document.css('#pei-step-5 .iep-skill-list .remove_fields')).to be_empty
       row = document.at_css('#pei-step-5 tr.iep-skill-item')
       expect(row.at_css('.iep-skill-text').text).to eq('Avaliada')
       expect(row.css('td')[3].at_css('.fa-check')).to be_present
