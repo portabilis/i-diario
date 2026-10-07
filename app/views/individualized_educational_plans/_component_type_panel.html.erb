@@ -7,10 +7,12 @@
     Presente => só as linhas do componente dele são editáveis. nil (admin/servidor e também a
     versão publicada, onde quem trava é view_only) => nenhuma restrição por linha aqui. %>
 <% component_scope = @editable_component_scope %>
+<%# Em ordem alfabética do componente nas duas seções (a associação vem na ordem do banco, e na
+    seção 5 as linhas espelhadas chegam depois das gravadas): a mesma ordem do PDF. %>
 <% lines = @individualized_educational_plan.send(association).select { |row|
      row.iep_review_date_id == review_date.id && !row.marked_for_destruction? &&
        row.public_send("#{component_type}_id").present?
-   } %>
+   }.sort_by { |row| ActiveSupport::Inflector.transliterate(row.public_send(component_type)&.description.to_s).downcase } %>
 <%# Chave da linha no formulário (child_index, data-key e pill): o id, ou, para a linha sem id
     (espelhada da seção 4 ou recém-adicionada numa re-renderização), um inteiro negativo único no
     formulário. Precisa ser numérica: o strong params só aceita chave inteira em *_attributes. %>

@@ -348,6 +348,28 @@ RSpec.describe 'individualized_educational_plans/_form', type: :view do
       expect(panel.css('textarea').map { |field| field['readonly'] }).to all(be_present)
     end
 
+    # A associação vem na ordem do banco e, na seção 5, a linha espelhada chega depois das gravadas:
+    # as duas seções ordenam as linhas (e as pills) pelo nome do componente, como o PDF.
+    it 'orders the component lines of sections 4 and 5 alphabetically, mirrored lines included' do
+      sciences = create(:discipline, description: 'Ciências')
+      arts = create(:discipline, description: 'Artes')
+      create(:iep_curricular_planning, iep: plan, iep_review_date: review, discipline: sciences, long_term_goal: 'Meta')
+      planning.update!(discipline: arts)
+      create(:iep_periodic_evaluation, iep: plan, iep_review_date: review, discipline: sciences, period_report: 'Parecer')
+      IndividualizedEducationalPlanEvaluationMirror.apply(plan.reload)
+      assign_form_options(plan)
+
+      render partial: 'individualized_educational_plans/form'
+
+      document = Nokogiri::HTML.fragment(rendered)
+      %w[pei-step-4 pei-step-5].each do |step|
+        pills = document.css("##{step} .iep-component-pills a").map { |pill| pill.text.strip }
+        titles = document.css("##{step} .iep-component-panel .iep-component-title").map { |title| title.text.strip }
+        expect(pills).to eq(%w[Artes Ciências])
+        expect(titles).to eq(%w[Artes Ciências])
+      end
+    end
+
     it 'renders the skills read only, without inputs, in the view only mode' do
       evaluation = create(:iep_periodic_evaluation, iep: plan, iep_review_date: review, discipline: planning.discipline)
       create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation, description: 'Avaliada',
