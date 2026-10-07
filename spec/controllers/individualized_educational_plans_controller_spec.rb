@@ -2119,6 +2119,28 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
         expect(plan.reload.iep_periodic_evaluations).to be_empty
       end
 
+      # A lixeira numa habilidade ainda planejada grava a dispensa: a linha fica, fora da tabela, e a
+      # próxima renderização não a espelha de novo.
+      it 'saves a dismissed mirrored skill and leaves it out of the form rendered afterwards' do
+        review = create(:iep_review_date, iep: plan, review_date: Date.current)
+        planning = create(:iep_curricular_planning, iep: plan, iep_review_date: review)
+        planned = create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Planejada')
+
+        update_draft(plan, iep_periodic_evaluations_attributes: { '-1' => {
+                       iep_review_date_id: review.id, discipline_id: planning.discipline_id,
+                       iep_skill_evaluations_attributes: { '0' => {
+                         iep_planned_skill_id: planned.id, description: 'Planejada', position: 1, dismissed: '1'
+                       } }
+                     } })
+
+        expect(response).to have_http_status(:ok)
+        skill = plan.reload.iep_periodic_evaluations.first.iep_skill_evaluations.first
+        expect(skill).to be_dismissed
+        expect(skill.iep_planned_skill_id).to eq(planned.id)
+        form = Nokogiri::HTML.fragment(body['form_html'])
+        expect(form.css('#pei-step-5 tr.iep-skill-item')).to be_empty
+      end
+
       # O vínculo vem de um hidden: habilidade de outro plano é recusada, não gravada.
       it 'refuses a skill evaluation linked to a planned skill of another plan' do
         review = create(:iep_review_date, iep: plan, review_date: Date.current)

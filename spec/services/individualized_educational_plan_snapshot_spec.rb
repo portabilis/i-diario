@@ -276,8 +276,13 @@ RSpec.describe IndividualizedEducationalPlanSnapshot, type: :service do
       extra = create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation, description: 'Extra', status: nil,
                                             position: 2)
 
+      dismissed = create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Dispensada')
+      create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation, iep_planned_skill: dismissed,
+                                    description: 'Dispensada', position: 3, dismissed: '1')
+
       line = described_class.build(plan, student_data: {})['periodic_evaluations'].first
 
+      # A dispensada (lixeira da seção 5) fica fora do documento.
       expect(line['skills']).to eq([
         { 'iep_skill_evaluation_id' => linked.id, 'iep_planned_skill_id' => planned.id, 'description' => 'Planejada',
           'status' => 'in_progress', 'from_planning' => true },

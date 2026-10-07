@@ -22,6 +22,14 @@ RSpec.describe IepSkillEvaluation, type: :model do
     it 'rejects a status outside the enumeration' do
       expect(build(:iep_skill_evaluation, status: 'partial')).not_to be_valid
     end
+
+    # O formulário envia "" quando nenhum rádio está marcado (hidden antes dos rádios).
+    it 'stores a blank status sent by the form as pending' do
+      skill = create(:iep_skill_evaluation, status: '')
+
+      expect(skill.reload.status).to be_nil
+      expect(skill).to be_pending
+    end
   end
 
   describe 'origin (from_planning)' do
@@ -29,23 +37,47 @@ RSpec.describe IepSkillEvaluation, type: :model do
       skill = create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation_line, iep_planned_skill: planned_skill)
 
       expect(skill.from_planning).to eq(true)
-      expect(skill).not_to be_removable
+      expect(skill).to be_dismissable
     end
 
-    it 'is an extra skill, removable, when created without a planned skill' do
+    it 'is an extra skill, deleted for real, when created without a planned skill' do
       skill = create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation_line)
 
       expect(skill.from_planning).to eq(false)
       expect(skill).not_to be_unlinked
-      expect(skill).to be_removable
+      expect(skill).not_to be_dismissable
     end
 
-    it 'is removable once the planned skill is gone' do
+    it 'is deleted for real once the planned skill is gone' do
       skill = create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation_line, iep_planned_skill: planned_skill)
       planned_skill.destroy
 
       expect(skill.reload).to be_unlinked
-      expect(skill).to be_removable
+      expect(skill).not_to be_dismissable
+    end
+  end
+
+  # A lixeira da seção 5 numa habilidade ainda planejada grava a dispensa em vez de apagar a linha.
+  describe 'dismissing (form flag)' do
+    it 'records the dismissal once and clears it with "0"' do
+      skill = create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation_line, iep_planned_skill: planned_skill)
+
+      skill.update!(dismissed: '1')
+      dismissed_at = skill.reload.dismissed_at
+      expect(skill).to be_dismissed
+
+      skill.update!(dismissed: '1')
+      expect(skill.reload.dismissed_at).to eq(dismissed_at)
+
+      skill.update!(dismissed: '0')
+      expect(skill.reload).not_to be_dismissed
+    end
+
+    it 'is not an untouched mirror when dismissed before being classified' do
+      skill = evaluation_line.iep_skill_evaluations.build(iep_planned_skill: planned_skill, description: 'Planejada',
+                                                          dismissed: '1')
+
+      expect(skill).not_to be_untouched_mirror
     end
   end
 

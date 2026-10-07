@@ -59,6 +59,14 @@ RSpec.describe IepPeriodicEvaluation, type: :model do
 
       expect(evaluation.empty_content?).to eq(false)
     end
+
+    # A dispensada é conteúdo (mantém a linha e impede o espelho), mas não aparece.
+    it 'is false when the only skill was dismissed, which also stays out of the visible skills' do
+      evaluation.iep_skill_evaluations.build(iep_planned_skill: planned_skill, description: 'Planejada', dismissed: '1')
+
+      expect(evaluation.empty_content?).to eq(false)
+      expect(evaluation.visible_skill_evaluations).to be_empty
+    end
   end
 
   # O espelho intocado nunca vai para o banco: se a habilidade sair da seção 4 antes de avaliada,

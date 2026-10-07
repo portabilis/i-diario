@@ -98,17 +98,26 @@ test.describe.serial('Plano Educacional Individualizado - habilidades entre as e
     const list = panel.locator('.iep-skill-list');
     await addSkill(list, 'Habilidade E2E um');
     await addSkill(list, 'Habilidade E2E dois');
-    await expect(list.locator('.iep-skill-item .iep-skill-position')).toHaveCount(2);
+    await addSkill(list, 'Habilidade E2E três');
+    await expect(list.locator('.iep-skill-item .iep-skill-position')).toHaveCount(3);
 
     await goToStepSaving(page, 5);
 
     const evaluationPanel = pane(page, 5).locator('.iep-component-panel:visible');
     await expect(pane(page, 5).locator('.iep-component-pills li')).toHaveCount(1);
     await expect(evaluationPanel.locator('legend .remove_fields')).toHaveCount(0);
-    await expect(skillRows(page)).toHaveCount(2);
-    await expect(skillRows(page).locator('.iep-skill-badge-pending')).toHaveCount(2);
+    await expect(skillRows(page)).toHaveCount(3);
+    await expect(skillRows(page).locator('.iep-skill-badge-pending:visible')).toHaveCount(3);
+    // Habilidade ainda planejada tem a lixeira que dispensa, não a que apaga.
     await expect(skillRows(page).locator('.remove_fields')).toHaveCount(0);
-    await expect(evaluationPanel.locator('.iep-planning-reference')).toContainText('Objetivos da etapa do teste');
+    await expect(skillRows(page).locator('.iep-skill-dismiss')).toHaveCount(3);
+    // A referência da etapa 4 vem fechada; a seta abre o campo e mostra o texto.
+    const objectivesField = evaluationPanel.locator('.iep-planning-field', { hasText: 'Objetivos da etapa' });
+    await expect(objectivesField.locator('.iep-planning-field-body')).toBeHidden();
+    await objectivesField.locator('.iep-planning-field-toggle').click();
+    await expect(objectivesField.locator('.iep-planning-field-body')).toContainText('Objetivos da etapa do teste');
+    await expect(objectivesField.locator('.iep-planning-field-body')).toBeVisible();
+    await expect(objectivesField.locator('.iep-planning-field-toggle .fa-caret-down')).toBeVisible();
   });
 
   test('CT-02: classificar, editar e incluir habilidade extra na etapa 5 é salvo na troca de etapa', async ({ page }) => {
@@ -117,31 +126,62 @@ test.describe.serial('Plano Educacional Individualizado - habilidades entre as e
     await step(page, 5).click();
 
     // O rádio do SmartAdmin fica escondido atrás do <i> do label: o clique vai no label.
-    await skillRow(page, 'Habilidade E2E um').locator('label.iep-skill-status[title="Adquirida"]').click();
-    await expect(skillRow(page, 'Habilidade E2E um').locator('input[type="radio"][value="acquired"]')).toBeChecked();
-    await expect(skillRow(page, 'Habilidade E2E um').locator('.iep-skill-badge-pending')).toHaveCount(0);
+    const acquiredLabel = skillRow(page, 'Habilidade E2E um').locator('label.iep-skill-status[title="Adquirida"]');
+    const acquiredRadio = skillRow(page, 'Habilidade E2E um').locator('input[type="radio"][value="acquired"]');
+    await acquiredLabel.click();
+    await expect(acquiredRadio).toBeChecked();
+    await expect(skillRow(page, 'Habilidade E2E um').locator('.iep-skill-badge-pending')).toBeHidden();
+    // Clicar de novo desmarca e volta a pendente; marca outra vez para seguir o cenário.
+    await acquiredLabel.click();
+    await expect(acquiredRadio).not.toBeChecked();
+    await expect(skillRow(page, 'Habilidade E2E um').locator('.iep-skill-badge-pending')).toBeVisible();
+    await acquiredLabel.click();
+    await expect(acquiredRadio).toBeChecked();
 
+    // O lápis devolve o texto ao campo de adição; o Enter grava no mesmo item e o mostra de novo.
     const edited = skillRow(page, 'Habilidade E2E dois');
+    const evaluationList = pane(page, 5).locator('.iep-component-panel:visible .iep-skill-list');
     await edited.locator('.iep-skill-edit').click();
-    await edited.locator('.iep-skill-input').fill('Habilidade E2E dois (editada na avaliação)');
-    await edited.locator('.iep-skill-input').press('Enter');
+    await expect(evaluationList.locator('.iep-skill-add')).toHaveValue('Habilidade E2E dois');
+    await expect(edited).toBeHidden();
+    await evaluationList.locator('.iep-skill-add').fill('Habilidade E2E dois (editada na avaliação)');
+    await evaluationList.locator('.iep-skill-add').press('Enter');
     await expect(edited.locator('.iep-skill-text')).toHaveText('Habilidade E2E dois (editada na avaliação)');
+    await expect(edited).toBeVisible();
 
-    await addSkill(pane(page, 5).locator('.iep-component-panel:visible .iep-skill-list'), 'Habilidade E2E extra');
+    await addSkill(evaluationList, 'Habilidade E2E extra');
     await expect(skillRow(page, 'Habilidade E2E extra').locator('.remove_fields')).toHaveCount(1);
 
     await goToStepSaving(page, 4);
-    await expect(pane(page, 4).locator('.iep-skill-item .iep-skill-text')).toHaveText(['Habilidade E2E um', 'Habilidade E2E dois']);
+    await expect(pane(page, 4).locator('.iep-skill-item .iep-skill-text'))
+      .toHaveText(['Habilidade E2E um', 'Habilidade E2E dois', 'Habilidade E2E três']);
 
     await openPlan(page, planPath);
     await step(page, 5).click();
     await expect(skillRow(page, 'Habilidade E2E um').locator('input[type="radio"][value="acquired"]')).toBeChecked();
     await expect(skillRow(page, 'Habilidade E2E dois (editada na avaliação)')).toHaveCount(1);
     await expect(skillRow(page, 'Habilidade E2E extra')).toHaveCount(1);
+    await expect(skillRows(page)).toHaveCount(4);
+  });
+
+  test('CT-03: excluir na etapa 5 uma habilidade ainda planejada a dispensa, sem voltar nem mexer na etapa 4', async ({ page }) => {
+    test.skip(!planPath, 'o rascunho não foi criado');
+    await openPlan(page, planPath);
+    await step(page, 5).click();
+
+    await skillRow(page, 'Habilidade E2E três').locator('.iep-skill-dismiss').click();
+    await expect(skillRow(page, 'Habilidade E2E três')).toBeHidden();
+
+    await goToStepSaving(page, 4);
+    await expect(pane(page, 4).locator('.iep-skill-item', { hasText: 'Habilidade E2E três' })).toBeVisible();
+
+    await openPlan(page, planPath);
+    await step(page, 5).click();
+    await expect(skillRow(page, 'Habilidade E2E três')).toHaveCount(0);
     await expect(skillRows(page)).toHaveCount(3);
   });
 
-  test('CT-03: remover as habilidades na etapa 4 sinaliza as já avaliadas na etapa 5, com lixeira', async ({ page }) => {
+  test('CT-04: remover as habilidades na etapa 4 sinaliza as já avaliadas na etapa 5, com lixeira', async ({ page }) => {
     test.skip(!planPath, 'o rascunho não foi criado');
     await openPlan(page, planPath);
     await step(page, 4).click();
@@ -149,20 +189,21 @@ test.describe.serial('Plano Educacional Individualizado - habilidades entre as e
     const list = pane(page, 4).locator('.iep-component-panel:visible .iep-skill-list');
     await list.locator('.iep-skill-item', { hasText: 'Habilidade E2E um' }).locator('.remove_fields').click();
     await list.locator('.iep-skill-item', { hasText: 'Habilidade E2E dois' }).locator('.remove_fields').click();
-    await expect(list.locator('.iep-skill-item:visible')).toHaveCount(0);
+    // "três" continua planejada (foi só dispensada na etapa 5).
+    await expect(list.locator('.iep-skill-item:visible')).toHaveText(['Habilidade E2E três']);
 
     await goToStepSaving(page, 5);
 
     const unlinked = skillRow(page, 'Habilidade E2E um');
     await expect(unlinked.locator('.iep-skill-badge-unlinked')).toBeVisible();
-    await expect(unlinked.locator('.remove_fields')).toHaveCount(1);
+    await expect(unlinked.locator('.remove_fields')).toHaveCount(1); // fora do planejamento: apaga de fato
     await expect(unlinked.locator('input[type="radio"][value="acquired"]')).toBeChecked();
     await expect(skillRow(page, 'Habilidade E2E dois (editada na avaliação)')).toHaveCount(1);
     await expect(skillRows(page)).toHaveCount(3);
-    await expect(skillRows(page).locator('.iep-skill-badge-pending')).toHaveCount(2);
+    await expect(skillRows(page).locator('.iep-skill-badge-pending:visible')).toHaveCount(2);
   });
 
-  test('CT-04: excluir o PEI pela listagem', async ({ page }) => {
+  test('CT-05: excluir o PEI pela listagem', async ({ page }) => {
     test.skip(!planPath, 'o rascunho não foi criado');
     await page.goto(INDEX_PATH);
     await expect(page.locator('#left-panel')).toBeVisible({ timeout: 15000 });

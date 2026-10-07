@@ -46,6 +46,20 @@ RSpec.describe IndividualizedEducationalPlanEvaluationMirror, type: :service do
       .to eq([['Primeira', 1, false], ['Extra', 2, false], ['Segunda', 3, true]])
   end
 
+  # A lixeira da seção 5 numa habilidade ainda planejada grava a dispensa; o espelho a respeita.
+  it 'does not mirror again a planned skill whose evaluation was dismissed' do
+    evaluation = create(:iep_periodic_evaluation, iep: plan, iep_review_date: review, discipline: discipline)
+    create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation, iep_planned_skill: first_skill,
+                                  description: 'Primeira', position: 1, status: nil, dismissed: '1')
+
+    described_class.apply(plan.reload)
+
+    skills = plan.iep_periodic_evaluations.first.iep_skill_evaluations
+    expect(skills.map { |skill| [skill.description, skill.dismissed?, skill.new_record?] })
+      .to eq([['Primeira', true, false], ['Segunda', false, true]])
+    expect(plan.iep_periodic_evaluations.first.visible_skill_evaluations.map(&:description)).to eq(['Segunda'])
+  end
+
   it 'pairs lines by review and component, by discipline or by field of experience' do
     knowledge_area = create(:knowledge_area)
     create(:iep_curricular_planning, :by_knowledge_area, iep: plan, iep_review_date: review,

@@ -309,15 +309,24 @@ RSpec.describe 'individualized_educational_plans/_form', type: :view do
       expect(panel.at_css('legend .remove_fields')).to be_nil
       row = panel.at_css('tr.iep-skill-item')
       expect(row.at_css('.iep-skill-text').text).to eq('Planejada')
-      expect(row.css("input[type='radio'][name$='[status]']").map { |radio| radio['value'] })
-        .to eq(IepSkillStatuses.list)
+      expect(row.css("input[name$='[status]']").map { |field| [field['type'], field['value']] })
+        .to eq([['hidden', '']] + IepSkillStatuses.list.map { |status| ['radio', status] })
       expect(row.at_css('.iep-skill-badge-pending')).to be_present
+      # Habilidade ainda planejada: a lixeira dispensa (hidden) em vez de apagar (cocoon).
+      expect(row.at_css('.iep-skill-dismiss')).to be_present
+      expect(row.at_css("input.iep-skill-dismissed[name$='[dismissed]']")['value']).to eq('0')
       expect(row.at_css('.remove_fields')).to be_nil
-      expect(panel.at_css('.iep-planning-reference').text).to include('Objetivos')
-      expect(panel.at_css('.iep-planning-reference textarea')).to be_nil
+      reference = panel.at_css('.iep-planning-reference')
+      expect(reference.text).to include('Objetivos')
+      expect(reference.at_css('textarea')).to be_nil
+      # Um recolhível por campo, fechado por padrão, com a seta para a direita; só o campo preenchido sai.
+      expect(reference.css('.iep-planning-field-toggle').map { |toggle| toggle.text.strip })
+        .to eq(['Objetivos da etapa'])
+      expect(reference.at_css('.iep-planning-field-toggle .fa')['class']).to include('fa-caret-right')
+      expect(reference.at_css('.iep-planning-field-body')['class'].split).not_to include('in')
       # Chave negativa da linha espelhada: o sinal vira letra, senão o id colide com o da linha de id 1.
-      expect(panel.at_css('.iep-planning-reference-toggle')['data-target']).to eq('#iep-planning-reference-n1')
-      expect(panel.at_css('#iep-planning-reference-n1')).to be_present
+      expect(reference.at_css('.iep-planning-field-toggle')['data-target']).to eq('#iep-planning-reference-n1-stage-objectives')
+      expect(reference.at_css('#iep-planning-reference-n1-stage-objectives').text).to include('Objetivos')
     end
 
     # Para o professor, a linha espelhada de outro componente sai sem nenhum input de habilidade:
