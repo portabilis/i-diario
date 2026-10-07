@@ -1,6 +1,7 @@
 // Listas de habilidades das seções 4 e 5 do PEI (.iep-skill-list): adicionar ao pressionar
 // Enter no campo abaixo da lista, editar pelo lápis (o texto volta ao campo e o Enter o grava no
-// mesmo item) e remover pela lixeira do cocoon.
+// mesmo item) e remover pela lixeira: a do cocoon apaga o item; na seção 5, a da habilidade ainda
+// planejada na seção 4 (.iep-skill-dismiss) só a dispensa, gravando dismissed=1 e escondendo a linha.
 // Os handlers são delegados ao document porque as seções 4/5 são trocadas a cada rascunho salvo.
 // Os eventos do cocoon disparados dentro da lista não chegam aos handlers delegados ao document
 // da linha de componente (form.js), que trocariam o painel ativo. O handler global
