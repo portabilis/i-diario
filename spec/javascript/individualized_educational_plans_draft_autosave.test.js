@@ -58,6 +58,7 @@ function formHtml({ planId = '5', autosaveState = 'on', lines = linePanel(7, 'Me
       <input type="text" name="version_name" value="">
       <span class="iep-save-status" data-saving-text="Salvando..." data-saved-text="Salvo às"
             data-unpublished-text="alterações ainda não publicadas" data-failed-text="Não foi possível salvar."
+            data-unchanged-text="Nenhuma alteração para salvar"
             data-existing-plan-text="Abrir o PEI existente">
         <span class="iep-save-status-text"></span>
         <a class="iep-save-retry" style="display: none;">Tentar novamente</a>
@@ -131,6 +132,7 @@ function setup(html) {
     rehydrate: jest.fn(),
     onCreated: jest.fn((data) => $('#pei-wizard').data('plan-id', data.id)),
     onUnavailable: jest.fn(),
+    onAvailableAgain: jest.fn(),
     failureMessage: jest.fn(() => null)
   };
 
@@ -233,6 +235,16 @@ describe('when the form changed', () => {
     // o que não é região trocada fica como o usuário deixou
     expect($(`[name="${PLAN}[characterization]"]`).val()).toBe('Perfil novo');
     expect(options.rehydrate).toHaveBeenCalledTimes(4);
+  });
+
+  // O servidor descarta o que o usuário não pode editar e responde sucesso mesmo assim.
+  it('does not announce a save when the server reports that nothing changed', () => {
+    autosave.saveThenGo(2);
+    saved({ changed: false });
+
+    expect(options.showStep).toHaveBeenCalledWith(2);
+    expect(statusText()).toBe('Nenhuma alteração para salvar');
+    expect(errorAlert().css('display')).toBe('none');
   });
 
   it('takes the saved state as the new baseline', () => {
@@ -386,6 +398,16 @@ describe('when the server tells which field was refused', () => {
     expect(options.showStep).toHaveBeenCalledWith(0);
   });
 
+  // A data de elaboração já mostra o aviso de calendário da própria tela quando o dia não é letivo.
+  it('does not add a second message to a field that already shows one', () => {
+    group(`${PLAN}[elaborated_at]`).append('<span class="help-inline error">deve ser um dia letivo</span>');
+
+    refuseWith([{ attribute: 'elaborated_at', message: 'deve ser um dia letivo' }]);
+
+    expect(group(`${PLAN}[elaborated_at]`).hasClass('error')).toBe(true);
+    expect(group(`${PLAN}[elaborated_at]`).find('.help-inline')).toHaveLength(1);
+  });
+
   it('clears the mark when the user edits the field', () => {
     refuseWith([{ association: 'iep_medications', id: null, attribute: 'name', message: 'não pode ficar em branco' }]);
 
@@ -457,6 +479,37 @@ describe('while the plan does not exist yet', () => {
 
     expect(requests).toHaveLength(1);
     expect(options.showStep).toHaveBeenLastCalledWith(2);
+  });
+
+  // A recusa era do aluno anterior: com outro aluno o rascunho volta a ser tentado.
+  it('saves again, locked until then, once the student changes after the draft was refused', () => {
+    autosave.saveThenGo(1);
+    refused({ errors: ['Só será gravado ao finalizar.'], draft_unavailable: true });
+
+    autosave.studentChanged();
+
+    expect(options.onAvailableAgain).toHaveBeenCalled();
+    expect(autosave.isLocked()).toBe(true);
+
+    autosave.saveThenGo(2);
+
+    expect(requests).toHaveLength(2);
+  });
+
+  it('ignores a student change when the draft was not refused', () => {
+    autosave.studentChanged();
+
+    expect(options.onAvailableAgain).not.toHaveBeenCalled();
+  });
+
+  it('starts without saving when the form already says the draft does not apply', () => {
+    setup(formHtml({ planId: '', lines: '' }).replace('data-autosave="on"', 'data-autosave="on" data-draft-unavailable="on"'));
+
+    autosave.saveThenGo(1);
+
+    expect(requests).toHaveLength(0);
+    expect(autosave.isLocked()).toBe(false);
+    expect(options.showStep).toHaveBeenCalledWith(1);
   });
 });
 

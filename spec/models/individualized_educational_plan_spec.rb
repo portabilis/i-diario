@@ -212,8 +212,50 @@ RSpec.describe IndividualizedEducationalPlan, type: :model do
       plan.reload.characterization = 'Novo perfil'
 
       expect(plan.save_draft).to eq(true)
+      expect(plan.draft_changed?).to eq(true)
       expect(plan.reload.finalized?).to eq(false)
       expect(plan.active_version).to be_present
+    end
+
+    it 'stays finalized when the draft changes nothing' do
+      publish(plan)
+      plan.reload
+
+      expect(plan.save_draft).to eq(true)
+      expect(plan.draft_changed?).to eq(false)
+      expect(plan.reload.finalized?).to eq(true)
+    end
+
+    # O navegador devolve o texto com \r\n e campo vazio como "": isso não é edição.
+    it 'stays finalized when the draft only differs by the form round-trip' do
+      plan.update!(characterization: "linha 1\nlinha 2", school_history: nil)
+      publish(plan)
+      plan.reload.assign_attributes(characterization: "linha 1\r\nlinha 2", school_history: '')
+
+      expect(plan.save_draft).to eq(true)
+      expect(plan.draft_changed?).to eq(false)
+      expect(plan.reload.finalized?).to eq(true)
+    end
+
+    # O select2 reenvia os ids marcados como string separada por vírgula em todo salvamento.
+    it 'stays finalized when the multi-selects are sent back unchanged' do
+      options = create_list(:iep_option, 2, :communication_profile)
+      plan.update!(communication_profile_option_ids: options.map(&:id))
+      publish(plan)
+      plan.reload.communication_profile_option_ids = options.map(&:id).join(',')
+
+      expect(plan.save_draft).to eq(true)
+      expect(plan.draft_changed?).to eq(false)
+      expect(plan.reload.finalized?).to eq(true)
+      expect(plan.communication_profile_option_ids).to match_array(options.map(&:id))
+    end
+
+    it 'goes back to in progress when a nested record changes' do
+      publish(plan)
+      plan.reload.iep_review_dates_attributes = { '0' => { review_date: Date.current } }
+
+      expect(plan.save_draft).to eq(true)
+      expect(plan.reload.finalized?).to eq(false)
     end
 
     it 'does not save a draft that the publication would refuse' do
