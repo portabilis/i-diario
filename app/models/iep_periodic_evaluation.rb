@@ -33,9 +33,16 @@ class IepPeriodicEvaluation < ApplicationRecord
     period_report.blank? && next_stage_adjustments.blank? && live_skill_evaluations.empty?
   end
 
-  # Habilidades que contam como conteúdo da linha: fora as removidas e os espelhos intocados.
+  # Habilidades que contam como conteúdo da linha: fora as removidas e os espelhos intocados. A
+  # dispensada conta: é ela que impede o espelho de recriar a habilidade.
   def live_skill_evaluations
     iep_skill_evaluations.reject { |skill| skill.marked_for_destruction? || skill.untouched_mirror? }
+  end
+
+  # Habilidades que a tabela mostra: fora as removidas e as dispensadas (o espelho intocado entra,
+  # pendente).
+  def visible_skill_evaluations
+    iep_skill_evaluations.reject { |skill| skill.marked_for_destruction? || skill.dismissed? }
   end
 
   # Linha da seção 4 que faz par com esta avaliação: mesma revisão e mesmo componente, lida do

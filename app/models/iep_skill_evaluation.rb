@@ -3,7 +3,10 @@
 #
 # Estados que a tela sinaliza:
 # - pending?: sem situação, ainda não classificada;
-# - unlinked?: veio do planejamento e a habilidade de origem foi removida de lá (FK anulada).
+# - unlinked?: veio do planejamento e a habilidade de origem foi removida de lá (FK anulada);
+# - dismissed?: o professor a tirou desta avaliação pela lixeira enquanto ela continua planejada
+#   na seção 4. A linha fica gravada, fora da tabela, do PDF e da versão, para o espelho da
+#   seção 4 não a trazer de volta; só a extra e a sem vínculo são apagadas de fato.
 class IepSkillEvaluation < ApplicationRecord
   audited associated_with: :iep
   delegate :iep, to: :iep_periodic_evaluation
@@ -19,24 +22,40 @@ class IepSkillEvaluation < ApplicationRecord
 
   before_validation :mark_origin, on: :create
   before_validation :default_position
+  # O formulário envia "" quando nenhum rádio está marcado (hidden antes dos rádios): é pendente.
+  before_validation :blank_status_as_pending
 
   def pending?
     status.blank?
+  end
+
+  def dismissed?
+    dismissed_at.present?
+  end
+
+  # Virtual do formulário: "1" na lixeira de uma habilidade ainda planejada. A data só é gravada na
+  # primeira dispensa, e "0" a desfaz.
+  def dismissed=(value)
+    self.dismissed_at = ActiveModel::Type::Boolean.new.cast(value) ? (dismissed_at || Time.current) : nil
+  end
+
+  def dismissed
+    dismissed?
+  end
+
+  # Ainda planejada na seção 4: a lixeira dispensa em vez de apagar (apagar faria o espelho recriá-la).
+  def dismissable?
+    iep_planned_skill_id.present?
   end
 
   def unlinked?
     from_planning && iep_planned_skill_id.nil?
   end
 
-  # Só sai da seção 5 o que não está (mais) no planejamento: o que está lá reapareceria pendente.
-  def removable?
-    !from_planning || unlinked?
-  end
-
   # Espelho do planejamento que o professor ainda não tocou: não é conteúdo da linha e não é
   # gravado, para a habilidade sumir da seção 5 se for removida da seção 4 antes de avaliada.
   def untouched_mirror?
-    new_record? && iep_planned_skill_id.present? && status.blank? &&
+    new_record? && iep_planned_skill_id.present? && status.blank? && !dismissed? &&
       description.to_s.strip == iep_planned_skill&.description.to_s.strip
   end
 
@@ -44,6 +63,10 @@ class IepSkillEvaluation < ApplicationRecord
 
   def mark_origin
     self.from_planning = true if iep_planned_skill_id.present?
+  end
+
+  def blank_status_as_pending
+    self.status = status.presence
   end
 
   def default_position

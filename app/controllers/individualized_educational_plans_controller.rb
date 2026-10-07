@@ -21,7 +21,8 @@ class IndividualizedEducationalPlansController < ApplicationController
   PERIODIC_EVALUATION_ATTRIBUTES = [
     :id, :discipline_id, :knowledge_area_id, :iep_review_date_id,
     :period_report, :next_stage_adjustments, :_destroy,
-    { iep_skill_evaluations_attributes: [:id, :iep_planned_skill_id, :description, :status, :position, :_destroy] }
+    { iep_skill_evaluations_attributes: [:id, :iep_planned_skill_id, :description, :status, :position, :dismissed,
+                                         :_destroy] }
   ].freeze
 
   has_scope :page, default: 1

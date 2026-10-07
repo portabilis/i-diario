@@ -7,6 +7,8 @@
 # - habilidade incluída na seção 4 depois da avaliação aparece pendente na seção 5;
 # - habilidade removida da seção 4 antes de avaliada some da seção 5; a já avaliada fica,
 #   sinalizada (IepSkillEvaluation#unlinked?);
+# - habilidade dispensada na seção 5 (lixeira) não volta: a linha dispensada continua gravada e
+#   conta como já espelhada;
 # - o que o professor já classificou nunca é sobrescrito.
 #
 # Chamar só depois de toda autorização e validação, para renderizar: o espelho intocado é

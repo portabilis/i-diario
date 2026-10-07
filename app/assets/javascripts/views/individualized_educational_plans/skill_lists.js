@@ -1,10 +1,12 @@
 // Listas de habilidades das seções 4 e 5 do PEI (.iep-skill-list): adicionar ao pressionar
-// Enter no campo abaixo da lista, editar o texto pelo lápis e remover pela lixeira do cocoon.
+// Enter no campo abaixo da lista, editar pelo lápis (o texto volta ao campo e o Enter o grava no
+// mesmo item) e remover pela lixeira do cocoon.
 // Os handlers são delegados ao document porque as seções 4/5 são trocadas a cada rascunho salvo.
 // Os eventos do cocoon disparados dentro da lista não chegam aos handlers delegados ao document
 // da linha de componente (form.js), que trocariam o painel ativo. O handler global
-// (cocoon-nested-inputs.js) está ligado direto no form e roda antes, no bubbling nativo: o
-// fadeIn dele grava display:block no item novo, e o CSS do item responde com !important.
+// (cocoon-nested-inputs.js) está ligado direto no form e roda antes, no bubbling nativo; o
+// fadeIn dele, disparado com o item ainda fora do DOM, grava um display inline (list-item ou
+// table-row) que desfaz o flex do li: o after-insert daqui o apaga.
 (function() {
   'use strict';
 
@@ -15,10 +17,12 @@
 
   function removed($item) {
     var destroy = $item.find('input[name$="[_destroy]"]').val();
-    return destroy === '1' || destroy === 'true';
+    return destroy === '1' || destroy === 'true' || $item.find('.iep-skill-dismissed').val() === '1';
   }
 
-  // Itens vivos: os que o cocoon ainda não removeu (persistido removido fica oculto com _destroy).
+  // Itens vivos: os que o cocoon ainda não removeu (persistido removido fica oculto com _destroy)
+  // e os que não foram dispensados (seção 5: a lixeira da habilidade ainda planejada grava
+  // dismissed=1 e esconde a linha, que continua no formulário).
   function liveItems($list) {
     return $list.find(ITEM).filter(function() { return !removed($(this)); });
   }
@@ -31,7 +35,47 @@
     liveItems($list).each(function(index) { $(this).find('.iep-skill-position').val(index + 1); });
   }
 
-  // ---- Adicionar: Enter no campo abaixo da lista ----
+  // ---- Editar: o lápis tira o item da lista e devolve o texto ao campo de adição; o Enter grava
+  // o texto no mesmo item (mesmo registro e posição) e o devolve à lista, como nas listas de
+  // conteúdos do plano de ensino e do registro de conteúdo ----
+  var EDITING_ITEM = 'iepEditingItem';
+
+  function editingItem($list) {
+    var $item = $list.data(EDITING_ITEM);
+    return $item && $item.length ? $item : null;
+  }
+
+  function startEditing($item) {
+    var $list = $item.closest(LIST);
+    var $field = $list.find('.iep-skill-add');
+
+    finishEditing($list, $field.val()); // outro item em edição volta para a lista com o texto atual
+    $list.data(EDITING_ITEM, $item);
+    $item.addClass(EDITING);
+    $field.val($item.find('.iep-skill-input').val()).focus();
+  }
+
+  // Vazio volta ao texto anterior: habilidade sem descrição não existe (a lixeira é que remove).
+  function finishEditing($list, text) {
+    var $item = editingItem($list);
+    if (!$item) { return false; }
+
+    text = $.trim(text);
+    if (text) {
+      $item.find('.iep-skill-input').val(text);
+      $item.find('.iep-skill-text').text(text);
+    }
+    $item.removeClass(EDITING);
+    $list.removeData(EDITING_ITEM);
+
+    return true;
+  }
+
+  $(document).on('click', LIST + ' .iep-skill-edit', function() {
+    startEditing($(this).closest(ITEM));
+  });
+
+  // ---- Adicionar: Enter no campo abaixo da lista (ou gravar o item em edição) ----
   $(document).on('keydown', LIST + ' .iep-skill-add', function(event) {
     if (event.which !== 13) { return; }
     event.preventDefault(); // Enter não submete o formulário
@@ -40,6 +84,7 @@
     var $list = $field.closest(LIST);
     var text = $.trim($field.val());
 
+    if (finishEditing($list, text)) { $field.val(''); return; }
     if (!text) { return; }
     if (descriptions($list).indexOf(text) !== -1) { $field.val(''); return; } // já está na lista
 
@@ -55,6 +100,7 @@
     var text = $list.data(PENDING_TEXT) || '';
 
     $list.removeData(PENDING_TEXT);
+    insertedItem.css('display', ''); // apaga o display inline que o fadeIn global gravou
     insertedItem.find('.iep-skill-input').val(text);
     insertedItem.find('.iep-skill-text').text(text);
     renumber($list);
@@ -65,45 +111,47 @@
     if (!removedItem.is(ITEM)) { return; }
     event.stopPropagation();
 
-    renumber($(this));
+    var $list = $(this);
+    var $editing = editingItem($list);
+    if ($editing && $editing.is(removedItem)) { $list.removeData(EDITING_ITEM); $list.find('.iep-skill-add').val(''); }
+    renumber($list);
   });
 
-  // ---- Classificar (seção 5): a situação escolhida tira a sinalização de pendente ----
+  // ---- Dispensar (seção 5): lixeira da habilidade ainda planejada na seção 4 ----
+  $(document).on('click', LIST + ' .iep-skill-dismiss', function() {
+    var $item = $(this).closest(ITEM);
+    var $list = $item.closest(LIST);
+
+    if (editingItem($list) && editingItem($list).is($item)) { $list.removeData(EDITING_ITEM); $list.find('.iep-skill-add').val(''); }
+    $item.find('.iep-skill-dismissed').val('1');
+    $item.hide();
+    renumber($list);
+  });
+
+  // ---- Classificar (seção 5): a situação escolhida tira a sinalização de pendente; clicar de novo
+  // no rádio marcado desmarca (volta a pendente), o que o rádio nativo não permite ----
+  function refreshPending($item) {
+    var pending = $item.find('input[type="radio"]:checked').length === 0;
+
+    $item.toggleClass('iep-skill-pending', pending).find('.iep-skill-badge-pending').toggle(pending);
+  }
+
+  // O usuário clica no label (o círculo); o input fica fora da tela. O estado anterior é lido no
+  // mousedown, antes de o clique marcar o rádio.
+  $(document).on('mousedown', LIST + ' label.iep-skill-status, ' + LIST + ' input[type="radio"]', function() {
+    var $radio = this.tagName === 'LABEL' ? $(this).find('input[type="radio"]') : $(this);
+
+    $radio.data('iepWasChecked', $radio.prop('checked'));
+  });
+
+  $(document).on('click', LIST + ' input[type="radio"]', function() {
+    if (!$(this).data('iepWasChecked')) { return; }
+
+    this.checked = false;
+    $(this).removeData('iepWasChecked').trigger('change');
+  });
+
   $(document).on('change', LIST + ' input[type="radio"]', function() {
-    $(this).closest(ITEM).removeClass('iep-skill-pending').find('.iep-skill-badge-pending').remove();
-  });
-
-  // ---- Editar: o lápis troca o texto pelo campo; Enter ou sair do campo grava ----
-  function startEditing($item) {
-    $item.addClass(EDITING).find('.iep-skill-text').hide();
-    $item.find('.iep-skill-input').show().focus();
-  }
-
-  function finishEditing($item) {
-    var $input = $item.find('.iep-skill-input');
-    var $text = $item.find('.iep-skill-text');
-    var value = $.trim($input.val());
-
-    if (!$item.hasClass(EDITING)) { return; }
-
-    // Vazio volta ao texto anterior: habilidade sem descrição não existe (a lixeira é que remove).
-    if (value) { $text.text(value); } else { value = $text.text(); }
-    $input.val(value).hide();
-    $text.show();
-    $item.removeClass(EDITING);
-  }
-
-  $(document).on('click', LIST + ' .iep-skill-edit', function() {
-    startEditing($(this).closest(ITEM));
-  });
-
-  $(document).on('keydown', LIST + ' .iep-skill-input', function(event) {
-    if (event.which !== 13) { return; }
-    event.preventDefault();
-    finishEditing($(this).closest(ITEM));
-  });
-
-  $(document).on('blur', LIST + ' .iep-skill-input', function() {
-    finishEditing($(this).closest(ITEM));
+    refreshPending($(this).closest(ITEM));
   });
 })();

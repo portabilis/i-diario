@@ -1,8 +1,11 @@
 <%# Sinalizações de uma habilidade avaliada: pendente de classificação e removida do planejamento.
-    Locals: skill %>
+    Com toggleable, a de pendente sai sempre no HTML (oculta quando classificada), para o JS
+    mostrá-la de novo quando o rádio é desmarcado.
+    Locals: skill, toggleable (opcional) %>
 <% label_scope = 'individualized_educational_plans.iep_periodic_evaluation_fields' %>
-<% if skill.pending? %>
-  <span class="label label-warning iep-skill-badge iep-skill-badge-pending"><%= t("#{label_scope}.pending_classification") %></span>
+<% if skill.pending? || local_assigns[:toggleable] %>
+  <span class="label label-warning iep-skill-badge iep-skill-badge-pending"
+        <%= 'style="display: none;"'.html_safe unless skill.pending? %>><%= t("#{label_scope}.pending_classification") %></span>
 <% end %>
 <% if skill.unlinked? %>
   <span class="label label-default iep-skill-badge iep-skill-badge-unlinked"><%= t("#{label_scope}.removed_from_planning") %></span>

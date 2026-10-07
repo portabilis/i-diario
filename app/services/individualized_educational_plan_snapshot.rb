@@ -207,8 +207,8 @@ class IndividualizedEducationalPlanSnapshot
     }
   end
 
-  # Habilidade removida no formulário (ainda em memória) não entra; o espelho intocado da
-  # seção 5 tampouco (não é conteúdo gravado).
+  # Habilidade removida no formulário (ainda em memória) não entra; o espelho intocado e a
+  # habilidade dispensada da seção 5 tampouco (um não é conteúdo gravado, a outra saiu da avaliação).
   def planned_skills(line)
     line.live_planned_skills.map do |skill|
       { 'iep_planned_skill_id' => skill.id, 'description' => skill.description }
@@ -216,7 +216,7 @@ class IndividualizedEducationalPlanSnapshot
   end
 
   def skill_evaluations(line)
-    line.live_skill_evaluations.map do |skill|
+    line.live_skill_evaluations.reject(&:dismissed?).map do |skill|
       {
         'iep_skill_evaluation_id' => skill.id,
         'iep_planned_skill_id' => skill.iep_planned_skill_id,

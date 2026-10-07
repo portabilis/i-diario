@@ -4,7 +4,9 @@
     linha nova antes dela. Em leitura a tabela sai sem campos nem botões.
     Locals: f (form da linha da seção 5), view_only (opcional) %>
 <% view_only = local_assigns[:view_only] %>
-<% skills = f.object.iep_skill_evaluations.reject(&:marked_for_destruction?) %>
+<%# A dispensada (lixeira em habilidade ainda planejada) fica fora da tabela e do formulário: segue
+    gravada no banco, e é por ela que o espelho não recria a habilidade. %>
+<% skills = f.object.visible_skill_evaluations %>
 <% label_scope = 'individualized_educational_plans.iep_periodic_evaluation_fields' %>
 <div class="row textarea">
   <div class="col col-sm-12">

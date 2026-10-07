@@ -50,9 +50,9 @@
     /* Listas de habilidades das seções 4/5, no visual da lista de conteúdos do plano de ensino e do
        registro de conteúdo (well cinza, item ativo azul, lápis e lixeira de 80px à direita). */
     #pei-wizard .iep-skill-items.list-group { margin-bottom: 0; }
-    /* !important: o handler global do cocoon (cocoon-nested-inputs.js) está ligado direto no form e
-       roda antes do handler desta lista, então o fadeIn dele grava display:block inline no item novo. */
-    #pei-wizard li.iep-skill-item { display: flex !important; align-items: center; }
+    #pei-wizard li.iep-skill-item { display: flex; align-items: center; }
+    /* Item cujo texto voltou ao campo de adição (lápis): some da lista até o Enter devolvê-lo. */
+    #pei-wizard .iep-skill-item.iep-skill-editing { display: none; }
     #pei-wizard li.iep-skill-item .iep-skill-text { display: block; width: calc(100% - 85px); margin-left: 5px; word-break: break-word; white-space: pre-wrap; }
     #pei-wizard li.iep-skill-item .iep-skill-input { width: calc(100% - 85px); margin-left: 5px; }
     #pei-wizard .iep-skill-actions { width: 80px; flex: 0 0 80px; white-space: nowrap; }
@@ -73,14 +73,20 @@
     #pei-wizard .iep-skill-table .iep-skill-actions { display: inline-block; text-align: right; }
     /* Sinalizações na altura do texto: fonte e padding menores que o .label padrão. */
     #pei-wizard .iep-skill-badge { display: inline-block; margin-left: 6px; padding: 2px 6px; font-size: 11px; line-height: 1.3; font-weight: normal; vertical-align: middle; }
-    #pei-wizard .smart-form .iep-skill-status { display: inline-block; width: 17px; height: 17px; padding: 0; margin: 0; line-height: 17px; vertical-align: middle; }
-    #pei-wizard .smart-form .iep-skill-status i { top: 0; }
-    #pei-wizard .iep-planning-reference { margin: 5px 0 10px; }
-    #pei-wizard .iep-planning-reference-toggle { font-weight: bold; margin-right: 6px; }
-    #pei-wizard .iep-planning-reference-body { margin: 8px 0 0; }
-    #pei-wizard .iep-planning-reference-body p { margin-bottom: 5px; }
-    #pei-wizard .iep-planning-reference-body .iep-planning-reference-label { margin-top: 8px; }
-    #pei-wizard .iep-planning-reference-body .iep-planning-reference-label:first-child { margin-top: 0; }
+    /* O form.smart-form envolve o #pei-wizard: o seletor precisa vencer .smart-form .radio pelo id. */
+    #pei-wizard .iep-skill-status { display: inline-block; width: 17px; height: 17px; padding: 0; margin: 0; line-height: 17px; vertical-align: middle; cursor: pointer; }
+    #pei-wizard .iep-skill-status i { top: 0; left: 0; }
+    /* Referência da seção 4 na seção 5: cada campo numa linha recolhível com a seta à esquerda. */
+    #pei-wizard .iep-planning-reference { margin: 5px 0 10px; padding: 10px 12px; background-color: #fbfbfb; border: 1px solid #ddd; border-radius: 2px; }
+    #pei-wizard .iep-planning-reference-caption { margin-bottom: 8px; }
+    #pei-wizard .iep-planning-reference-caption small { margin-left: 6px; }
+    #pei-wizard .iep-planning-field { border: 1px solid #ccc; background-color: #fff; margin-top: 6px; }
+    #pei-wizard .iep-planning-field-toggle { display: block; padding: 8px 12px; color: #333; font-weight: bold; text-decoration: none; }
+    /* O collapse do Bootstrap marca o link com "collapsed", e o tema tem um .collapsed { width: 25px } global (sidebar). */
+    #pei-wizard .iep-planning-field-toggle.collapsed { width: auto; }
+    #pei-wizard .iep-planning-field-toggle .fa { width: 12px; margin-right: 6px; text-align: center; }
+    #pei-wizard .iep-planning-field-body { padding: 0 12px 8px 30px; }
+    #pei-wizard .iep-planning-field-body p { margin: 0 0 5px; }
   </style>
 
   <div id="pei-wizard" data-plan-id="<%= @individualized_educational_plan.id %>"
