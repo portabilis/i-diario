@@ -400,4 +400,40 @@ RSpec.describe AvaliationsController, type: :controller do
       end
     end
   end
+
+  # A avaliação já gravada acima do limite continua salvando quando o professor muda outros campos:
+  # o formulário reenvia a descrição como está, e a atribuição localizada não pode marcá-la como
+  # alterada.
+  describe '#update with a saved description over the limit' do
+    let(:saved_description) { 'a' * (Avaliation::DESCRIPTION_MAX_LENGTH + 12) }
+
+    # Envia o formulário de edição com a data gravada e a descrição informada.
+    def submit_description(description)
+      avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+      avaliation.update_column(:description, saved_description)
+      allow(controller).to receive(:resource).and_return(avaliation)
+
+      patch :update, params: { locale: 'pt-BR', id: avaliation.id, avaliation: {
+        test_date: I18n.l(avaliation.test_date), description: description,
+        grade_ids: avaliation.grade_ids.join(',')
+      } }
+      assigns(:avaliation)
+    end
+
+    it 'keeps the description untouched and valid when it is submitted unchanged' do
+      entity.using_connection do
+        avaliation = submit_description(saved_description)
+
+        expect(avaliation.description_changed?).to be(false)
+        expect(avaliation.errors[:description]).to be_empty
+      end
+    end
+
+    it 'enforces the limit when the description is edited' do
+      entity.using_connection do
+        expect(submit_description("#{saved_description}b").errors[:description])
+          .to include('deve ter no máximo 80 caracteres. Use o campo Observações para textos longos')
+      end
+    end
+  end
 end

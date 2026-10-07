@@ -17,7 +17,7 @@ const fieldOverMessage = (excess) =>
 
 const longDescription = () => 'D'.repeat(MAX_LENGTH + 1);
 
-// A tela pode ter outros avisos (perfil incompleto, notas lançadas): o de limite é achado pelo texto.
+// A tela pode ter outros avisos, como o de perfil incompleto: o de limite é achado pelo texto.
 const overLimitWarning = (page) =>
   page.locator('.alert-warning', { hasText: 'tem mais de 80 caracteres' });
 
