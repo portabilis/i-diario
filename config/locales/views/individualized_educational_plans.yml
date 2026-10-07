@@ -206,8 +206,8 @@ pt-BR:
       remove_skill: "Remover habilidade"
       pending_classification: "Pendente de classificação"
       removed_from_planning: "Não consta mais no planejamento"
-      planning_reference: "Planejamento desta revisão"
-      planning_reference_hint: "Referência da etapa 4, somente leitura."
+      planning_reference: "Planejamento curricular desta revisão (etapa 4)"
+      planning_reference_hint: "Somente leitura. Clique no campo para ver o texto."
       period_report: "Parecer descritivo do período"
       next_stage_adjustments: "Ajustes para a próxima etapa"
     section_final_evaluation:

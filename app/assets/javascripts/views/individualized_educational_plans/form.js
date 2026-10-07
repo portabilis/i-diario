@@ -723,6 +723,15 @@ $(function() {
       .filter(function() { return String($(this).data('key')) === targetKey; }).show();
   });
 
+  // ---- Seção 5: a seta do campo de referência da seção 4 acompanha o recolhível ----
+  // Delegado: o bloco é trocado a cada rascunho salvo. Bootstrap 3.2 não marca aria-expanded.
+  $(document).on('shown.bs.collapse hidden.bs.collapse', '.iep-planning-field-body', function(event) {
+    var opened = event.type === 'shown';
+
+    $(this).closest('.iep-planning-field').find('.iep-planning-field-toggle .fa')
+      .toggleClass('fa-caret-down', opened).toggleClass('fa-caret-right', !opened);
+  });
+
   // ---- Seções 4/5: adição de componente sob demanda (modal) ----
   var $componentModal = $('#iep-component-modal');
   var $componentModalSelect = $('#iep-component-modal-select');
