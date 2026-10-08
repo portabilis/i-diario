@@ -5,6 +5,7 @@ const { test, expect } = require('@playwright/test');
 // inteiro, digitado ou colado, e quem bloqueia o salvamento acima do limite é o servidor.
 
 const MAX_LENGTH = 80;
+const LIMIT_PHRASE = 'deve ter no máximo 80 caracteres';
 const HINT = 'Máximo de 80 caracteres. Para textos longos, use o campo Observações.';
 const TOO_LONG = 'deve ter no máximo 80 caracteres. Use o campo Observações para textos longos';
 const OVER_LIMIT_WARNING =
@@ -54,6 +55,38 @@ async function expectCounterOverLimit(page, groupClass, length) {
   await expect(counter(page, groupClass)).toHaveText(`${length}/${MAX_LENGTH}`);
   await expect(counter(page, groupClass)).toHaveClass(/character-counter-over/);
   await expect(fieldMessage(page, groupClass)).toHaveText(fieldOverMessage(length - MAX_LENGTH));
+}
+
+// A orientação sobre o limite tem de aparecer uma vez só depois de salvar: a contagem é sobre o
+// texto visível da tela inteira, e não sobre um seletor, para pegar a mensagem repetida em qualquer
+// lugar (topo do formulário ou embaixo do campo).
+// A região `sr-only` do leitor de tela fica de fora: ela repete o texto de propósito e não é visível.
+async function visibleLimitPhraseCount(page) {
+  return page.evaluate((phrase) => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let count = 0;
+    let node;
+
+    while ((node = walker.nextNode())) {
+      const parent = node.parentElement;
+
+      if (!parent || parent.closest('.sr-only')) continue;
+
+      const style = window.getComputedStyle(parent);
+
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+
+      const text = node.textContent || '';
+      let index = text.indexOf(phrase);
+
+      while (index !== -1) {
+        count += 1;
+        index = text.indexOf(phrase, index + phrase.length);
+      }
+    }
+
+    return count;
+  }, LIMIT_PHRASE);
 }
 
 // A lista é a fonte do registro dos cenários de edição. A descrição é lida no próprio formulário,
@@ -192,6 +225,7 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       await expect(page.locator('.alert-danger', { hasText: TOO_LONG })).toHaveCount(0);
       await expect(page.locator('.help-inline', { hasText: TOO_LONG })).toHaveCount(0);
       await expect(fieldMessage(page, 'avaliation_description')).toHaveCount(1);
+      expect(await visibleLimitPhraseCount(page)).toBe(1);
     });
   });
 
@@ -311,6 +345,7 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       await expect(page.locator('.alert-danger', { hasText: TOO_LONG })).toHaveCount(0);
       await expect(page.locator('.help-inline', { hasText: TOO_LONG })).toHaveCount(0);
       await expect(fieldMessage(page, 'avaliation_description')).toHaveCount(1);
+      expect(await visibleLimitPhraseCount(page)).toBe(1);
 
       // A alteração não foi gravada: a edição reaberta mostra a descrição anterior.
       await page.goto(editPath);
@@ -344,6 +379,7 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       await expect(page.locator('.alert-danger', { hasText: TOO_LONG })).toHaveCount(0);
       await expect(page.locator('.help-inline', { hasText: TOO_LONG })).toHaveCount(0);
       await expect(fieldMessage(page, groupClass)).toHaveCount(1);
+      expect(await visibleLimitPhraseCount(page)).toBe(1);
     });
   });
 
