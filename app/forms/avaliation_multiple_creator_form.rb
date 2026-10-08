@@ -16,8 +16,8 @@ class AvaliationMultipleCreatorForm
   validates :school_calendar_id,   presence: true
   validates :test_setting_id,      presence: true
   validates :test_setting_test_id, presence: true, if: :sum_calculation_type?
-  validates :description,       presence: true, if: -> { !sum_calculation_type? || allow_break_up? }
-  validates :description,       length: { maximum: Avaliation::DESCRIPTION_MAX_LENGTH }
+  validates :description,       presence: true, if: :description_is_form_field?
+  validates :description,       length: { maximum: Avaliation::DESCRIPTION_MAX_LENGTH }, if: :description_is_form_field?
   validates :weight,            presence: true, if: :should_validate_weight?
   validate :at_least_one_assigned_avaliation
 
@@ -127,6 +127,13 @@ class AvaliationMultipleCreatorForm
   end
 
   protected
+
+  # A Descrição só é campo do formulário quando o cálculo não é por soma ou quando o teste de
+  # configuração permite desmembramento; é a mesma condição da presença, e é onde o contador de
+  # caracteres aparece. Fora dela o campo fica oculto e o valor escondido ainda é enviado no submit.
+  def description_is_form_field?
+    !sum_calculation_type? || allow_break_up?
+  end
 
   def at_least_one_assigned_avaliation
     errors.add(:avaliations, :at_least_one_assigned_avaliation) if avaliations.select(&:include).blank?

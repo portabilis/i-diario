@@ -43,7 +43,7 @@ class Avaliation < ApplicationRecord
   validates :school_calendar,   presence: true
   validates :test_setting,      presence: true
   validates :test_setting_test, presence: true, if: :sum_calculation_type?
-  validates :description,       presence: true, if: -> { !sum_calculation_type? || allow_break_up? }
+  validates :description,       presence: true, if: :description_is_form_field?
   validates :description,       length: { maximum: DESCRIPTION_MAX_LENGTH }, if: :description_length_enforced?
   validates :weight,            presence: true, if: :should_validate_weight?
   validates :grade_ids,         presence: true
@@ -174,7 +174,14 @@ class Avaliation < ApplicationRecord
   # Decisão de produto: a avaliação já gravada com texto longo continua salvando quando o professor
   # altera data, peso ou notas; só a edição da própria descrição exige o limite.
   def description_length_enforced?
-    new_record? || description_changed?
+    description_is_form_field? && (new_record? || description_changed?)
+  end
+
+  # A Descrição só é campo do formulário quando o cálculo não é por soma ou quando o teste de
+  # configuração permite desmembramento; é a mesma condição da presença, e é onde o contador de
+  # caracteres aparece. Fora dela o campo fica oculto e o valor escondido ainda é enviado no submit.
+  def description_is_form_field?
+    !sum_calculation_type? || allow_break_up?
   end
 
   def classroom_description
