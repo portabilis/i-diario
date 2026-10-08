@@ -337,6 +337,35 @@ RSpec.describe IeducarStudentTransferDataFetcher, type: :service do
       end
     end
 
+    # O i-Educar aceita transferência com data retroativa: a etapa seguinte pode já ter começado,
+    # com frequência lançada depois da saída, quando o webhook chega.
+    context 'when the transfer date is before the start of a step already in progress' do
+      let(:last_step) { classroom.calendar.classroom_steps.last }
+
+      subject do
+        described_class.new(
+          student: student,
+          classroom: classroom,
+          transfer_date: (last_step.start_at - 1.day).to_date.iso8601
+        )
+      end
+
+      it 'does not send the step that started after the transfer date' do
+        Timecop.freeze(last_step.start_at + 10.days) do
+          subject.post_to_ieducar!
+        end
+
+        expect(
+          a_request(:post, 'http://test.ieducar.com.br/api/v2/falta-geral')
+            .with(body: hash_including('etapa' => first_step.to_number))
+        ).to have_been_made.once
+        expect(
+          a_request(:post, 'http://test.ieducar.com.br/api/v2/falta-geral')
+            .with(body: hash_including('etapa' => last_step.to_number))
+        ).not_to have_been_made
+      end
+    end
+
     context 'with absences by discipline' do
       let!(:daily_frequency) do
         create(
