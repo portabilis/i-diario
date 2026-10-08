@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 
-// Oráculo: o texto do `#resources-tbody` depois da corrida é comparado com o texto que
-// cada busca produz sozinha, medido antes com buscas serializadas. É o próprio resultado
+// Oráculo: o texto do `#resources-tbody` depois da corrida é comparado com o texto que a
+// última busca produz sozinha, medido antes com buscas serializadas. É o próprio resultado
 // renderizado na tabela - o conserto existe para que a tabela termine no resultado da
 // última busca, e não no da busca cuja resposta chegou por último.
 //
@@ -9,7 +9,7 @@ const { test, expect } = require('@playwright/test');
 // `#resources-tbody`. Atrasar a primeira busca faz a resposta dela chegar depois da segunda:
 // sem o cancelamento da busca anterior, a tabela termina com o resultado da busca antiga.
 
-const DELAY_MS = 2000;
+const DELAY_MS = 2500;
 
 const tbody = (page) => page.locator('#resources-tbody');
 
@@ -23,31 +23,38 @@ async function waitIdle(page) {
   await page.waitForFunction(() => window.jQuery.active === 0);
 }
 
-async function searchAndRead(page, listPath, apply) {
+async function searchAndCapture(page, listPath, apply) {
   const responded = page.waitForResponse((response) => isListingSearch(response.url(), listPath));
 
   await page.evaluate(apply);
-  await responded;
+  const body = await (await responded).text();
   await waitIdle(page);
 
-  return (await tbody(page).innerText()).trim();
+  return { body, text: (await tbody(page).innerText()).trim() };
 }
 
-async function raceSearches(page, listPath, applyFirst, applySecond) {
+// A resposta da primeira busca é entregue depois da segunda. Sem o cancelamento, o navegador
+// executa o script atrasado e a tabela termina com o resultado antigo; com ele, a requisição
+// abortada é descartada e a tabela mantém o resultado da última busca.
+// `route.fetch()` não serve para segurar a resposta: quando a página aborta a requisição ele
+// fica pendente e o caso trava até o timeout. Por isso a resposta atrasada é entregue por
+// `route.fulfill`, com o corpo real da primeira busca capturado antes.
+async function raceSearches(page, listPath, staleBody, applyFirst, applySecond) {
   let routed = false;
   let releaseFirst;
   const firstSettled = new Promise((resolve) => { releaseFirst = resolve; });
   const matcher = (url) => isListingSearch(url.href, listPath);
+  // O script real da busca antiga, marcado: se o navegador o executar depois da última busca,
+  // a marca fica na página. É o sinal de que a resposta atrasada venceu a corrida.
+  const staleScript = `${staleBody}\n;window.__staleSearchApplied = true;`;
 
   await page.route(matcher, async (route) => {
     if (routed) return route.continue();
     routed = true;
 
     try {
-      const response = await route.fetch();
       await new Promise((resolve) => setTimeout(resolve, DELAY_MS));
-      // a página pode ter abortado a requisição; aí não há a quem entregar a resposta
-      await route.fulfill({ response }).catch(() => {});
+      await route.fulfill({ status: 200, contentType: 'text/javascript', body: staleScript });
     } finally {
       releaseFirst();
     }
@@ -65,8 +72,12 @@ async function raceSearches(page, listPath, applyFirst, applySecond) {
 
 test.describe('Objetivos de aprendizagem e habilidades', () => {
   const LIST_PATH = '/objetivos-de-aprendizagem-e-habilidades';
-  const applyFirst = () => window.jQuery('#filter_by_step').val('child_school').trigger('change');
-  const applySecond = () => window.jQuery('#filter_by_step').val('elementary_school').trigger('change');
+  const applyFirst = () => {
+    window.jQuery('#filter_by_step').val('child_school').trigger('change');
+  };
+  const applySecond = () => {
+    window.jQuery('#filter_by_step').val('elementary_school').trigger('change');
+  };
 
   test.beforeEach(async ({ page }) => {
     await page.goto(LIST_PATH);
@@ -75,14 +86,16 @@ test.describe('Objetivos de aprendizagem e habilidades', () => {
   });
 
   test('a troca rápida de etapa mantém o resultado da última etapa escolhida', async ({ page }) => {
-    const expected = await searchAndRead(page, LIST_PATH, applySecond);
-    const stale = await searchAndRead(page, LIST_PATH, applyFirst);
+    const expected = await searchAndCapture(page, LIST_PATH, applySecond);
+    const stale = await searchAndCapture(page, LIST_PATH, applyFirst);
 
-    test.skip(expected === stale, 'a base não tem objetivos que diferenciem as duas etapas');
+    test.skip(expected.text === stale.text, 'a base não tem objetivos que diferenciem as duas etapas');
 
-    await raceSearches(page, LIST_PATH, applyFirst, applySecond);
+    await page.evaluate(() => { window.__staleSearchApplied = false; });
+    await raceSearches(page, LIST_PATH, stale.body, applyFirst, applySecond);
 
-    expect((await tbody(page).innerText()).trim()).toBe(expected);
+    expect(await page.evaluate(() => window.__staleSearchApplied === true)).toBe(false);
+    expect((await tbody(page).innerText()).trim()).toBe(expected.text);
   });
 });
 
@@ -104,13 +117,15 @@ test.describe('Unidades', () => {
   });
 
   test('a nova busca por nome mantém o resultado da última busca enviada', async ({ page }) => {
-    const expected = await searchAndRead(page, LIST_PATH, applySecond);
-    const stale = await searchAndRead(page, LIST_PATH, applyFirst);
+    const expected = await searchAndCapture(page, LIST_PATH, applySecond);
+    const stale = await searchAndCapture(page, LIST_PATH, applyFirst);
 
-    test.skip(expected === stale, 'a base não tem unidades cadastradas');
+    test.skip(expected.text === stale.text, 'a base não tem unidades cadastradas');
 
-    await raceSearches(page, LIST_PATH, applyFirst, applySecond);
+    await page.evaluate(() => { window.__staleSearchApplied = false; });
+    await raceSearches(page, LIST_PATH, stale.body, applyFirst, applySecond);
 
-    expect((await tbody(page).innerText()).trim()).toBe(expected);
+    expect(await page.evaluate(() => window.__staleSearchApplied === true)).toBe(false);
+    expect((await tbody(page).innerText()).trim()).toBe(expected.text);
   });
 });

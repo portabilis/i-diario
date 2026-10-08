@@ -36,11 +36,14 @@ diferentes, e que o caminho normal (busca única e paginação remota) continua 
 **Detalhes Técnicos:**
 - URL: `/objetivos-de-aprendizagem-e-habilidades`
 - Gatilho: `change` em `#filter_by_step` (input `select2`, valores de `app/enumerations/bncc_steps.rb`)
-- Corrida forçada: a primeira busca é atrasada em 2 s com `page.route`; a segunda passa direto
+- Corrida forçada: a primeira busca é atrasada com `page.route` e a resposta é entregue por
+  `route.fulfill` com o corpo real da primeira busca, capturado antes; a segunda passa direto
 - Oráculo: o texto de `#resources-tbody` depois da corrida comparado com o texto que a busca por
   "Ensino fundamental" produz sozinha, medido antes com buscas serializadas
-- Espera: `page.waitForResponse` da segunda busca e `window.jQuery.active === 0`
-- Assertion: `expect(tbody.innerText).toBe(expected)`
+- Espera: `page.waitForResponse` da segunda busca, o fim do handler de `page.route` e
+  `window.jQuery.active === 0`
+- Assertion: `expect(tbody.innerText).toBe(expected)`; o corpo atrasado marca a página ao ser
+  executado (`window.__staleSearchApplied`), e a marca precisa ficar ausente
 
 #### CT-02: duas buscas por nome em sequência rápida na listagem de unidades
 
@@ -53,7 +56,7 @@ diferentes, e que o caminho normal (busca única e paginação remota) continua 
 - URL: `/unidades`
 - Gatilho: `submit` de `form.filterable_search_form`, com `#search_search_name` preenchido
 - Escopo aplicado: `search_name` de `app/models/unity.rb:74`
-- Corrida forçada: mesmo atraso de 2 s na primeira busca
+- Corrida forçada: mesmo atraso na primeira busca, com o corpo real capturado antes
 - Oráculo: o texto de `#resources-tbody` depois da corrida comparado com o texto da busca com o
   campo em branco, medido antes com buscas serializadas
 - Assertion: `expect(tbody.innerText).toBe(expected)`
