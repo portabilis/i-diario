@@ -340,6 +340,36 @@ RSpec.describe Avaliation, type: :model do
         end
       end
 
+      describe '#saved_description_over_limit_warning?' do
+        let(:avaliation) { create(:avaliation, :with_teacher_discipline_classroom) }
+
+        it 'is true for a persisted avaliation whose stored description exceeds the limit' do
+          avaliation.update_column(:description, 'a' * 81)
+
+          expect(avaliation).to be_saved_description_over_limit_warning
+        end
+
+        it 'is false when only the submitted description exceeds the limit' do
+          avaliation.description = 'a' * 81
+
+          expect(avaliation).not_to be_saved_description_over_limit_warning
+        end
+
+        it 'is false for a new avaliation' do
+          expect(build(:avaliation, description: 'a' * 81)).not_to be_saved_description_over_limit_warning
+        end
+
+        it 'is false when the description is not a field of the form' do
+          sum_test_setting = create(:test_setting_with_sum_calculation_type)
+          avaliation.update_columns(test_setting_id: sum_test_setting.id,
+                                    test_setting_test_id: sum_test_setting.tests.first.id,
+                                    description: 'a' * 81)
+          avaliation.reload
+
+          expect(avaliation).not_to be_saved_description_over_limit_warning
+        end
+      end
+
       describe '#dismiss_description_length_error' do
         it 'removes the too_long message that the field counter already shows' do
           avaliation = build(:avaliation, :with_teacher_discipline_classroom, description: 'a' * 81)

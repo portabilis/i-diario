@@ -13,7 +13,7 @@
     </div>
   <% end %>
 
-  <% if @avaliation.persisted? && @avaliation.description_over_max_length? %>
+  <% if @avaliation.saved_description_over_limit_warning? %>
     <div class="alert alert-warning fade in">
       <i class="fa-fw fa fa-warning"></i>
       <%= t('.description_over_limit_warning', count: Avaliation::DESCRIPTION_MAX_LENGTH) %>

@@ -165,6 +165,12 @@ class Avaliation < ApplicationRecord
     description.to_s.length > DESCRIPTION_MAX_LENGTH
   end
 
+  # O aviso da avaliação antiga mede o valor gravado: depois de um update recusado, `description` é o
+  # texto submetido, e o aviso diria que o salvamento não é bloqueado justamente quando foi.
+  def saved_description_over_limit_warning?
+    persisted? && description_is_form_field? && description_was.to_s.length > DESCRIPTION_MAX_LENGTH
+  end
+
   # O contador do campo já informa quantos caracteres passaram e orienta a usar Observações: repetir
   # a mensagem `too_long` na tela duplicaria o aviso. A validação continua recusando o salvamento.
   def dismiss_description_length_error

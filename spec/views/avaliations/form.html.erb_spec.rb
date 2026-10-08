@@ -123,10 +123,9 @@ RSpec.describe 'avaliations/_form', type: :view do
 
   # A avaliação antiga longa avisa, mas o aviso não bloqueia o salvamento.
   it 'warns when a persisted avaliation is over the description limit' do
-    avaliation.id = 1
-    avaliation.description = 'a' * (Avaliation::DESCRIPTION_MAX_LENGTH + 1)
-    allow(avaliation).to receive(:persisted?).and_return(true)
-    assign_form_options(avaliation, [record_test_setting])
+    avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+    avaliation.update_column(:description, 'a' * (Avaliation::DESCRIPTION_MAX_LENGTH + 1))
+    assign_form_options(avaliation, [avaliation.test_setting])
 
     render partial: 'avaliations/form'
 
@@ -134,6 +133,18 @@ RSpec.describe 'avaliations/_form', type: :view do
       'A descrição desta avaliação tem mais de 80 caracteres. Recomendamos mover o texto para ' \
       'o campo Observações. O salvamento não é bloqueado enquanto a descrição não for alterada.'
     )
+  end
+
+  # Update recusado: a descrição do objeto é a submetida, e o aviso afirmaria que o salvamento não
+  # foi bloqueado.
+  it 'does not warn when only the rejected edit is over the description limit' do
+    avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+    avaliation.description = 'a' * (Avaliation::DESCRIPTION_MAX_LENGTH + 1)
+    assign_form_options(avaliation, [avaliation.test_setting])
+
+    render partial: 'avaliations/form'
+
+    expect(rendered).not_to include('tem mais de 80 caracteres')
   end
 
   it 'does not warn when the description is within the limit' do
