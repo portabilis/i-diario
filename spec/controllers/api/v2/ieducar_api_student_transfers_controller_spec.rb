@@ -40,7 +40,8 @@ RSpec.describe Api::V2::IeducarApiStudentTransfersController, type: :controller 
           entity.id,
           student.id,
           classroom.id,
-          callback_url
+          callback_url,
+          nil
         )
 
         post :create, params: params, xhr: true
@@ -51,11 +52,11 @@ RSpec.describe Api::V2::IeducarApiStudentTransfersController, type: :controller 
         expect(json['status']).to eq('processing')
       end
 
-      it 'ignores the transfer_date sent in the payload' do
+      it 'forwards the transfer_date to the worker' do
         params = {
           student_enrollment_api_code: student_enrollment.api_code,
           callback_url: callback_url,
-          transfer_date: '2026-07-14',
+          transfer_date: '2026-09-04',
           format: 'json',
           locale: 'en'
         }
@@ -64,12 +65,32 @@ RSpec.describe Api::V2::IeducarApiStudentTransfersController, type: :controller 
           entity.id,
           student.id,
           classroom.id,
-          callback_url
+          callback_url,
+          '2026-09-04'
         )
 
         post :create, params: params, xhr: true
 
         expect(response).to have_http_status(:accepted)
+      end
+    end
+
+    context 'with an invalid transfer_date' do
+      it 'returns 400 bad request and does not enqueue the worker' do
+        params = {
+          student_enrollment_api_code: student_enrollment.api_code,
+          callback_url: callback_url,
+          transfer_date: '04/09/2026',
+          format: 'json',
+          locale: 'en'
+        }
+
+        expect(IeducarStudentTransferPostingWorker).not_to receive(:perform_async)
+
+        post :create, params: params, xhr: true
+
+        expect(response).to have_http_status(:bad_request)
+        expect(ActiveSupport::JSON.decode(response.body)['error']).to include('transfer_date')
       end
     end
 
