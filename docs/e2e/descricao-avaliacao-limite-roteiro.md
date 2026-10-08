@@ -90,14 +90,15 @@ Telas envolvidas:
 - Oráculo do salvamento: URL de volta em `/avaliacoes` e a linha da avaliação, localizada pelo link de edição, com a data nova
 - A data original é restaurada no `afterEach`, também quando o teste falha ou estoura o tempo depois do primeiro salvamento
 
-#### CT-05: A edição de avaliação existente com descrição acima de 80 é recusada e mostra o aviso
-- **Dado que** o professor edita uma avaliação existente
+#### CT-05: A edição de avaliação existente com descrição acima de 80 é recusada sem o aviso de avaliação antiga
+- **Dado que** o professor edita uma avaliação existente com a descrição dentro do limite
 - **Quando** troca a descrição por um texto de 81 caracteres e salva
-- **Então** a alteração não é gravada, a mensagem de limite aparece e o aviso que sugere **Observações** é exibido sem impedir a edição
+- **Então** a alteração não é gravada, a mensagem de limite aparece no contador e o aviso de avaliação antiga não é exibido
 
 **Detalhes Técnicos:**
 - Mesmo caminho do CT-04, com `fill()` de 81 caracteres na Descrição
-- Oráculo: o aviso `A descrição desta avaliação tem mais de 80 caracteres. Recomendamos mover o texto para o campo Observações. O salvamento não é bloqueado enquanto a descrição não for alterada.` e o `.character-counter-message` com a mensagem do limite; o texto do servidor não aparece no topo nem abaixo do campo, e a frase `deve ter no máximo 80 caracteres` aparece uma vez no texto visível da tela
+- Oráculo: sem `.alert-warning` com `tem mais de 80 caracteres` e o `.character-counter-message` com a mensagem do limite; o texto do servidor não aparece no topo nem abaixo do campo, e a frase `deve ter no máximo 80 caracteres` aparece uma vez no texto visível da tela
+- O aviso amarelo mede a descrição gravada (`Avaliation#saved_description_over_limit_warning?`): a recusa não gravou o texto longo, então ele não aparece; quem orienta sobre o limite é o contador do campo
 - O valor no campo continua com 81 caracteres, sem truncamento
 - O contador continua em erro na tela re-renderizada: a descrição foi alterada pelo professor, então o limite vale
 - A edição reaberta mostra a descrição anterior: a alteração recusada não foi gravada
@@ -140,7 +141,7 @@ A sétima (o Registro de avaliações) fica declarada fora do roteiro.
 | Não é possível salvar uma nova avaliação com descrição acima de 80 caracteres | CT-03 (cadastro da turma), CT-06 (múltiplas turmas) |
 | Em avaliação existente, alterar data, peso ou notas salva sem exigir mudança na descrição | CT-04 (alteração de data em registro dentro do limite); CT-07 (registro acima do limite abre sem estado de erro) |
 | Em avaliação existente, alterar a descrição exige que ela fique dentro do limite | CT-05, CT-07 |
-| É exibido o aviso sugerindo o uso do campo Observações, sem bloquear o salvamento | CT-05, CT-07 |
+| É exibido o aviso sugerindo o uso do campo Observações, sem bloquear o salvamento | CT-07 (pulado quando a base demo não tem registro acima do limite) |
 | Em nenhum caso a descrição é truncada automaticamente pelo sistema | CT-02 (colagem), CT-03, CT-05 (o campo preserva o texto inteiro) |
 | O professor é orientado, na própria tela, a usar o campo Observações | CT-01, CT-06 (texto de ajuda) |
 | O Registro de avaliações continua exibindo descrições de até 80 caracteres | Fora do roteiro: o limite é garantido na origem, no cadastro, e o roteiro não cobre o relatório |

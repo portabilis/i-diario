@@ -295,7 +295,7 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
     });
   });
 
-  test.describe('CT-05: edição com descrição acima de 80 é recusada e mostra o aviso', () => {
+  test.describe('CT-05: edição com descrição acima de 80 é recusada sem o aviso de avaliação antiga', () => {
     let pendingDescriptionRestore = null;
 
     // Quando a recusa falha e a descrição longa chega a ser gravada, o afterEach devolve a descrição
@@ -320,7 +320,7 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       await expect(page).toHaveURL(/\/avaliacoes$/, { timeout: 15000 });
     });
 
-    test('recusa a alteração, exibe o aviso de Observações e mantém a descrição gravada', async ({
+    test('recusa a alteração, mantém a descrição gravada e não mostra o aviso de avaliação antiga', async ({
       page,
     }) => {
       const editPath = await openAvaliationEdit(page, withinLimit);
@@ -337,10 +337,11 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       await submitSave(page);
 
       await expect(descriptionField(page)).toHaveValue(longDescription());
-      await expect(overLimitWarning(page)).toHaveText(OVER_LIMIT_WARNING);
 
-      // A descrição re-renderizada foi alterada pelo professor: o contador continua em erro e é ele
-      // quem mostra a orientação sobre o limite; o texto do servidor não é repetido.
+      // A descrição re-renderizada foi alterada pelo professor, e o aviso amarelo mede a descrição
+      // gravada: como a recusa não gravou o texto longo, o aviso não aparece. Quem orienta sobre o
+      // limite é o contador do campo, em erro; o texto do servidor não é repetido.
+      await expect(overLimitWarning(page)).toHaveCount(0);
       await expectCounterOverLimit(page, 'avaliation_description', MAX_LENGTH + 1);
       await expect(page.locator('.alert-danger', { hasText: TOO_LONG })).toHaveCount(0);
       await expect(page.locator('.help-inline', { hasText: TOO_LONG })).toHaveCount(0);
