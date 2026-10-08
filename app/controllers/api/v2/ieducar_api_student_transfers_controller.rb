@@ -9,6 +9,7 @@ module Api
 
       def create
         validate_params!
+        transfer_date = parse_transfer_date!
 
         assignments = active_classroom_assignments
         raise ActiveRecord::RecordNotFound if assignments.empty?
@@ -18,7 +19,8 @@ module Api
             current_entity.id,
             student_id,
             classroom_id,
-            params[:callback_url]
+            params[:callback_url],
+            transfer_date
           )
         end
 
@@ -38,6 +40,16 @@ module Api
         return if missing.empty?
 
         raise InvalidParamsError, "Parâmetros obrigatórios: #{missing.join(', ')}"
+      end
+
+      # Opcional, mas validado aqui: data inválida vira 400 para quem chamou, em vez de estourar
+      # só no worker. ISO-8601 estrito evita ler "04/09/2026" como mês e dia trocados.
+      def parse_transfer_date!
+        return if params[:transfer_date].blank?
+
+        Date.iso8601(params[:transfer_date].to_s).iso8601
+      rescue ArgumentError
+        raise InvalidParamsError, 'transfer_date inválida: utilize o formato ISO-8601 (YYYY-MM-DD)'
       end
 
       def active_classroom_assignments
