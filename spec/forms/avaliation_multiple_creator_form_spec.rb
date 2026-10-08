@@ -31,12 +31,13 @@ RSpec.describe AvaliationMultipleCreatorForm, type: :form do
     end
   end
 
-  def build_form(test_date:, weight:, test_setting_id: test_setting.id)
+  def build_form(test_date:, weight:, test_setting_id: test_setting.id, test_setting_test_id: nil)
     described_class.new(
       'unity_id' => classroom.unity_id,
       'discipline_id' => discipline.id,
       'school_calendar_id' => school_calendar.id,
       'test_setting_id' => test_setting_id,
+      'test_setting_test_id' => test_setting_test_id,
       'description' => 'Prova',
       'weight' => weight,
       'avaliations_attributes' => {
@@ -169,6 +170,20 @@ RSpec.describe AvaliationMultipleCreatorForm, type: :form do
   it 'accepts a description exactly on the maximum length' do
     form = build_form(test_date: '10/03/2026', weight: '5')
     form.description = 'a' * Avaliation::DESCRIPTION_MAX_LENGTH
+
+    form.valid?
+
+    expect(form.errors[:description]).to be_empty
+  end
+
+  # Soma sem desmembramento esconde a Descrição: o valor escondido ainda vai no submit, então
+  # recusá-lo devolveria a tela sem nenhuma mensagem visível.
+  it 'does not enforce the limit when the description is not a field of the form' do
+    sum_test_setting = create(:test_setting_with_sum_calculation_type)
+    form = build_form(test_date: '10/03/2026', weight: '5',
+                      test_setting_id: sum_test_setting.id,
+                      test_setting_test_id: sum_test_setting.tests.first.id)
+    form.description = 'a' * 81
 
     form.valid?
 

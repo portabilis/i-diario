@@ -284,6 +284,33 @@ RSpec.describe Avaliation, type: :model do
         expect(avaliation.errors[:description]).to include(too_long_message)
       end
 
+      it 'does not enforce the limit when the description is not a field of the form' do
+        # Soma sem desmembramento: a Descrição não é o título da coluna nem é exigida, e o campo
+        # fica oculto no formulário. O valor escondido ainda vai no submit, então recusá-lo
+        # devolveria a tela sem nenhuma mensagem visível.
+        sum_test_setting = create(:test_setting_with_sum_calculation_type)
+        avaliation = build(:avaliation, :with_teacher_discipline_classroom,
+                           test_setting: sum_test_setting,
+                           test_setting_test: sum_test_setting.tests.first,
+                           description: 'a' * 81)
+
+        avaliation.valid?
+
+        expect(avaliation.errors[:description]).to be_empty
+      end
+
+      it 'enforces the limit when the sum calculation allows breaking up' do
+        breakable_test_setting = create(:test_setting_with_sum_calculation_type_that_allow_break_up)
+        avaliation = build(:avaliation, :with_teacher_discipline_classroom,
+                           test_setting: breakable_test_setting,
+                           test_setting_test: breakable_test_setting.tests.first,
+                           description: 'a' * 81)
+
+        avaliation.valid?
+
+        expect(avaliation.errors[:description]).to include(too_long_message)
+      end
+
       describe '#description_length_enforced?' do
         it 'is true for a new avaliation' do
           expect(build(:avaliation)).to be_description_length_enforced
