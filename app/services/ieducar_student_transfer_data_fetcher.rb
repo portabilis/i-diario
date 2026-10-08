@@ -5,9 +5,10 @@ class IeducarStudentTransferDataFetcher
 
   attr_reader :all_postings_sent
 
-  def initialize(student:, classroom:)
+  def initialize(student:, classroom:, transfer_date: nil)
     @student = student
     @classroom = classroom
+    @transfer_date = Date.iso8601(transfer_date.to_s) if transfer_date.present?
     @all_postings_sent = true
   end
 
@@ -33,12 +34,19 @@ class IeducarStudentTransferDataFetcher
 
   private
 
-  attr_reader :student, :classroom
+  attr_reader :student, :classroom, :transfer_date
 
-  # O diário não aceita lançamento com data futura, então etapa que ainda não começou não tem nota
-  # nem frequência. Enviá-la mandaria faltas = 0, que a contagem devolve para um período sem aulas.
+  # Etapa que começa depois da saída do aluno não pertence ao boletim de transferência. Sem lançamento,
+  # ela iria com faltas = 0; com lançamento, levaria a frequência registrada depois da saída, porque o
+  # aluno segue enturmado no diário até a próxima sincronização.
   def step_not_started?(step)
-    step.start_at.present? && step.start_at.to_date > Date.current
+    step.start_at.present? && step.start_at.to_date > reference_date
+  end
+
+  # O i-Educar aceita transferência com data retroativa, então a data de saída informada vale mais
+  # que o dia do processamento; sem ela, a transferência é tratada como de hoje.
+  def reference_date
+    @reference_date ||= transfer_date || Date.current
   end
 
   def steps
