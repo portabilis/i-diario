@@ -174,4 +174,15 @@ RSpec.describe AvaliationMultipleCreatorForm, type: :form do
 
     expect(form.errors[:description]).to be_empty
   end
+
+  # A mensagem `too_long` sai da tela antes do re-render: o contador do campo já informa o excesso.
+  it 'drops the too_long message that the field counter already shows' do
+    form = build_form(test_date: '10/03/2026', weight: '5')
+    form.description = 'a' * 81
+
+    form.valid?
+    form.dismiss_description_length_error
+
+    expect(form.errors[:description]).to be_empty
+  end
 end

@@ -9,6 +9,7 @@ Por isso a Descrição aceita no máximo 80 caracteres.
 O limite é de validação, não de bloqueio.
 O campo aceita o texto inteiro, digitado ou colado, e um contador `n/80` mostra quanto ele excede.
 Acima do limite, o contador fica vermelho e uma mensagem no próprio campo diz quantos caracteres passaram.
+Essa mensagem é a única orientação sobre o limite: o texto do servidor (`use o campo Observações`) não é repetido na tela.
 Quem bloqueia o salvamento é a validação do servidor.
 O campo não tem `maxlength`: o navegador cortaria o texto colado sem avisar.
 
@@ -67,7 +68,7 @@ Telas envolvidas:
 - Preenchimento com `fill()`: sem `maxlength`, o campo aceita os 81 caracteres pela interface
 - Antes de salvar, o contador já está em `81/80` com a mensagem do campo
 - Submit: `input[type=submit][value="Salvar"]`
-- Oráculo: `.alert-danger` com `Descrição deve ter no máximo 80 caracteres. Use o campo Observações para textos longos`, campo com os 81 caracteres e contador em erro na tela re-renderizada
+- Oráculo: sem `.alert-danger` nem `.help-inline` com `deve ter no máximo 80 caracteres. Use o campo Observações para textos longos`; a orientação sobre o limite aparece uma vez, no `.character-counter-message`, com os 81 caracteres preservados no campo
 - A URL após a falha é `/avaliacoes` (o `create` renderiza `:new`), por isso a URL **não** serve de oráculo aqui
 
 ### Edição de avaliação existente
@@ -96,7 +97,7 @@ Telas envolvidas:
 
 **Detalhes Técnicos:**
 - Mesmo caminho do CT-04, com `fill()` de 81 caracteres na Descrição
-- Oráculo: `.alert-danger` com a mensagem de limite **e** o aviso `A descrição desta avaliação tem mais de 80 caracteres. Recomendamos mover o texto para o campo Observações. O salvamento não é bloqueado enquanto a descrição não for alterada.`
+- Oráculo: o aviso `A descrição desta avaliação tem mais de 80 caracteres. Recomendamos mover o texto para o campo Observações. O salvamento não é bloqueado enquanto a descrição não for alterada.` e o `.character-counter-message` com a mensagem do limite; o texto do servidor não aparece no topo nem abaixo do campo
 - O valor no campo continua com 81 caracteres, sem truncamento
 - O contador continua em erro na tela re-renderizada: a descrição foi alterada pelo professor, então o limite vale
 - A edição reaberta mostra a descrição anterior: a alteração recusada não foi gravada
@@ -126,7 +127,7 @@ Telas envolvidas:
 - URL: `/avaliacoes/multiplas-turmas`
 - Campo: `#avaliation_multiple_creator_form_description`, sem `maxlength`, com contador `.character-counter` em `0/80` e `p.help-block` com o mesmo texto de ajuda
 - Submit: `input[type=submit][value="Salvar"]`, com 81 caracteres no campo
-- Oráculo: `.help-inline` com `deve ter no máximo 80 caracteres. Use o campo Observações para textos longos` dentro de `.control-group.avaliation_multiple_creator_form_description.error`, e a URL na rota de envio `/avaliacoes/criar-multiplas-turmas` (o `create_multiple_classrooms` renderiza `:multiple_classrooms` na falha, sem redirecionar)
+- Oráculo: sem `.help-inline` com `deve ter no máximo 80 caracteres. Use o campo Observações para textos longos`, `.character-counter-message` com a mensagem do limite e a URL na rota de envio `/avaliacoes/criar-multiplas-turmas` (o `create_multiple_classrooms` renderiza `:multiple_classrooms` na falha, sem redirecionar)
 - Nenhuma turma é marcada no formulário: o form não chega a gravar, e a contagem de avaliações da base não muda
 
 ## Autovalidação do roteiro

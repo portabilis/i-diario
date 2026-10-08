@@ -45,6 +45,14 @@ class AvaliationMultipleCreatorForm
     end
   end
 
+  # A Descrição é campo único do topo: o contador do campo já mostra o excesso, então a mensagem
+  # `too_long` do servidor sai da tela antes do re-render. A validação continua recusando o salvamento.
+  def dismiss_description_length_error
+    return unless description.to_s.length > Avaliation::DESCRIPTION_MAX_LENGTH
+
+    errors.delete(:description)
+  end
+
   def test_setting
     return if test_setting_id.blank?
 

@@ -165,6 +165,12 @@ class Avaliation < ApplicationRecord
     description.to_s.length > DESCRIPTION_MAX_LENGTH
   end
 
+  # O contador do campo já informa quantos caracteres passaram e orienta a usar Observações: repetir
+  # a mensagem `too_long` na tela duplicaria o aviso. A validação continua recusando o salvamento.
+  def dismiss_description_length_error
+    errors.delete(:description) if description_over_max_length?
+  end
+
   # Decisão de produto: a avaliação já gravada com texto longo continua salvando quando o professor
   # altera data, peso ou notas; só a edição da própria descrição exige o limite.
   def description_length_enforced?

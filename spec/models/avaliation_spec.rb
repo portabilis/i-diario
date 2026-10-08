@@ -312,6 +312,26 @@ RSpec.describe Avaliation, type: :model do
           expect(avaliation.description_over_max_length?).to be(true)
         end
       end
+
+      describe '#dismiss_description_length_error' do
+        it 'removes the too_long message that the field counter already shows' do
+          avaliation = build(:avaliation, :with_teacher_discipline_classroom, description: 'a' * 81)
+          avaliation.valid?
+
+          avaliation.dismiss_description_length_error
+
+          expect(avaliation.errors[:description]).to be_empty
+        end
+
+        it 'keeps the blank description error on a record within the limit' do
+          avaliation = build(:avaliation, :with_teacher_discipline_classroom, description: '')
+          avaliation.valid?
+
+          avaliation.dismiss_description_length_error
+
+          expect(avaliation.errors[:description]).to include('não pode ficar em branco')
+        end
+      end
     end
   end
 end

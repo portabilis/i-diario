@@ -431,8 +431,35 @@ RSpec.describe AvaliationsController, type: :controller do
 
     it 'enforces the limit when the description is edited' do
       entity.using_connection do
-        expect(submit_description("#{saved_description}b").errors[:description])
-          .to include('deve ter no máximo 80 caracteres. Use o campo Observações para textos longos')
+        avaliation = submit_description("#{saved_description}b")
+
+        expect(avaliation.reload.description).to eq(saved_description)
+        expect(avaliation.errors[:description]).to be_empty
+      end
+    end
+  end
+
+  # O servidor recusa a descrição acima do limite, mas a mensagem `too_long` não chega à tela: o
+  # contador do campo já mostra o excesso. O formulário re-renderizado não pode repetir o aviso.
+  describe '#create with an over-limit description' do
+    render_views
+
+    let(:over_limit_description) { 'a' * (Avaliation::DESCRIPTION_MAX_LENGTH + 116) }
+
+    it 'keeps the description out of the database and the length message out of the form' do
+      entity.using_connection do
+        post :create, params: { locale: 'pt-BR', avaliation: {
+          classroom_id: classroom.id,
+          discipline_id: discipline.id,
+          test_date: I18n.l(Time.zone.today),
+          description: over_limit_description,
+          grade_ids: classroom.grade_ids.join(',')
+        } }
+
+        expect(response).to have_http_status(:ok)
+        expect(response.body).to include(over_limit_description)
+        expect(response.body).not_to include('Use o campo Observações para textos longos')
+        expect(Avaliation.where(description: over_limit_description)).not_to exist
       end
     end
   end

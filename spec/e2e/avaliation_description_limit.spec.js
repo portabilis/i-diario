@@ -184,11 +184,14 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       await expectCounterOverLimit(page, 'avaliation_description', MAX_LENGTH + 1);
       await submitSave(page);
 
-      await expect(page.locator('.alert-danger', { hasText: TOO_LONG })).toBeVisible({
-        timeout: 15000,
-      });
       await expect(descriptionField(page)).toHaveValue(longDescription());
       await expectCounterOverLimit(page, 'avaliation_description', MAX_LENGTH + 1);
+
+      // A orientação sobre o limite sai uma vez só, na mensagem do contador: o texto do servidor
+      // não é repetido no topo nem abaixo do campo.
+      await expect(page.locator('.alert-danger', { hasText: TOO_LONG })).toHaveCount(0);
+      await expect(page.locator('.help-inline', { hasText: TOO_LONG })).toHaveCount(0);
+      await expect(fieldMessage(page, 'avaliation_description')).toHaveCount(1);
     });
   });
 
@@ -299,14 +302,15 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       await descriptionField(page).fill(longDescription());
       await submitSave(page);
 
-      await expect(page.locator('.alert-danger', { hasText: TOO_LONG })).toBeVisible({
-        timeout: 15000,
-      });
-      await expect(overLimitWarning(page)).toHaveText(OVER_LIMIT_WARNING);
       await expect(descriptionField(page)).toHaveValue(longDescription());
+      await expect(overLimitWarning(page)).toHaveText(OVER_LIMIT_WARNING);
 
-      // A descrição re-renderizada foi alterada pelo professor: o contador continua em erro.
+      // A descrição re-renderizada foi alterada pelo professor: o contador continua em erro e é ele
+      // quem mostra a orientação sobre o limite; o texto do servidor não é repetido.
       await expectCounterOverLimit(page, 'avaliation_description', MAX_LENGTH + 1);
+      await expect(page.locator('.alert-danger', { hasText: TOO_LONG })).toHaveCount(0);
+      await expect(page.locator('.help-inline', { hasText: TOO_LONG })).toHaveCount(0);
+      await expect(fieldMessage(page, 'avaliation_description')).toHaveCount(1);
 
       // A alteração não foi gravada: a edição reaberta mostra a descrição anterior.
       await page.goto(editPath);
@@ -333,8 +337,13 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       await submitSave(page);
 
       await expect(page).toHaveURL(/\/avaliacoes\/criar-multiplas-turmas$/);
-      await expect(page.locator(`.${groupClass}.error .help-inline`)).toHaveText(TOO_LONG);
       await expect(multipleDescriptionField(page)).toHaveValue(longDescription());
+      await expectCounterOverLimit(page, groupClass, MAX_LENGTH + 1);
+
+      // O texto do servidor não é repetido no topo nem abaixo do campo; o contador é quem orienta.
+      await expect(page.locator('.alert-danger', { hasText: TOO_LONG })).toHaveCount(0);
+      await expect(page.locator('.help-inline', { hasText: TOO_LONG })).toHaveCount(0);
+      await expect(fieldMessage(page, groupClass)).toHaveCount(1);
     });
   });
 
