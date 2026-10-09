@@ -4,9 +4,10 @@ on:
   push:
     branches:
       - main
-      - tc-gh-actions
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+
+  workflow_dispatch:
 
 jobs:
   default:
@@ -14,29 +15,28 @@ jobs:
 
     if: "! github.event.pull_request.draft"
 
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+    runs-on: [self-hosted, linux]
+    timeout-minutes: 45
 
     env:
       RAILS_ENV: test
 
     services:
       postgres:
-        image: postgres
+        image: postgres:18-alpine
         env:
           POSTGRES_USER: idiario
           POSTGRES_PASSWORD: idiario
           POSTGRES_DB: idiario_test
         ports:
           - 5432:5432
-        options:
-          --health-cmd pg_isready
+        options: --health-cmd pg_isready
           --health-interval 10s
           --health-timeout 5s
           --health-retries 3
 
       redis:
-        image: redis
+        image: redis:8-alpine
         ports:
           - 6379:6379
         options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 3
@@ -51,6 +51,8 @@ jobs:
       - name: Setup Ruby and install gems
         uses: ruby/setup-ruby@v1
         with:
+          # Versão do Ruby vem do .ruby-version; RubyGems e Bundler ficam
+          # pinados aqui para builds reproduzíveis.
           ruby-version: .ruby-version
           rubygems: "3.3.22"
           bundler: "2.4.22"
@@ -84,7 +86,7 @@ jobs:
 
     if: "! github.event.pull_request.draft"
 
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     timeout-minutes: 10
 
     steps:
