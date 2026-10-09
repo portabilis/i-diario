@@ -168,8 +168,10 @@ class IndividualizedEducationalPlansController < ApplicationController
 
     respond_to do |format|
       # HTML: mesmo formulário do preenchimento, em modo leitura.
+      # A pendente planejada e ainda não avaliada aparece na leitura como na edição (espelho).
       format.html do
         assign_display_fields
+        mirror_planning_into_evaluations
         set_form_options
       end
       # PDF: documento de impressão (flat), a partir do snapshot do plano vivo.

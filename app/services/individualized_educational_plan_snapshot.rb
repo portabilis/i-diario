@@ -96,7 +96,7 @@ class IndividualizedEducationalPlanSnapshot
             .merge('skills' => planned_skills(line))
             .merge(accommodations(line))
       },
-      'periodic_evaluations' => section_lines(periodic_evaluations, 'iep_periodic_evaluation_id') { |line|
+      'periodic_evaluations' => section_lines(periodic_evaluation_lines, 'iep_periodic_evaluation_id') { |line|
         line.slice('period_report', 'next_stage_adjustments')
             .merge('skills' => skill_evaluations(line))
       },
@@ -207,35 +207,76 @@ class IndividualizedEducationalPlanSnapshot
     }
   end
 
-  # Habilidade removida no formulário (ainda em memória) não entra; o espelho intocado e a
-  # habilidade dispensada da seção 5 tampouco (um não é conteúdo gravado, a outra saiu da avaliação).
+  # Habilidade removida no formulário (ainda em memória) não entra.
   def planned_skills(line)
     line.live_planned_skills.map do |skill|
       { 'iep_planned_skill_id' => skill.id, 'description' => skill.description }
     end
   end
 
+  # As gravadas (fora a dispensada, que saiu da avaliação) e, depois delas, as planejadas na
+  # seção 4 par que ainda não foram avaliadas, como pendentes: é o que a tela de edição mostra, e
+  # quem lê o documento precisa ver que há habilidade planejada sem avaliação. A dispensada conta
+  # como avaliada para esse cálculo, senão voltaria pendente no documento.
   def skill_evaluations(line)
-    line.live_skill_evaluations.reject(&:dismissed?).map do |skill|
-      {
-        'iep_skill_evaluation_id' => skill.id,
-        'iep_planned_skill_id' => skill.iep_planned_skill_id,
-        'description' => skill.description,
-        'status' => skill.status,
-        'from_planning' => skill.from_planning
-      }
-    end
+    evaluated = line.live_skill_evaluations
+    linked_ids = evaluated.map(&:iep_planned_skill_id).compact
+
+    evaluated.reject(&:dismissed?).map { |skill| skill_evaluation_row(skill) } +
+      pending_planned_skills(line, linked_ids).map { |skill| pending_skill_row(skill) }
+  end
+
+  def skill_evaluation_row(skill)
+    {
+      'iep_skill_evaluation_id' => skill.id,
+      'iep_planned_skill_id' => skill.iep_planned_skill_id,
+      'description' => skill.description,
+      'status' => skill.status,
+      'from_planning' => skill.from_planning
+    }
+  end
+
+  def pending_skill_row(skill)
+    { 'iep_skill_evaluation_id' => nil, 'iep_planned_skill_id' => skill.id, 'description' => skill.description,
+      'status' => nil, 'from_planning' => true }
+  end
+
+  def pending_planned_skills(line, linked_ids)
+    planning = curricular_plannings.detect { |candidate| line.paired_with?(candidate) }
+    return [] if planning.nil?
+
+    planning.live_planned_skills.reject { |skill| linked_ids.include?(skill.id) }
   end
 
   def curricular_plannings
-    plan.iep_curricular_plannings
-        .includes(:discipline, :knowledge_area, :iep_review_date, :iep_planned_skills,
-                  iep_curricular_planning_options: :iep_option)
+    @curricular_plannings ||= plan.iep_curricular_plannings
+                                  .includes(:discipline, :knowledge_area, :iep_review_date, :iep_planned_skills,
+                                            iep_curricular_planning_options: :iep_option).to_a
   end
 
   def periodic_evaluations
     plan.iep_periodic_evaluations
-        .includes(:discipline, :knowledge_area, :iep_review_date, iep_skill_evaluations: :iep_planned_skill)
+        .includes(:discipline, :knowledge_area, :iep_review_date, iep_skill_evaluations: :iep_planned_skill).to_a
+  end
+
+  # Linhas da seção 5 do documento: as gravadas e, para a linha da seção 4 que ainda não tem par,
+  # uma linha só com as habilidades pendentes. O objeto é avulso (não entra na associação do
+  # plano), então nunca é gravado.
+  def periodic_evaluation_lines
+    @periodic_evaluation_lines ||= begin
+      lines = periodic_evaluations
+      unevaluated = curricular_plannings.reject { |planning| lines.any? { |line| line.paired_with?(planning) } }
+
+      lines + unevaluated.map { |planning| pending_evaluation_for(planning) }
+    end
+  end
+
+  def pending_evaluation_for(planning)
+    IepPeriodicEvaluation.new(
+      individualized_educational_plan_id: planning.individualized_educational_plan_id,
+      iep_review_date: planning.iep_review_date, discipline: planning.discipline,
+      knowledge_area: planning.knowledge_area
+    )
   end
 
   def selected_option_descriptions(kind)

@@ -28,8 +28,24 @@
     return $list.find(ITEM).filter(function() { return !removed($(this)); });
   }
 
-  function descriptions($list) {
-    return liveItems($list).map(function() { return $.trim($(this).find('.iep-skill-input').val()); }).get();
+  // Texto "igual para o professor": sem diferença de maiúsculas, acentos e espaços repetidos. A
+  // mesma régua da validação do servidor (IepSkillDescription).
+  function normalized(text) {
+    return $.trim(text).replace(/\s+/g, ' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+
+  // Já existe na lista outro item (fora o que está em edição) com o mesmo texto?
+  function duplicated($list, text, $except) {
+    var wanted = normalized(text);
+
+    return liveItems($list).filter(function() {
+      return !($except && $except.is(this)) && normalized($(this).find('.iep-skill-input').val()) === wanted;
+    }).length > 0;
+  }
+
+  // Repetida não é descartada em silêncio: o texto fica no campo, com o aviso, até o usuário mudá-lo.
+  function warnDuplicate($list, show) {
+    $list.find('.iep-skill-add-warning').toggle(show);
   }
 
   function renumber($list) {
@@ -85,12 +101,21 @@
     var $list = $field.closest(LIST);
     var text = $.trim($field.val());
 
+    if (!text) {
+      if (finishEditing($list, '')) { $field.val(''); } // vazio devolve o item com o texto anterior
+      return;
+    }
+    if (duplicated($list, text, editingItem($list))) { warnDuplicate($list, true); return; }
+
+    warnDuplicate($list, false);
     if (finishEditing($list, text)) { $field.val(''); return; }
-    if (!text) { return; }
-    if (descriptions($list).indexOf(text) !== -1) { $field.val(''); return; } // já está na lista
 
     $list.data(PENDING_TEXT, text);
     $list.find('.iep-skill-add-line').first().trigger('click'); // cocoon insere o item
+  });
+
+  $(document).on('input', LIST + ' .iep-skill-add', function() {
+    warnDuplicate($(this).closest(LIST), false);
   });
 
   $(document).on('cocoon:after-insert', LIST, function(event, insertedItem) {

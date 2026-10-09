@@ -19,6 +19,7 @@ class IepSkillEvaluation < ApplicationRecord
   validates :position, presence: true, numericality: { only_integer: true }
   validates :status, inclusion: { in: IepSkillStatuses.list }, allow_nil: true
   validate :planned_skill_belongs_to_paired_planning
+  validate :description_unique_in_evaluation
 
   before_validation :mark_origin, on: :create
   before_validation :default_position
@@ -67,6 +68,22 @@ class IepSkillEvaluation < ApplicationRecord
 
   def blank_status_as_pending
     self.status = status.presence
+  end
+
+  # Mesma régua do JS da lista: a repetida é recusada ignorando maiúsculas, acentos e espaços. A
+  # dispensada fica de fora: ela não está na tabela, e o professor pode digitá-la de novo.
+  def description_unique_in_evaluation
+    return if description.blank? || dismissed? || iep_periodic_evaluation.nil?
+
+    return unless listed_siblings.any? { |skill| IepSkillDescription.same?(skill.description, description) }
+
+    errors.add(:description, :already_in_list)
+  end
+
+  def listed_siblings
+    iep_periodic_evaluation.iep_skill_evaluations.reject do |skill|
+      skill.equal?(self) || skill.marked_for_destruction? || skill.dismissed?
+    end
   end
 
   def default_position

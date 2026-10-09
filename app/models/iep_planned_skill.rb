@@ -13,10 +13,32 @@ class IepPlannedSkill < ApplicationRecord
 
   validates :description, presence: true
   validates :position, presence: true, numericality: { only_integer: true }
+  validate :description_unique_in_planning
 
   before_validation :default_position
+  # prepend: roda antes do nullify. A dispensa (lixeira da seção 5) só existe para a habilidade
+  # ainda planejada; sem a habilidade ela ficaria oculta para sempre como linha órfã.
+  before_destroy :destroy_dismissed_evaluations, prepend: true
 
   private
+
+  # Mesma régua do JS da lista: a repetida é recusada ignorando maiúsculas, acentos e espaços.
+  # Compara com as irmãs em memória para valer também nas linhas novas de um mesmo envio.
+  def description_unique_in_planning
+    return if description.blank? || iep_curricular_planning.nil?
+
+    return unless listed_siblings.any? { |skill| IepSkillDescription.same?(skill.description, description) }
+
+    errors.add(:description, :already_in_list)
+  end
+
+  def listed_siblings
+    iep_curricular_planning.iep_planned_skills.reject { |skill| skill.equal?(self) || skill.marked_for_destruction? }
+  end
+
+  def destroy_dismissed_evaluations
+    iep_skill_evaluations.select(&:dismissed?).each(&:destroy)
+  end
 
   # Posição omitida vai para o fim da lista em memória (a tela sempre envia, o console não).
   def default_position
