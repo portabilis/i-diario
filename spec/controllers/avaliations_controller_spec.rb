@@ -446,20 +446,45 @@ RSpec.describe AvaliationsController, type: :controller do
 
     let(:over_limit_description) { 'a' * (Avaliation::DESCRIPTION_MAX_LENGTH + 116) }
 
+    # O layout referencia os pacotes do webpack, que não são compilados no ambiente de teste.
+    # Sem isso a renderização estoura, o tratamento genérico de erro assume e a requisição
+    # redireciona antes de o formulário chegar à resposta.
+    before do
+      allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+      allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+    end
+
+    # Avaliação válida em todos os campos: a descrição é o único motivo possível de recusa.
+    let(:avaliation) { build(:avaliation, :with_teacher_discipline_classroom) }
+
+    def submit_description(description)
+      allow(controller).to receive(:current_teacher_id).and_return(avaliation.teacher_id)
+      allow(controller).to receive(:current_school_calendar).and_return(avaliation.school_calendar)
+
+      post :create, params: { locale: 'pt-BR', avaliation: {
+        test_setting_id: avaliation.test_setting_id, classroom_id: avaliation.classroom_id,
+        discipline_id: avaliation.discipline_id, test_date: I18n.l(avaliation.test_date),
+        description: description, grade_ids: avaliation.grade_ids.join(',')
+      } }
+    end
+
+    it 'saves the same avaliation when the description is within the limit' do
+      entity.using_connection do
+        description = 'a' * Avaliation::DESCRIPTION_MAX_LENGTH
+
+        expect { submit_description(description) }.to change(Avaliation, :count).by(1)
+        expect(response).to redirect_to(avaliations_path)
+      end
+    end
+
     it 'keeps the description out of the database and the length message out of the form' do
       entity.using_connection do
-        post :create, params: { locale: 'pt-BR', avaliation: {
-          classroom_id: classroom.id,
-          discipline_id: discipline.id,
-          test_date: I18n.l(Time.zone.today),
-          description: over_limit_description,
-          grade_ids: classroom.grade_ids.join(',')
-        } }
+        expect { submit_description(over_limit_description) }.not_to change(Avaliation, :count)
 
         expect(response).to have_http_status(:ok)
+        expect(assigns(:avaliation).errors.details[:description]).to eq([])
         expect(response.body).to include(over_limit_description)
         expect(response.body).not_to include('Use o campo Observações para textos longos')
-        expect(Avaliation.where(description: over_limit_description)).not_to exist
       end
     end
   end
