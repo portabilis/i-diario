@@ -16,7 +16,7 @@ jobs:
     if: "! github.event.pull_request.draft"
 
     runs-on: [self-hosted, linux]
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     env:
       RAILS_ENV: test
@@ -51,8 +51,8 @@ jobs:
       - name: Setup Ruby and install gems
         uses: ruby/setup-ruby@v1
         with:
-          # Versão do Ruby vem do .ruby-version e o Bundler do BUNDLED WITH do
-          # Gemfile.lock (fonte única no projeto).
+          # Versão do Ruby vem do .ruby-version; RubyGems e Bundler ficam
+          # pinados aqui para builds reproduzíveis.
           ruby-version: .ruby-version
           rubygems: "3.3.22"
           bundler: "2.4.22"
