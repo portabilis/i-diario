@@ -120,7 +120,59 @@ test.describe.serial('Plano Educacional Individualizado - habilidades entre as e
     await expect(objectivesField.locator('.iep-planning-field-toggle .fa-caret-down')).toBeVisible();
   });
 
-  test('CT-02: classificar, editar e incluir habilidade extra na etapa 5 é salvo na troca de etapa', async ({ page }) => {
+  test('CT-02: habilidade repetida é recusada com aviso, ignorando maiúsculas e acentos, também na edição', async ({ page }) => {
+    test.skip(!planPath, 'o rascunho não foi criado');
+    await openPlan(page, planPath);
+    await step(page, 4).click();
+
+    const list = pane(page, 4).locator('.iep-component-panel:visible .iep-skill-list');
+    const field = list.locator('.iep-skill-add');
+    const warning = list.locator('.iep-skill-add-warning');
+
+    // Só maiúsculas diferentes: recusada, o texto fica no campo e a lista não muda.
+    await field.fill('HABILIDADE E2E UM');
+    await field.press('Enter');
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveText('Esta habilidade já está na lista.');
+    await expect(warning).toHaveCSS('color', 'rgb(185, 74, 72)'); // vermelho, não o cinza do help-block
+    await expect(field).toHaveValue('HABILIDADE E2E UM');
+    await expect(list.locator('.iep-skill-item:visible')).toHaveCount(3);
+
+    // Voltar a digitar esconde o aviso; só o acento diferente também é recusado.
+    await field.fill('Habilidade E2E tres');
+    await expect(warning).toBeHidden();
+    await field.press('Enter');
+    await expect(warning).toBeVisible();
+    await expect(list.locator('.iep-skill-item:visible')).toHaveCount(3);
+    await field.fill('');
+
+    // Na edição, o item em edição não conta como repetido de si mesmo, mas os outros contam.
+    const edited = list.locator('.iep-skill-item', { hasText: 'Habilidade E2E dois' });
+    await edited.locator('.iep-skill-edit').click();
+    await expect(field).toHaveValue('Habilidade E2E dois');
+    await field.fill('habilidade e2e um');
+    await field.press('Enter');
+    await expect(warning).toBeVisible();
+    await expect(edited).toBeHidden(); // segue em edição
+    await field.fill('Habilidade E2E dois');
+    await field.press('Enter');
+    await expect(edited).toBeVisible();
+    await expect(list.locator('.iep-skill-item:visible .iep-skill-text'))
+      .toHaveText(['Habilidade E2E um', 'Habilidade E2E dois', 'Habilidade E2E três']);
+  });
+
+  test('CT-03: a visualização mostra as habilidades planejadas pendentes na etapa 5 antes de qualquer avaliação', async ({ page }) => {
+    test.skip(!planPath, 'o rascunho não foi criado');
+    await page.goto(planPath.replace(/\/(editar|edit)$/, ''));
+    await expect(page.locator('#left-panel')).toBeVisible({ timeout: 15000 });
+    await step(page, 5).click();
+
+    await expect(skillRows(page)).toHaveCount(3);
+    await expect(skillRows(page).locator('.iep-skill-badge-pending')).toHaveCount(3);
+    await expect(pane(page, 5).locator('.iep-skill-add')).toHaveCount(0);
+  });
+
+  test('CT-04: classificar, editar e incluir habilidade extra na etapa 5 é salvo na troca de etapa', async ({ page }) => {
     test.skip(!planPath, 'o rascunho não foi criado');
     await openPlan(page, planPath);
     await step(page, 5).click();
@@ -164,7 +216,7 @@ test.describe.serial('Plano Educacional Individualizado - habilidades entre as e
     await expect(skillRows(page)).toHaveCount(4);
   });
 
-  test('CT-03: excluir na etapa 5 uma habilidade ainda planejada a dispensa, sem voltar nem mexer na etapa 4', async ({ page }) => {
+  test('CT-05: excluir na etapa 5 uma habilidade ainda planejada a dispensa, sem voltar nem mexer na etapa 4', async ({ page }) => {
     test.skip(!planPath, 'o rascunho não foi criado');
     await openPlan(page, planPath);
     await step(page, 5).click();
@@ -181,7 +233,7 @@ test.describe.serial('Plano Educacional Individualizado - habilidades entre as e
     await expect(skillRows(page)).toHaveCount(3);
   });
 
-  test('CT-04: remover as habilidades na etapa 4 sinaliza as já avaliadas na etapa 5, com lixeira', async ({ page }) => {
+  test('CT-06: remover as habilidades na etapa 4 sinaliza as já avaliadas na etapa 5, com lixeira', async ({ page }) => {
     test.skip(!planPath, 'o rascunho não foi criado');
     await openPlan(page, planPath);
     await step(page, 4).click();
@@ -203,7 +255,7 @@ test.describe.serial('Plano Educacional Individualizado - habilidades entre as e
     await expect(skillRows(page).locator('.iep-skill-badge-pending:visible')).toHaveCount(2);
   });
 
-  test('CT-05: excluir o PEI pela listagem', async ({ page }) => {
+  test('CT-07: excluir o PEI pela listagem', async ({ page }) => {
     test.skip(!planPath, 'o rascunho não foi criado');
     await page.goto(INDEX_PATH);
     await expect(page.locator('#left-panel')).toBeVisible({ timeout: 15000 });

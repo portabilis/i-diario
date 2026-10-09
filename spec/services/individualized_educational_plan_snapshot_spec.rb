@@ -293,6 +293,44 @@ RSpec.describe IndividualizedEducationalPlanSnapshot, type: :service do
     end
   end
 
+  # O documento mostra o que a tela de edição mostra: a planejada ainda não avaliada sai pendente.
+  describe 'planned skills not evaluated yet' do
+    let(:plan) { create(:individualized_educational_plan) }
+    let(:review_date) { create(:iep_review_date, iep: plan, review_date: Date.current) }
+    let(:discipline) { create(:discipline, description: 'Matemática') }
+    let(:planning) { create(:iep_curricular_planning, iep: plan, iep_review_date: review_date, discipline: discipline) }
+
+    it 'appends them as pending to the section 5 line, after the evaluated ones, skipping the dismissed' do
+      evaluated = create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Avaliada', position: 1)
+      dismissed = create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Dispensada', position: 2)
+      pending = create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Pendente', position: 3)
+      evaluation = create(:iep_periodic_evaluation, iep: plan, iep_review_date: review_date, discipline: discipline)
+      create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation, iep_planned_skill: evaluated,
+                                    description: 'Avaliada', status: IepSkillStatuses::IN_PROGRESS, position: 1)
+      create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation, iep_planned_skill: dismissed,
+                                    description: 'Dispensada', position: 2, dismissed: '1')
+
+      line = described_class.build(plan, student_data: {})['periodic_evaluations'].first
+
+      expect(line['skills'].map { |skill| [skill['description'], skill['status'], skill['iep_planned_skill_id']] })
+        .to eq([['Avaliada', 'in_progress', evaluated.id], ['Pendente', nil, pending.id]])
+      expect(line['skills'].last).to include('iep_skill_evaluation_id' => nil, 'from_planning' => true)
+    end
+
+    it 'adds a section 5 line with every skill pending for a section 4 line not evaluated at all' do
+      create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Uma', position: 1)
+      create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Duas', position: 2)
+
+      lines = described_class.build(plan, student_data: {})['periodic_evaluations']
+
+      expect(lines.size).to eq(1)
+      expect(lines.first).to include('iep_periodic_evaluation_id' => nil, 'component_name' => 'Matemática',
+                                     'review_number' => 1, 'period_report' => nil)
+      expect(lines.first['skills'].map { |skill| [skill['description'], skill['status']] }).to eq([['Uma', nil], ['Duas', nil]])
+      expect(IepPeriodicEvaluation.count).to eq(0)
+    end
+  end
+
   describe '.planned_skills_from' do
     it 'reads the skills list of the current format' do
       skills = [{ 'iep_planned_skill_id' => 1, 'description' => 'Uma' }]

@@ -114,10 +114,13 @@ RSpec.describe 'PEI snapshot round-trip', type: :service do
     restored_planning = restored.iep_curricular_plannings.first
     restored_evaluation = restored.iep_periodic_evaluations.first
     expect(restored_planning.iep_planned_skills.map(&:description)).to eq(%w[Observar Registrar])
+    # "Registrar" ainda não foi avaliada: entra na versão como pendente, ligada à planejada restaurada.
     expect(restored_evaluation.iep_skill_evaluations.map { |skill| [skill.description, skill.status, skill.from_planning] })
-      .to eq([['Observar', 'acquired', true], ['Extra', nil, false]])
+      .to eq([['Observar', 'acquired', true], ['Extra', nil, false], ['Registrar', nil, true]])
     expect(restored_evaluation.iep_skill_evaluations.first.iep_planned_skill_id)
       .to eq(restored_planning.iep_planned_skills.first.id)
+    expect(restored_evaluation.iep_skill_evaluations.last.iep_planned_skill_id)
+      .to eq(restored_planning.iep_planned_skills.last.id)
     expect(restored_evaluation.planning).to equal(restored_planning)
   end
 end

@@ -55,6 +55,7 @@ function listHtml(items) {
               <li class="hidden iep-skill-template"><a class="iep-skill-add-line" href="#">add</a></li>
             </ul>
             <input type="text" class="iep-skill-add">
+            <span class="iep-skill-add-warning" style="display: none;">Esta habilidade já está na lista.</span>
           </div>
         </div>
       </div>
@@ -124,12 +125,31 @@ describe('adding a skill', () => {
     expect($field.val()).toBe('');
   });
 
-  it('ignores an empty text and a text already in the list', () => {
+  it('ignores an empty text', () => {
     pressEnter($('.iep-skill-add').val('   '));
-    pressEnter($('.iep-skill-add').val('Segunda'));
 
     expect(items().length).toBe(2);
-    expect($('.iep-skill-add').val()).toBe('');
+    expect($('.iep-skill-add-warning').css('display')).toBe('none');
+  });
+
+  // Repetida é comparada sem maiúsculas, acentos e espaços repetidos, e não é descartada em
+  // silêncio: o texto fica no campo com o aviso, que some quando o usuário volta a digitar.
+  it('refuses a text already in the list, ignoring case, accents and spaces, keeping it with a warning', () => {
+    const $field = $('.iep-skill-add');
+
+    ['Segunda', ' SEGUNDA ', 'ségunda', 'Primeira   '].forEach((text) => {
+      pressEnter($field.val(text));
+
+      expect(items().length).toBe(2);
+      expect($field.val()).toBe(text);
+      expect($('.iep-skill-add-warning').css('display')).not.toBe('none');
+    });
+
+    $field.val('Terceira').trigger('input');
+    expect($('.iep-skill-add-warning').css('display')).toBe('none');
+
+    pressEnter($field);
+    expect(items().length).toBe(3);
   });
 
   // O handler da linha de componente (form.js), delegado ao document, não pode ver estes eventos.
@@ -177,6 +197,24 @@ describe('editing a skill', () => {
     expect($field.val()).toBe('');
     expect(items().map(function() { return $(this).find('.iep-skill-text').text(); }).get())
       .toEqual(['Primeira editada', 'Segunda']);
+  });
+
+  it('refuses the text of another item while editing and keeps the item in edition', () => {
+    const $item = $('.iep-skill-item').first();
+    const $field = $('.iep-skill-add');
+
+    $item.find('.iep-skill-edit').trigger('click');
+    pressEnter($field.val('segunda'));
+
+    expect($field.val()).toBe('segunda');
+    expect($('.iep-skill-add-warning').css('display')).not.toBe('none');
+    expect($item.hasClass('iep-skill-editing')).toBe(true);
+    expect($item.find('.iep-skill-input').val()).toBe('Primeira');
+
+    // O próprio texto do item em edição não conta como repetido.
+    pressEnter($field.val('PRIMEIRA'));
+    expect($item.hasClass('iep-skill-editing')).toBe(false);
+    expect($item.find('.iep-skill-text').text()).toBe('PRIMEIRA');
   });
 
   it('restores the previous text when the field is confirmed empty', () => {

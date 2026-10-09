@@ -125,15 +125,33 @@ RSpec.describe IepSkillEvaluation, type: :model do
     end
 
     it 'is false once classified, edited, extra or saved' do
+      # A gravada vem primeiro: as demais, só construídas, repetem o texto e não passam pela validação.
+      saved = create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation_line, iep_planned_skill: planned_skill,
+                                            description: 'Planejada', status: nil)
       classified = evaluation_line.iep_skill_evaluations.build(iep_planned_skill: planned_skill,
                                                                description: 'Planejada',
                                                                status: IepSkillStatuses::ACQUIRED)
       edited = evaluation_line.iep_skill_evaluations.build(iep_planned_skill: planned_skill, description: 'Editada')
       extra = evaluation_line.iep_skill_evaluations.build(description: 'Planejada')
-      saved = create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation_line, iep_planned_skill: planned_skill,
-                                            description: 'Planejada', status: nil)
 
       expect([classified, edited, extra, saved].map(&:untouched_mirror?)).to eq([false, false, false, false])
+    end
+  end
+
+  # Mesma régua do JS da tabela; a dispensada fica de fora (não está na tabela e pode ser redigitada).
+  describe 'description unique in the evaluation' do
+    it 'rejects the same text ignoring case, accents and spaces, except against a dismissed skill' do
+      create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation_line, description: 'Ler palavras')
+      create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation_line, description: 'Escrever o nome',
+                                    dismissed: '1')
+      evaluation_line.reload
+
+      duplicate = evaluation_line.iep_skill_evaluations.build(description: ' LER  PALAVRÁS ')
+      redone = evaluation_line.iep_skill_evaluations.build(description: 'Escrever o nome')
+
+      expect(duplicate).not_to be_valid
+      expect(duplicate.errors[:description]).to eq(['já está na lista'])
+      expect(redone).to be_valid
     end
   end
 

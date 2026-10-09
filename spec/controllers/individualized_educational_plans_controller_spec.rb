@@ -1111,6 +1111,23 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
       expect(assigns(:individualized_educational_plan).characterization).to eq('Perfil')
     end
 
+    # A leitura mostra a pendente planejada como a edição, sem gravar nada.
+    it 'mirrors the planned skills not evaluated yet into section 5 of the read-only form' do
+      plan = create(:individualized_educational_plan, year: Date.current.year)
+      review = create(:iep_review_date, iep: plan, review_date: Date.current)
+      planning = create(:iep_curricular_planning, iep: plan, iep_review_date: review)
+      create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Planejada')
+      create(:student_enrollment_classroom,
+             student_enrollment: create(:student_enrollment, student: plan.student),
+             classrooms_grade: create(:classrooms_grade, classroom: classroom))
+
+      get :show, params: { locale: 'pt-BR', id: plan.id }
+
+      evaluations = assigns(:individualized_educational_plan).iep_periodic_evaluations
+      expect(evaluations.map { |line| line.iep_skill_evaluations.map(&:description) }).to eq([['Planejada']])
+      expect(IepPeriodicEvaluation.count).to eq(0)
+    end
+
     it 'does not open an archived plan' do
       plan = create(:individualized_educational_plan, year: Date.current.year)
       create(:student_enrollment_classroom,
