@@ -100,6 +100,16 @@ RSpec.describe 'avaliations/_form', type: :view do
     expect(rendered_description_input['data-character-limit-allow-saved-value']).to eq('false')
   end
 
+  # O campo oculto na renderização pode voltar a aparecer na tela, e o registro novo segue o limite.
+  it 'does not accept an over-limit value as saved on a new avaliation with the description hidden' do
+    allow(avaliation).to receive(:description_is_form_field?).and_return(false)
+    assign_form_options(avaliation, [record_test_setting])
+
+    render partial: 'avaliations/form'
+
+    expect(rendered_description_input['data-character-limit-allow-saved-value']).to eq('false')
+  end
+
   context 'when the avaliation is persisted' do
     let(:avaliation) { create(:avaliation, :with_teacher_discipline_classroom) }
 

@@ -67,7 +67,8 @@
                     hint: t('.description_hint', count: Avaliation::DESCRIPTION_MAX_LENGTH),
                     input_html: { data: {
                       character_limit: Avaliation::DESCRIPTION_MAX_LENGTH,
-                      character_limit_allow_saved_value: !@avaliation.description_length_enforced?
+                      character_limit_allow_saved_value: @avaliation.persisted? &&
+                        !@avaliation.description_length_enforced?
                     } } %>
       </div>
 
