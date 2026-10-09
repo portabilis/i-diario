@@ -400,4 +400,67 @@ RSpec.describe AvaliationsController, type: :controller do
       end
     end
   end
+
+  # A avaliação já gravada acima do limite continua salvando quando o professor muda outros campos:
+  # o formulário reenvia a descrição como está, e a atribuição localizada não pode marcá-la como
+  # alterada.
+  describe '#update with a saved description over the limit' do
+    let(:saved_description) { 'a' * (Avaliation::DESCRIPTION_MAX_LENGTH + 12) }
+
+    # Envia o formulário de edição com a data gravada e a descrição informada.
+    def submit_description(description)
+      avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+      avaliation.update_column(:description, saved_description)
+      allow(controller).to receive(:resource).and_return(avaliation)
+
+      patch :update, params: { locale: 'pt-BR', id: avaliation.id, avaliation: {
+        test_date: I18n.l(avaliation.test_date), description: description,
+        grade_ids: avaliation.grade_ids.join(',')
+      } }
+      assigns(:avaliation)
+    end
+
+    it 'keeps the description untouched and valid when it is submitted unchanged' do
+      entity.using_connection do
+        avaliation = submit_description(saved_description)
+
+        expect(avaliation.description_changed?).to be(false)
+        expect(avaliation.errors[:description]).to be_empty
+      end
+    end
+
+    it 'enforces the limit when the description is edited' do
+      entity.using_connection do
+        avaliation = submit_description("#{saved_description}b")
+
+        expect(avaliation.reload.description).to eq(saved_description)
+        expect(avaliation.errors[:description]).to be_empty
+      end
+    end
+  end
+
+  # O servidor recusa a descrição acima do limite, mas a mensagem `too_long` não chega à tela: o
+  # contador do campo já mostra o excesso. O formulário re-renderizado não pode repetir o aviso.
+  describe '#create with an over-limit description' do
+    render_views
+
+    let(:over_limit_description) { 'a' * (Avaliation::DESCRIPTION_MAX_LENGTH + 116) }
+
+    it 'keeps the description out of the database and the length message out of the form' do
+      entity.using_connection do
+        post :create, params: { locale: 'pt-BR', avaliation: {
+          classroom_id: classroom.id,
+          discipline_id: discipline.id,
+          test_date: I18n.l(Time.zone.today),
+          description: over_limit_description,
+          grade_ids: classroom.grade_ids.join(',')
+        } }
+
+        expect(response).to have_http_status(:ok)
+        expect(response.body).to include(over_limit_description)
+        expect(response.body).not_to include('Use o campo Observações para textos longos')
+        expect(Avaliation.where(description: over_limit_description)).not_to exist
+      end
+    end
+  end
 end
