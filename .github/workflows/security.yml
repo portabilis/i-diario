@@ -14,7 +14,7 @@ jobs:
     if: "! github.event.pull_request.draft"
 
     runs-on: [self-hosted, linux]
-    timeout-minutes: 10
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -45,7 +45,7 @@ jobs:
     if: "! github.event.pull_request.draft"
 
     runs-on: [self-hosted, linux]
-    timeout-minutes: 10
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
