@@ -98,6 +98,23 @@ form.smart-form .control-group.error label{
   color: #b94a48;
 }
 
+.character-counter {
+  margin-top: 4px;
+  color: #777;
+  text-align: right;
+}
+
+.character-counter.character-counter-over,
+.character-counter-message {
+  color: #b94a48;
+}
+
+form.smart-form input.character-counter-field-over,
+form.smart-form textarea.character-counter-field-over {
+  border: 1px solid #b94a48;
+  background-color: #fff0f0;
+}
+
 abbr {
   color: #b94a48;
 }
