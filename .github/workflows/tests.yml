@@ -16,7 +16,7 @@ jobs:
     if: "! github.event.pull_request.draft"
 
     runs-on: [self-hosted, linux]
-    # No runner self-hosted a suíte leva de 30 a 36 minutos, e o job inteiro passa de 40; com 45 a
+    # No runner self-hosted a suíte leva de 30 a 36 minutos, e o job inteiro chega a 40; com 45 a
     # folga ficava menor que a variação entre runners.
     timeout-minutes: 60
 
@@ -80,7 +80,7 @@ jobs:
           " > config/secrets.yml
 
       # Banco descartável de CI: durabilidade desligada para a escrita em disco não pesar na suíte.
-      # Os três parâmetros são de contexto sighup, aplicados pelo pg_reload_conf sem reiniciar.
+      # O pg_reload_conf aplica os três sem reiniciar o servidor, para as conexões abertas depois.
       - name: Tune Postgres for CI
         run: |
           docker exec ${{ job.services.postgres.id }} psql -U idiario -d idiario_test \
