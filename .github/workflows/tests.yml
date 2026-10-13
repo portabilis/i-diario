@@ -77,6 +77,16 @@ jobs:
               REDIS_MODE: 'standalone'
           " > config/secrets.yml
 
+      # Banco descartável de CI: durabilidade desligada para a escrita em disco não pesar na suíte.
+      # Os três parâmetros são de contexto sighup, aplicados pelo pg_reload_conf sem reiniciar.
+      - name: Tune Postgres for CI
+        run: |
+          docker exec ${{ job.services.postgres.id }} psql -U idiario -d idiario_test \
+            -c "ALTER SYSTEM SET fsync = off" \
+            -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "SELECT pg_reload_conf()"
+
       - name: Migrate
         run: |
           RAILS_ENV=test bundle exec rake db:migrate
