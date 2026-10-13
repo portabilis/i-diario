@@ -12,19 +12,14 @@ ARG BUNDLER_VERSION=2.4.22
 ENV APP_PATH /app
 ENV BUNDLE_PATH /box
 
-# Fora de suporte, o bullseye sai dos mirrors principais para o archive.debian.org
-# em data não anunciada — build com cache de layer não percebe, build do zero quebra
-# no apt-get update. A cascata cobre os três estados possíveis (mirrors servindo tudo;
-# archive sem o bullseye-security; archive completo), então o build não depende de
-# qual deles é o do dia.
-RUN set -e; \
-    if ! apt-get update -qq; then \
-      sed -i 's|http://deb.debian.org|http://archive.debian.org|g' /etc/apt/sources.list; \
-      echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99archive; \
-      apt-get update -qq --allow-releaseinfo-change \
-        || { sed -i '/-security/d' /etc/apt/sources.list; \
-             apt-get update -qq --allow-releaseinfo-change; }; \
-    fi
+# Fora de suporte, o bullseye sai dos mirrors principais (deb.debian.org) para o
+# archive.debian.org aos poucos: o índice continua sendo servido enquanto pacotes já
+# referenciados por ele respondem 404, então o build do zero falha no apt-get install.
+# Apontar direto para o archive dá um estado só, completo (main, -updates e -security).
+# O Release do archive pode ter Valid-Until vencido, por isso a checagem fica desligada.
+RUN sed -i 's|http://deb.debian.org|http://archive.debian.org|g' /etc/apt/sources.list \
+    && echo 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99archive \
+    && apt-get update -qq
 RUN apt-get install -y \
     build-essential \
     git \
