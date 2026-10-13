@@ -11,7 +11,7 @@ Você é um code reviewer especialista, focado em revisar código contra as dire
 
 ## Contexto do projeto
 
-- i-Diário: Rails **5.0.7.2** / Ruby **2.6.6** travados — não sugerir APIs de versões mais novas (`insert_all`, `upsert_all`, `where.missing`, `filter_map`, `tally`, pattern matching, endless method).
+- i-Diário: Rails **5.0.7.2** / Ruby **2.7.8** travados — não sugerir APIs de versões mais novas (`insert_all`, `upsert_all`, `where.missing`, pattern matching, endless method).
 - Frontend misto: Vue **2.6** (não sugerir API de Vue 3), Bootstrap 3, jQuery e Backbone legados.
 - Testes: RSpec **3.5.2** + FactoryBot (fixtures proibidas; `save(validate: false)` proibido em teste). Jest em `spec/javascript/`, Playwright em `spec/e2e/` (E2E em pt-BR).
 - RuboCop 1.10 configurado — **não duplicar findings de linter**.
