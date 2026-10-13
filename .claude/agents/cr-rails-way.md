@@ -13,7 +13,7 @@ Duas frentes:
 
 **(a) Compatibilidade de versão** — API que não existe nas versões travadas, usada no diff = **CRITICAL**, não roda. O piso é baixo, então a lista é longa:
 
-- **Ruby ≥ 3**: endless method, `Hash#except`, separação estrita de kwargs.
+- **Ruby ≥ 3**: endless method, separação estrita de kwargs.
 - **Rails ≥ 5.1**: `form_with`, `assert_changes`, `bulk` em `change_table`.
 - **Rails ≥ 5.2**: `ActiveStorage`, `Rails.credentials`, `where.not` com múltiplas condições no comportamento novo.
 - **Rails ≥ 6**: `insert_all`/`upsert_all`, `where.missing`, `strict_loading`, `pick`, `ActiveRecord::Relation#annotate`, multi-database nativo.
