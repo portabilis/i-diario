@@ -11,7 +11,7 @@ Você é um analista especialista em cobertura de testes para revisão de pull r
 
 ## Contexto do projeto
 
-- i-Diário: Rails 5.0.7.2 / Ruby 2.6.6 travados; **RSpec 3.5.2** + FactoryBot; SimpleCov; DatabaseCleaner.
+- i-Diário: Rails 5.0.7.2 / Ruby 2.7.8 travados; **RSpec 3.5.2** + FactoryBot; SimpleCov; DatabaseCleaner.
 - **Fixtures proibidas** — todo dado de teste via FactoryBot. **`save(validate: false)` proibido em teste** para "fazer passar" — o setup é que deve ser corrigido. Ambas as regras estão no CLAUDE.md, seção *Testing*.
 - **Idioma**: testes unitários (RSpec, Jest) em **inglês** (`it`, `describe`, `context`), comentários em português; **E2E (Playwright, `spec/e2e/`) em português**, para leitura do time todo. Teste unitário escrito em português é finding de convenção.
 - Probes read-only, **sempre em Docker** (regra do CLAUDE.md):
