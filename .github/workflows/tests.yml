@@ -55,6 +55,13 @@ jobs:
           bundler: "2.4.22"
           bundler-cache: true
 
+      # Os specs que renderizam templates EJS (gem ejs) rodam pelo ExecJS, que precisa de um
+      # runtime JavaScript na máquina; o runner self-hosted não traz Node.
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
       - name: Configure database
         run: cp config/database.sample.yml config/database.yml
 
