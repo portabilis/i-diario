@@ -81,6 +81,38 @@ RSpec.describe ApplicationController do
     end
   end
 
+  context 'generic filter' do
+    subject(:filtered) { ApplicationController.apply_filter_scopes(ApplicationController.new, scope, filters) }
+
+    let(:scope) { LearningObjectivesAndSkill.all }
+
+    # O literal fica escrito no spec de propósito: o handler JS do select2 usa o mesmo valor,
+    # e é este exemplo que acusa se a constante mudar sem o front acompanhar.
+    context 'with the select2 empty option' do
+      let(:filters) { { 'by_step' => 'empty' } }
+
+      it 'does not filter by it' do
+        expect(filtered.to_sql).to eq(scope.to_sql)
+      end
+    end
+
+    context 'with the select2 empty option and another filter' do
+      let(:filters) { { 'by_step' => 'empty', 'by_grade' => 'first_year' } }
+
+      it 'keeps applying the other filter' do
+        expect(filtered.to_sql).to eq(scope.by_grade('first_year').to_sql)
+      end
+    end
+
+    context 'with a regular value' do
+      let(:filters) { { 'by_step' => 'child_school' } }
+
+      it 'applies the filter' do
+        expect(filtered.to_sql).to eq(scope.by_step('child_school').to_sql)
+      end
+    end
+  end
+
   context 'email validation for notifications' do
     application = ApplicationController.new
 
