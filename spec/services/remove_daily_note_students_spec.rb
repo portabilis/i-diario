@@ -146,7 +146,7 @@ RSpec.describe RemoveDailyNoteStudents, type: :service do
       end
 
       context 'and both rows are discarded' do
-        let!(:kept_daily_note_student) {
+        let!(:second_discarded_daily_note_student) {
           create(
             :daily_note_student,
             daily_note: daily_note,
