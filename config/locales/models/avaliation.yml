@@ -47,6 +47,8 @@ pt-BR:
               weight:
                 cant_be_greater_than: "não pode ser maior que %{value}"
                 cannot_be_changed_with_daily_notes: "não pode ser alterado pois já existem notas lançadas"
+              description:
+                too_long: "deve ter no máximo %{count} caracteres. Use o campo Observações para textos longos"
               grades:
                 should_be_in_test_setting: 'devem estar na configuração de avaliação'
                 discipline_not_in_grades: 'As séries selecionadas não possuem esta disciplina na grade curricular.'

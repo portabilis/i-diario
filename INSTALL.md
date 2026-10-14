@@ -48,7 +48,7 @@ Aguarde a instalação finalizar até algo similar aparecer na tela:
 
 ```log
 idiario-puma             | * Puma version: 6.5.0 ("Sky's Version")
-idiario-puma             | * Ruby version: ruby 2.6.6p146 (2020-03-31 revision 67876) [x86_64-linux]
+idiario-puma             | * Ruby version: ruby 2.7.8p225 (2023-03-30 revision 1f4d455848) [x86_64-linux]
 idiario-puma             | *  Min threads: 0
 idiario-puma             | *  Max threads: 5
 idiario-puma             | *  Environment: development
@@ -107,11 +107,11 @@ echo 'eval "$(rbenv init -)"' >> ~/.bashrc
 source ~/.bashrc
 ```
 
-Instale e configure o Ruby, garanta que a versão exibida ao final é a `2.6.6`:
+Instale e configure o Ruby, garanta que a versão exibida ao final é a `2.7.8`:
 
 ```bash
-RUBY_CONFIGURE_OPTS="--with-openssl-dir=/opt/openssl-1.1" rbenv install 2.6.6
-rbenv global 2.6.6
+RUBY_CONFIGURE_OPTS="--with-openssl-dir=/opt/openssl-1.1" rbenv install 2.7.8
+rbenv global 2.7.8
 source ~/.bashrc
 ruby -v
 ```
