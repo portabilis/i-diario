@@ -133,7 +133,7 @@ docker-compose exec puma bundle exec rake -T
 - `/app/assets/` - Frontend assets (JS, CSS, images)
 
 ### Key Technologies
-- **Ruby 2.6.6** with **Rails 5.0.7.2**
+- **Ruby 2.7.8** with **Rails 5.0.7.2**
 - **PostgreSQL 16** with structure.sql (not schema.rb)
 - **Sidekiq** for background processing
 - **Redis 7** for caching and job queues
@@ -143,16 +143,16 @@ docker-compose exec puma bundle exec rake -T
 - **jQuery** and **Backbone.js** (legacy frontend)
 - **Docker Compose** for development environment
 
-### Restrições da stack (Ruby 2.6.6 / Rails 5.0.7.2)
+### Restrições da stack (Ruby 2.7.8 / Rails 5.0.7.2)
 
 A stack é antiga: sintaxe e API modernas de Ruby/Rails **não rodam aqui**. Antes de usar um recurso recente, conferir a versão em que ele entrou.
 
-**Ruby 2.6 não tem:**
-- `filter_map`, `tally`, parâmetros numerados (`_1`, `_2`), pattern matching (`case/in`), argument forwarding (`...`) — todos Ruby 2.7
+**Ruby 2.7 não tem:**
 - Endless method (`def valor = 42`) — Ruby 3.0
 - Shorthand de hash (`{ classroom:, teacher: }`) — Ruby 3.1
 - `Data.define` — Ruby 3.2
-- Disponíveis e válidos: `&.`, `then`/`yield_self`, `Array#difference`/`#union`, `Hash#transform_keys`
+- Pattern matching (`case/in`) existe no 2.7, mas é experimental e emite aviso: não usar
+- Disponíveis e válidos: `&.`, `then`/`yield_self`, `Array#difference`/`#union`, `Hash#transform_keys`, `filter_map`, `tally`, parâmetros numerados (`_1`, `_2`), argument forwarding (`...`)
 
 **Rails 5.0 não tem:**
 - `insert_all` / `upsert_all` / `pick` — Rails 6.0
@@ -161,7 +161,7 @@ A stack é antiga: sintaxe e API modernas de Ruby/Rails **não rodam aqui**. Ant
 - **Autoloader clássico, não Zeitwerk:** o nome do arquivo precisa casar com a constante, e `require` de código de `app/` quebra o reload — usar só o autoload
 - Migration nova nasce com `ActiveRecord::Migration[5.0]`
 
-**Rubocop** (`.rubocop.yml`): `TargetRubyVersion: 2.6`, aspas simples (`Style/StringLiterals`), linha de até 120 caracteres, `Metrics/BlockLength` máx. 25. Escrever já nesse estilo evita uma rodada de correção do linter.
+**Rubocop** (`.rubocop.yml`): `TargetRubyVersion: 2.7`, aspas simples (`Style/StringLiterals`), linha de até 120 caracteres, `Metrics/BlockLength` máx. 25. Escrever já nesse estilo evita uma rodada de correção do linter.
 
 ### Important Patterns
 1. Service objects in `/app/services/` handle complex business operations
