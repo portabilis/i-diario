@@ -24,7 +24,7 @@ montada para acusar quando uma delas divergir.
 
 ## Pré-requisitos
 
-- Aplicação acessível na URL de `E2E_BASE_URL` (`http://demo.localhost:43053`)
+- Aplicação acessível na URL de `E2E_BASE_URL` (`http://demo.localhost:<porta>`)
 - Sessão autenticada de `spec/e2e/.auth/user.json`, de um usuário com perfil de administrador
 - Base demo com registros nas quatro listagens (a asserção de total sem filtro exige total maior que zero)
 
