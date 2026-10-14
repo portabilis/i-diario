@@ -64,6 +64,23 @@ RSpec.describe SchoolCalendarsController, type: :controller do
 
       it_behaves_like 'test_user_role_access'
     end
+
+    context 'with the select2 empty option as filter' do
+      let!(:previous_year_calendar) { create(:school_calendar, year: Date.current.year - 1) }
+
+      it 'ignores the empty option instead of filtering by it' do
+        get :index, params: { locale: 'pt-BR', search: { by_unity_id: 'empty' } }
+
+        expect(assigns(:school_calendars)).to include(school_calendar, other_school_calendar, previous_year_calendar)
+      end
+
+      it 'keeps applying the other filters sent with the empty option' do
+        get :index, params: { locale: 'pt-BR', search: { by_unity_id: 'empty', by_year: previous_year_calendar.year } }
+
+        expect(assigns(:school_calendars)).to include(previous_year_calendar)
+        expect(assigns(:school_calendars)).not_to include(other_school_calendar)
+      end
+    end
   end
 
   describe 'PATCH #close' do
