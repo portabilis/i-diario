@@ -98,6 +98,7 @@ class AvaliationsController < ApplicationController
     else
       test_settings
       disciplines_for_multiple_classrooms
+      @avaliation_multiple_creator_form.dismiss_description_length_error
 
       render :multiple_classrooms
     end
@@ -114,6 +115,7 @@ class AvaliationsController < ApplicationController
       respond_to_save
     else
       @avaliation = resource
+      @avaliation.dismiss_description_length_error
 
       if current_user.current_role_is_admin_or_employee?
         grades
@@ -161,6 +163,7 @@ class AvaliationsController < ApplicationController
       create_recovery_if_needed
       respond_to_save
     else
+      @avaliation.dismiss_description_length_error
       fetch_linked_by_teacher unless current_user.current_role_is_admin_or_employee?
       fetch_disciplines_by_classroom
       test_settings
