@@ -5,8 +5,7 @@ class IeducarStudentTransferPostingWorker
 
   sidekiq_options queue: :critical,
                   retry: 3,
-                  unique: :until_and_while_executing,
-                  unique_args: ->(args) { args },
+                  lock: :until_and_while_executing,
                   dead: false,
                   on_conflict: { client: :log, server: :reject }
 

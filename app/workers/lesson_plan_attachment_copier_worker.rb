@@ -1,8 +1,8 @@
 class LessonPlanAttachmentCopierWorker
   include Sidekiq::Worker
 
-  sidekiq_options unique: :until_and_while_executing,
-                  unique_args: ->(args) { args }, queue: :low,
+  sidekiq_options lock: :until_and_while_executing,
+                  queue: :low,
                   on_conflict: { client: :log, server: :reject }
 
   def perform(entity_id, new_lesson_plan_id, klass, original_attachments)
