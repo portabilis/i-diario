@@ -22,23 +22,31 @@ class ConceptualExamValueCreator
       next if student_enrollment_id.blank?
       next if exempted_discipline?(student_enrollment_id, record.discipline_id, record.step_number)
 
-      begin
-        ConceptualExamValue.create_with(
-          value: nil,
-          exempted_discipline: false
-        ).find_or_create_by!(
-          conceptual_exam_id: record.conceptual_exam_id,
-          discipline_id: record.discipline_id
-        )
-      rescue ActiveRecord::RecordNotUnique
-        retry
-      end
+      create_empty_value(record.conceptual_exam_id, record.discipline_id)
     end
   end
 
   private
 
   attr_accessor :teacher_id, :classroom_id, :grade_id, :discipline_id
+
+  def create_empty_value(conceptual_exam_id, discipline_id)
+    ConceptualExamValue.create_with(value: nil, exempted_discipline: false)
+                       .find_or_create_by!(conceptual_exam_id: conceptual_exam_id,
+                                           discipline_id: discipline_id)
+  rescue ActiveRecord::RecordNotUnique
+    retry
+  rescue ActiveRecord::RecordInvalid => e
+    raise unless value_already_taken?(e.record)
+
+    retry
+  end
+
+  # A checagem de unicidade enxerga a linha criada por outro processo entre o find_by e o
+  # INSERT do find_or_create_by!; na volta seguinte o find_by a encontra e a reaproveita.
+  def value_already_taken?(conceptual_exam_value)
+    conceptual_exam_value.errors.details[:conceptual_exam_id].any? { |error| error[:error] == :taken }
+  end
 
   def conceptual_exam_values_to_create
     steps = @school_calendar_discipline_grade.steps
