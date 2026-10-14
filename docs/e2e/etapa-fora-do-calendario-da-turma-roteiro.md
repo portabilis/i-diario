@@ -5,10 +5,8 @@
 As etapas de um ano letivo vêm do calendário da turma quando ela tem um próprio, senão do calendário da escola (`StepsFetcher#school_calendar_steps`).
 Por isso duas turmas podem ter etapas com ids diferentes, e `StepsFetcher#step_by_id` devolve nulo quando a etapa não pertence ao calendário da turma consultada.
 
-O diário de recuperações de etapas e as notas de transferência resolviam a etapa pela turma do perfil e usavam essa etapa com a turma do registro.
-Quando as duas turmas têm calendários diferentes a etapa chegava nula ao cálculo da média (`StudentAverageCalculator#calculate`) e ao intervalo das notas antigas, e a tela devolvia erro 500.
-
-O comportamento correto é a tela usar as etapas da turma do registro e, quando ainda chegar uma etapa que não pertence àquele calendário, avisar em vez de estourar.
+O diário de recuperações de etapas e as notas de transferência usam as etapas da turma do registro.
+O campo Etapa do formulário lista as etapas dessa turma, e a etapa que não pertence ao calendário dela vira aviso em vez de erro: erro de validação no formulário do diário e resposta 422 com a mensagem nos endpoints JSON.
 
 Telas envolvidas:
 
