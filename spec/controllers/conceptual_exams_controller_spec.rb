@@ -72,6 +72,17 @@ RSpec.describe ConceptualExamsController, type: :controller do
     end
   end
 
+  describe 'GET #index' do
+    context 'when the filter is a scalar value' do
+      it 'renders the list without filter' do
+        get :index, params: { locale: 'pt-BR', filter: 'abc' }
+
+        expect(response).to have_http_status(:ok)
+        expect(assigns(:conceptual_exams)).to be_a(ActiveRecord::Relation)
+      end
+    end
+  end
+
   describe '#form_classroom' do
     it 'returns the classroom of the record' do
       controller.instance_variable_set(
