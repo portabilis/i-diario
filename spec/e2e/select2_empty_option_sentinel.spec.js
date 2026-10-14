@@ -108,6 +108,7 @@ test.describe('Contrato do id da opção em branco do select2', () => {
       const totalSemFiltro = await abrirListagem(page, PLANOS_DE_ENSINO);
       const idEmBranco = await idDaOpcaoEmBranco(page.locator('#filter_by_school_term_type_id'));
 
+      expect(totalSemFiltro).toBeGreaterThan(0);
       expect(idEmBranco).toBe(SENTINELA);
 
       const totalComSentinela = await abrirListagem(
@@ -122,6 +123,7 @@ test.describe('Contrato do id da opção em branco do select2', () => {
       const totalSemFiltro = await abrirListagem(page, PLANOS_DE_ENSINO);
       const idEmBranco = await idDaOpcaoEmBranco(page.locator('#filter_by_school_term_type_step_id'));
 
+      expect(totalSemFiltro).toBeGreaterThan(0);
       expect(idEmBranco).toBe(SENTINELA);
 
       const totalComSentinela = await abrirListagem(
