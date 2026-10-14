@@ -34,4 +34,16 @@ RSpec.describe 'sidekiq-unique-jobs options', type: :worker do
 
     expect(files).to be_empty
   end
+
+  # No Sidekiq 6.5 a estratégia `reject` empilha o job no dead set sem `notify_failure: false`
+  # (`OnConflict::Reject#kill_with_options?` compara arity > 1 com um método de arity -2), o death
+  # handler da gem apaga o digest do job rejeitado, e esse digest é a trava :RUN do job que está
+  # executando. O conflito de servidor descartado com log é o que mantém a trava de pé.
+  it 'leaves no worker rejecting the server conflict to the dead set' do
+    files = Dir[Rails.root.join('app/workers/**/*.rb')].select do |file|
+      File.read(file).match?(/server:\s*:reject/)
+    end
+
+    expect(files).to be_empty
+  end
 end
