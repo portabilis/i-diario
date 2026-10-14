@@ -97,6 +97,9 @@ ignore:
   - GHSA-353f-x4gh-cqq8
   - GHSA-3hhc-qp5v-9p2j
   - GHSA-3xg8-cc8f-9wv2
+  # rack-proxy: a correção (1.0.3) exige Ruby >= 3.0. A gem chega pelo webpacker 4, que só
+  # monta o Rack::Proxy quando há dev_server, e o config/webpacker.yml o declara apenas em development.
+  - GHSA-42qh-8mx8-7wqm
   - GHSA-46q3-7gv7-qmgg
   - GHSA-47m2-wp7j-p9vc
   - GHSA-4g8v-vg43-wpgf
