@@ -17,6 +17,70 @@ RSpec.describe ApplicationController do
     end
   end
 
+  context 'filter scope allowlist' do
+    subject(:allowed) { ApplicationController.filter_scope_allowed?(scope, filter_name) }
+
+    let(:scope) { LearningObjectivesAndSkill.all }
+
+    context 'with a query scope of the model' do
+      let(:filter_name) { 'by_step' }
+
+      it { is_expected.to be true }
+    end
+
+    context 'with a scope of the model that does not use the by_ prefix' do
+      let(:filter_name) { 'different_than' }
+      let(:scope) { Classroom.all }
+
+      it { is_expected.to be true }
+    end
+
+    context 'with the pagination scopes' do
+      %w[page per].each do |pagination_scope|
+        context "with #{pagination_scope}" do
+          let(:filter_name) { pagination_scope }
+          let(:scope) { LearningObjectivesAndSkill.page(1) }
+
+          it { is_expected.to be true }
+        end
+      end
+    end
+
+    context 'with the content scope that does not use the by_ prefix' do
+      let(:filter_name) { 'start_with_description' }
+      let(:scope) { Content.all }
+
+      it { is_expected.to be true }
+    end
+
+    context 'with the listing scope that does not use the by_ prefix' do
+      let(:filter_name) { 'scheduled' }
+      let(:scope) { instance_double(ActiveRecord::Relation, respond_to?: true) }
+
+      it { is_expected.to be true }
+    end
+
+    %w[where order update_all delete_all destroy_all].each do |relation_method|
+      context "with the relation method #{relation_method}" do
+        let(:filter_name) { relation_method }
+
+        it { is_expected.to be false }
+      end
+    end
+
+    context 'with a by_ name the relation does not respond to' do
+      let(:filter_name) { 'by_inexistent_scope' }
+
+      it { is_expected.to be false }
+    end
+
+    context 'with a symbol name' do
+      let(:filter_name) { :where }
+
+      it { is_expected.to be false }
+    end
+  end
+
   context 'email validation for notifications' do
     application = ApplicationController.new
 
