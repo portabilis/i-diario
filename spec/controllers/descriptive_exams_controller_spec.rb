@@ -352,6 +352,48 @@ RSpec.describe DescriptiveExamsController, type: :controller do
         expect(response).to render_template(:edit)
       end
     end
+
+    context 'when the classroom exam rule does not allow descriptive exam' do
+      let(:teacher_user) { create(:user, :with_user_role_teacher) }
+      let(:exam_rule_no_descriptive) { create(:exam_rule, opinion_type: OpinionTypes::DONT_USE) }
+      let(:classroom_no_descriptive) do
+        create(
+          :classroom,
+          unity: unity,
+          exam_rule: exam_rule_no_descriptive
+        )
+      end
+      let!(:classrooms_grade_no_descriptive) do
+        create(:classrooms_grade, classroom: classroom_no_descriptive, exam_rule: exam_rule_no_descriptive)
+      end
+      let!(:descriptive_exam_no_descriptive) do
+        create(
+          :descriptive_exam,
+          :with_teacher_discipline_classroom,
+          discipline_id: discipline.id,
+          classroom: classroom_no_descriptive
+        )
+      end
+      let(:invalid_params) do
+        {
+          id: descriptive_exam_no_descriptive.id,
+          descriptive_exam: { discipline_id: nil },
+          locale: 'pt-BR'
+        }
+      end
+
+      before do
+        sign_in(teacher_user)
+        allow(controller).to receive(:current_user_classroom).and_return(classroom_no_descriptive)
+      end
+
+      it 'redirects to root without rendering the edit template' do
+        expect { put :update, params: invalid_params }.not_to raise_error
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('descriptive_exams.new.exam_rule_not_allow_descriptive_exam'))
+      end
+    end
   end
 
   describe 'GET #opinion_types' do
