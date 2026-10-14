@@ -13,6 +13,10 @@ class Avaliation < ApplicationRecord
 
   attr_accessor :test_date_copy, :daily_notes_allow_destroy, :grades_allow_destroy, :recovery_allow_destroy
 
+  # 8 linhas é o que cabe no cabeçalho da coluna do Registro de avaliações numa página cheia;
+  # cada linha comporta cerca de 10 caracteres.
+  DESCRIPTION_MAX_LENGTH = 80
+
   before_destroy :valid_for_destruction?
   before_destroy :try_destroy, if: :valid_for_destruction?
 
@@ -39,7 +43,8 @@ class Avaliation < ApplicationRecord
   validates :school_calendar,   presence: true
   validates :test_setting,      presence: true
   validates :test_setting_test, presence: true, if: :sum_calculation_type?
-  validates :description,       presence: true, if: -> { !sum_calculation_type? || allow_break_up? }
+  validates :description,       presence: true, if: :description_is_form_field?
+  validates :description,       length: { maximum: DESCRIPTION_MAX_LENGTH }, if: :description_length_enforced?
   validates :weight,            presence: true, if: :should_validate_weight?
   validates :grade_ids,         presence: true
 
@@ -154,6 +159,35 @@ class Avaliation < ApplicationRecord
 
   def should_validate_weight?
     allow_break_up? || arithmetic_and_sum_calculation_type?
+  end
+
+  def description_over_max_length?
+    description.to_s.length > DESCRIPTION_MAX_LENGTH
+  end
+
+  # O aviso da avaliação antiga mede o valor gravado: depois de um update recusado, `description` é o
+  # texto submetido, e o aviso diria que o salvamento não é bloqueado justamente quando foi.
+  def saved_description_over_limit_warning?
+    persisted? && description_is_form_field? && description_was.to_s.length > DESCRIPTION_MAX_LENGTH
+  end
+
+  # O contador do campo já informa quantos caracteres passaram e orienta a usar Observações: repetir
+  # a mensagem `too_long` na tela duplicaria o aviso. A validação continua recusando o salvamento.
+  def dismiss_description_length_error
+    errors.delete(:description) if description_over_max_length?
+  end
+
+  # Decisão de produto: a avaliação já gravada com texto longo continua salvando quando o professor
+  # altera data, peso ou notas; só a edição da própria descrição exige o limite.
+  def description_length_enforced?
+    description_is_form_field? && (new_record? || description_changed?)
+  end
+
+  # A Descrição só é campo do formulário quando o cálculo não é por soma ou quando o teste de
+  # configuração permite desmembramento; é a mesma condição da presença, e é onde o contador de
+  # caracteres aparece. Fora dela o campo fica oculto e o valor escondido ainda é enviado no submit.
+  def description_is_form_field?
+    !sum_calculation_type? || allow_break_up?
   end
 
   def classroom_description
