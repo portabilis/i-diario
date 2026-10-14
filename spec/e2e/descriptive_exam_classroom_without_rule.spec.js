@@ -2,8 +2,8 @@ const { test, expect } = require('@playwright/test');
 
 // Oráculo: a resposta que o navegador entrega. A turma do perfil do usuário do `.env.e2e` tem regra
 // de avaliação que não permite avaliação descritiva, então o cadastro responde com o alerta e volta
-// para a página inicial. Sem a correção, a action seguia depois do redirect: o `create` renderizava
-// o formulário de novo e a resposta saía como `AbstractController::DoubleRenderError` (erro 500).
+// para a página inicial. Depois de um redirect a action precisa parar: o `render` seguinte levanta
+// `AbstractController::DoubleRenderError` (erro 500).
 const NEW_PATH = '/avaliacoes-descritivas/novo';
 const RULE_ALERT =
   'A regra de avaliação da turma informada não permite lançamento de avaliações descritivas.';

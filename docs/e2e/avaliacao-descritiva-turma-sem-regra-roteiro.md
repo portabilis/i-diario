@@ -19,7 +19,7 @@ Telas envolvidas:
 
 - Aplicação acessível na `E2E_BASE_URL` do run e sessão autenticada em `spec/e2e/.auth/user.json`.
 - O usuário do `.env.e2e` precisa ter turma no perfil cuja regra de avaliação **não** permita avaliação descritiva.
-  Na base demo, a turma do perfil é a `136`, com a regra `2` (`opinion_type` `"0"`, `DONT_USE`), e o usuário é administrador (`admin` verdadeiro).
+  Na base demo, a turma do perfil tem regra com `opinion_type` `DONT_USE` (não permite descritiva) e o usuário é administrador (`admin` verdadeiro).
 - A regra que decide o alerta no `create` é a da turma do perfil (`current_user_classroom`), não a da turma enviada no formulário: `select_options_by_user` busca `@exam_rules` da turma do perfil quando o usuário é administrador ou servidor (`app/controllers/descriptive_exams_controller.rb:281-298`, `:282-285`).
 
 ## Cenários
