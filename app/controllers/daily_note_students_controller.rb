@@ -12,6 +12,9 @@ class DailyNoteStudentsController < ApplicationController
 
     step = StepsFetcher.new(Classroom.find(params[:classroom_id])).step_by_id(params[:step_id])
 
+    return render(json: { error: t('errors.general.step_not_in_classroom_calendar') },
+                  status: :unprocessable_entity) if step.blank?
+
     daily_note_students = DailyNoteStudent.by_discipline_id(params[:discipline_id])
                                           .by_student_id(params[:student_id])
                                           .by_test_date_between(step.start_at, step.end_at)

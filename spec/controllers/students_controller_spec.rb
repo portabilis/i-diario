@@ -87,4 +87,22 @@ RSpec.describe StudentsController, type: :controller do
     end
   end
 
+  describe 'GET #in_recovery' do
+    let(:other_classroom) { create(:classroom, :with_classroom_semester_steps) }
+
+    context 'when the step does not belong to the classroom calendar' do
+      it 'returns unprocessable entity with a message' do
+        get :in_recovery, params: params.merge(
+          step_id: other_classroom.calendar.classroom_steps.first.id,
+          date: Date.current
+        )
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(JSON.parse(response.body)['error']).to eq(
+          I18n.t('errors.general.step_not_in_classroom_calendar')
+        )
+      end
+    end
+  end
+
 end

@@ -57,4 +57,61 @@ RSpec.describe TransferNotesController, type: :controller do
       existing_request(transfer_note.student_id)
     end
   end
+
+  describe '#current_notes' do
+    let(:user) { create(:user, :with_user_role_administrator) }
+    let!(:transfer_note) { create(:transfer_note, :with_teacher_discipline_classroom) }
+    let(:other_classroom) { create(:classroom, :with_classroom_semester_steps) }
+
+    before do
+      sign_in(user)
+      allow(controller).to receive(:require_current_classroom).and_return(true)
+      allow(controller).to receive(:require_current_teacher).and_return(true)
+      allow(controller).to receive(:authorize).and_return(true)
+    end
+
+    context 'when the step does not belong to the classroom calendar' do
+      it 'returns unprocessable entity with a message' do
+        get :current_notes, params: {
+          locale: 'pt-BR',
+          classroom_id: transfer_note.classroom_id,
+          discipline_id: transfer_note.discipline_id,
+          step_id: other_classroom.calendar.classroom_steps.first.id,
+          student_id: transfer_note.student_id,
+          recorded_at: Date.current,
+          format: :json
+        }
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(JSON.parse(response.body)['error']).to eq(
+          I18n.t('errors.general.step_not_in_classroom_calendar')
+        )
+      end
+    end
+  end
+
+  describe '#edit' do
+    let(:user) { create(:user, :with_user_role_administrator) }
+    let!(:transfer_note) { create(:transfer_note, :with_teacher_discipline_classroom) }
+    let(:profile_classroom) { create(:classroom, :with_classroom_semester_steps) }
+
+    before do
+      sign_in(user)
+      allow(controller).to receive(:current_user_classroom).and_return(profile_classroom)
+      allow(controller).to receive(:require_current_classroom).and_return(true)
+      allow(controller).to receive(:require_current_teacher).and_return(true)
+      allow(controller).to receive(:authorize).and_return(true)
+    end
+
+    context 'when the note belongs to a classroom other than the profile one' do
+      it 'loads the step from the classroom of the note' do
+        get :edit, params: { id: transfer_note.id, locale: 'pt-BR' }
+
+        expect(response).to have_http_status(:ok)
+        expect(assigns(:transfer_note).step_id).to eq(
+          transfer_note.classroom.calendar.classroom_steps.first.id
+        )
+      end
+    end
+  end
 end

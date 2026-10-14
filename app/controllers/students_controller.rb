@@ -69,6 +69,9 @@ class StudentsController < ApplicationController
   end
 
   def in_recovery
+    return render(json: { error: t('errors.general.step_not_in_classroom_calendar') },
+                  status: :unprocessable_entity) if step.blank?
+
     builder = StudentsInRecoveryListBuilder.new(
       configuration: configuration,
       classroom: classroom,
