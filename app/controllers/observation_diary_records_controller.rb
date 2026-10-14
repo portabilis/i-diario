@@ -180,7 +180,7 @@ class ObservationDiaryRecordsController < ApplicationController
   end
 
   def set_filters
-    params[:filter] ||= {}
+    normalize_filter_param
     params[:filter][:by_classroom] ||= current_user_classroom.id
     params[:filter][:by_discipline] ||= current_user_discipline.id
 

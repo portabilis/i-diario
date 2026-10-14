@@ -72,6 +72,12 @@ class ApplicationController < ActionController::Base
 
   protected
 
+  # Listagens aceitam `filter` apenas como hash (`filter[by_classroom_id]=...`);
+  # valor escalar ou lista vindo de URL escrita à mão é tratado como ausência de filtro.
+  def normalize_filter_param
+    params[:filter] = {} unless params[:filter].is_a?(ActionController::Parameters)
+  end
+
   with_options to: :current_user, allow_nil: true do
     delegate :current_unity, :current_teacher, :current_teacher_id, :can_change_school_year?, :current_school_year
     delegate :classroom, :discipline, prefix: true

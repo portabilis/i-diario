@@ -130,6 +130,29 @@ RSpec.describe ObservationDiaryRecordsController, type: :controller do
         end
       end
     end
+
+    context 'when the filter is a scalar value' do
+      before do
+        get :index, params: { locale: 'pt-BR', filter: 'abc' }
+      end
+
+      it 'renders the list without filter' do
+        expect(response).to have_http_status(:ok)
+        expect(assigns(:observation_diary_records)).to include(observation_diary_record)
+        expect(assigns(:filter).by_classroom).to eq(classroom.id)
+      end
+    end
+
+    context 'when the filter is a list' do
+      before do
+        get :index, params: { locale: 'pt-BR', filter: ['abc'] }
+      end
+
+      it 'renders the list without filter' do
+        expect(response).to have_http_status(:ok)
+        expect(assigns(:observation_diary_records)).to include(observation_diary_record)
+      end
+    end
   end
 
   describe 'PATCH discipline_teaching_plans#update' do
