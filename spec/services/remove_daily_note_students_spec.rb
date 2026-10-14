@@ -110,4 +110,61 @@ RSpec.describe RemoveDailyNoteStudents, type: :service do
       end
     end
   end
+
+  describe 'when the student already has a kept row for the same daily note' do
+    let!(:discarded_daily_note_student) {
+      create(
+        :daily_note_student,
+        daily_note: daily_note,
+        student: student_enrollment.student,
+        discarded_at: 1.day.ago
+      )
+    }
+
+    let!(:kept_daily_note_student) {
+      create(
+        :daily_note_student,
+        daily_note: daily_note,
+        student: student_enrollment.student
+      )
+    }
+
+    subject do
+      RemoveDailyNoteStudents.call(
+        avaliation.test_date - 1.day,
+        avaliation.test_date + 1.day,
+        student_enrollment.student_id,
+        classroom.id
+      )
+    end
+
+    context 'and the student is enrolled on the date' do
+      it 'does not reactivate the discarded row' do
+        expect { subject }.not_to raise_error
+        expect(discarded_daily_note_student.reload.discarded?).to be(true)
+        expect(kept_daily_note_student.reload.discarded?).to be(false)
+      end
+
+      context 'and both rows are discarded' do
+        let!(:kept_daily_note_student) {
+          create(
+            :daily_note_student,
+            daily_note: daily_note,
+            student: student_enrollment.student,
+            discarded_at: 1.day.ago
+          )
+        }
+
+        it 'reactivates only one row for the pair' do
+          expect { subject }.not_to raise_error
+          expect(
+            DailyNoteStudent.where(
+              daily_note: daily_note,
+              student_id: student_enrollment.student_id
+            ).count
+          ).to eq(1)
+        end
+      end
+    end
+  end
 end

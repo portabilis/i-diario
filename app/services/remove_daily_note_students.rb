@@ -20,6 +20,8 @@ class RemoveDailyNoteStudents
                                             student_id: student_id
                                           )
 
+    kept_daily_note_ids = daily_note_students.reject(&:discarded?).map(&:daily_note_id).to_set
+
     daily_note_students.each do |daily_note_student|
       avaliation_id = daily_note_student.daily_note.avaliation_id
       @date_avaliation = avaliations[avaliation_id].to_date
@@ -30,8 +32,7 @@ class RemoveDailyNoteStudents
         daily_note_student.discard
         daily_note_student.active = false
       else
-        daily_note_student.undiscard
-        daily_note_student.active = true
+        undiscard_daily_note_student(daily_note_student, kept_daily_note_ids)
       end
     end
   end
@@ -41,6 +42,15 @@ class RemoveDailyNoteStudents
   end
 
   private
+
+  def undiscard_daily_note_student(daily_note_student, kept_daily_note_ids)
+    # o índice único é parcial (active e não descartado): o par já tem uma linha visível, reativar outra colide
+    return if daily_note_student.discarded? && kept_daily_note_ids.include?(daily_note_student.daily_note_id)
+
+    daily_note_student.undiscard
+    daily_note_student.active = true
+    kept_daily_note_ids << daily_note_student.daily_note_id
+  end
 
   attr_accessor :classroom_id, :student_id, :left_at, :joined_at
 end
