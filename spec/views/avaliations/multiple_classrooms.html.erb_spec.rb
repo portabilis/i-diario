@@ -138,4 +138,16 @@ RSpec.describe 'avaliations/multiple_classrooms', type: :view do
 
     expect(rendered_test_setting_id).to be_nil
   end
+
+  it 'renders the description hint and the character limit on the field' do
+    assign_form_options(AvaliationMultipleCreatorForm.new, [first_test_setting])
+
+    render template: 'avaliations/multiple_classrooms'
+
+    description_input = Nokogiri::HTML(rendered).at_css('#avaliation_multiple_creator_form_description')
+
+    expect(description_input['data-character-limit']).to eq(Avaliation::DESCRIPTION_MAX_LENGTH.to_s)
+    expect(description_input['maxlength']).to be_nil
+    expect(rendered).to include('Máximo de 80 caracteres. Para textos longos, use o campo Observações.')
+  end
 end
