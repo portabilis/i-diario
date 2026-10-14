@@ -34,7 +34,9 @@
 
       <div class="row">
         <div class="col col-sm-4">
-          <%= f.input :description, required: true %>
+          <%= f.input :description, required: true,
+                      hint: t('avaliations.form.description_hint', count: Avaliation::DESCRIPTION_MAX_LENGTH),
+                      input_html: { data: { character_limit: Avaliation::DESCRIPTION_MAX_LENGTH } } %>
         </div>
         <div class="col col-sm-4">
           <%= f.input :weight, required: true, input_html: { data: { inputmask: "'digits': 0" } } %>

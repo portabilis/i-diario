@@ -237,5 +237,158 @@ RSpec.describe Avaliation, type: :model do
         expect(subject.errors[:test_date]).to include(I18n.t('errors.messages.blank'))
       end
     end
+
+    # O limite vale para cadastro novo e para a descrição editada. A avaliação antiga com texto
+    # longo continua salvando quando o professor mexe só em data, peso ou notas.
+    describe 'description length' do
+      let(:too_long_message) do
+        'deve ter no máximo 80 caracteres. Use o campo Observações para textos longos'
+      end
+
+      it 'adds an error when a new avaliation exceeds the maximum length' do
+        avaliation = build(:avaliation, :with_teacher_discipline_classroom, description: 'a' * 81)
+
+        avaliation.valid?
+
+        expect(avaliation.errors[:description]).to include(too_long_message)
+      end
+
+      it 'accepts a new avaliation with a description exactly on the maximum length' do
+        avaliation = build(:avaliation, :with_teacher_discipline_classroom,
+                           description: 'a' * Avaliation::DESCRIPTION_MAX_LENGTH)
+
+        avaliation.valid?
+
+        expect(avaliation.errors[:description]).to be_empty
+      end
+
+      it 'keeps a persisted avaliation over the limit valid when the description is not edited' do
+        avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+        avaliation.update_column(:description, 'a' * 81)
+        avaliation.not_validate_columns = true
+
+        avaliation.observations = 'Observação nova'
+        avaliation.valid?
+
+        expect(avaliation.errors[:description]).to be_empty
+      end
+
+      it 'adds an error when the description of a persisted avaliation is edited beyond the limit' do
+        avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+        avaliation.update_column(:description, 'a' * 81)
+        avaliation.not_validate_columns = true
+
+        avaliation.description = 'b' * 81
+        avaliation.valid?
+
+        expect(avaliation.errors[:description]).to include(too_long_message)
+      end
+
+      it 'does not enforce the limit when the description is not a field of the form' do
+        # Soma sem desmembramento: a Descrição não é o título da coluna nem é exigida, e o campo
+        # fica oculto no formulário. O valor escondido ainda vai no submit, então recusá-lo
+        # devolveria a tela sem nenhuma mensagem visível.
+        sum_test_setting = create(:test_setting_with_sum_calculation_type)
+        avaliation = build(:avaliation, :with_teacher_discipline_classroom,
+                           test_setting: sum_test_setting,
+                           test_setting_test: sum_test_setting.tests.first,
+                           description: 'a' * 81)
+
+        avaliation.valid?
+
+        expect(avaliation.errors[:description]).to be_empty
+      end
+
+      it 'enforces the limit when the sum calculation allows breaking up' do
+        breakable_test_setting = create(:test_setting_with_sum_calculation_type_that_allow_break_up)
+        avaliation = build(:avaliation, :with_teacher_discipline_classroom,
+                           test_setting: breakable_test_setting,
+                           test_setting_test: breakable_test_setting.tests.first,
+                           description: 'a' * 81)
+
+        avaliation.valid?
+
+        expect(avaliation.errors[:description]).to include(too_long_message)
+      end
+
+      describe '#description_length_enforced?' do
+        it 'is true for a new avaliation' do
+          expect(build(:avaliation)).to be_description_length_enforced
+        end
+
+        it 'is true only after the description of a persisted avaliation changes' do
+          avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+
+          expect(avaliation).not_to be_description_length_enforced
+
+          avaliation.description = 'Descrição alterada'
+
+          expect(avaliation).to be_description_length_enforced
+        end
+      end
+
+      describe '#description_over_max_length?' do
+        it 'is true only when the stored description exceeds the maximum length' do
+          avaliation = build(:avaliation, :with_teacher_discipline_classroom,
+                             description: 'a' * Avaliation::DESCRIPTION_MAX_LENGTH)
+
+          expect(avaliation.description_over_max_length?).to be(false)
+
+          avaliation.description = 'a' * (Avaliation::DESCRIPTION_MAX_LENGTH + 1)
+
+          expect(avaliation.description_over_max_length?).to be(true)
+        end
+      end
+
+      describe '#saved_description_over_limit_warning?' do
+        let(:avaliation) { create(:avaliation, :with_teacher_discipline_classroom) }
+
+        it 'is true for a persisted avaliation whose stored description exceeds the limit' do
+          avaliation.update_column(:description, 'a' * 81)
+
+          expect(avaliation).to be_saved_description_over_limit_warning
+        end
+
+        it 'is false when only the submitted description exceeds the limit' do
+          avaliation.description = 'a' * 81
+
+          expect(avaliation).not_to be_saved_description_over_limit_warning
+        end
+
+        it 'is false for a new avaliation' do
+          expect(build(:avaliation, description: 'a' * 81)).not_to be_saved_description_over_limit_warning
+        end
+
+        it 'is false when the description is not a field of the form' do
+          sum_test_setting = create(:test_setting_with_sum_calculation_type)
+          avaliation.update_columns(test_setting_id: sum_test_setting.id,
+                                    test_setting_test_id: sum_test_setting.tests.first.id,
+                                    description: 'a' * 81)
+          avaliation.reload
+
+          expect(avaliation).not_to be_saved_description_over_limit_warning
+        end
+      end
+
+      describe '#dismiss_description_length_error' do
+        it 'removes the too_long message that the field counter already shows' do
+          avaliation = build(:avaliation, :with_teacher_discipline_classroom, description: 'a' * 81)
+          avaliation.valid?
+
+          avaliation.dismiss_description_length_error
+
+          expect(avaliation.errors[:description]).to be_empty
+        end
+
+        it 'keeps the blank description error on a record within the limit' do
+          avaliation = build(:avaliation, :with_teacher_discipline_classroom, description: '')
+          avaliation.valid?
+
+          avaliation.dismiss_description_length_error
+
+          expect(avaliation.errors[:description]).to include('não pode ficar em branco')
+        end
+      end
+    end
   end
 end

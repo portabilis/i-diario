@@ -5,6 +5,7 @@ on:
     branches:
       - main
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
   brakeman:
@@ -12,17 +13,21 @@ jobs:
 
     if: "! github.event.pull_request.draft"
 
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: [self-hosted, linux]
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
+      # O RubyGems que acompanha o Ruby 2.7.8 não substitui a default gem `uri` e quebra o boot
+      # do bundler; a versão fixada é a mesma do tests.yml e do Dockerfile.
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "2.6.6"
+          ruby-version: .ruby-version
+          rubygems: "3.3.22"
+          bundler: "2.4.22"
 
       - name: Install Brakeman
         run: gem install brakeman -v 5.4.1 --no-document
@@ -39,17 +44,19 @@ jobs:
 
     if: "! github.event.pull_request.draft"
 
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: [self-hosted, linux]
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "2.6.6"
+          ruby-version: .ruby-version
+          rubygems: "3.3.22"
+          bundler: "2.4.22"
 
       - name: Install bundler-audit
         run: gem install bundler-audit --no-document

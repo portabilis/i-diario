@@ -26,3 +26,5 @@ pt-BR:
                 must_be_school_term_day: "deve ser um dia válido para o período escolar selecionado"
               avaliations:
                 at_least_one_assigned_avaliation: "Turma não pode ficar em branco"
+              description:
+                too_long: "deve ter no máximo %{count} caracteres. Use o campo Observações para textos longos"
