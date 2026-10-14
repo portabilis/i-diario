@@ -2,7 +2,7 @@ class CreateEmptyConceptualExamValueWorker
   include Sidekiq::Worker
 
   sidekiq_options lock: :until_and_while_executing,
-                  on_conflict: { client: :log, server: :reject },
+                  on_conflict: { client: :log, server: :log },
                   queue: :low
 
   # O valor vazio é por avaliação do aluno e disciplina: jobs de professores diferentes da mesma

@@ -3,7 +3,7 @@ class UserForStudentCreatorWorker
 
   sidekiq_options lock: :until_and_while_executing,
                   queue: :low,
-                  on_conflict: { client: :log, server: :reject }
+                  on_conflict: { client: :log, server: :log }
 
   def perform(entity_id, student_id)
     Entity.find(entity_id).using_connection do

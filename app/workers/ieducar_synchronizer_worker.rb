@@ -5,7 +5,7 @@ class IeducarSynchronizerWorker
                   retry: 3,
                   dead: false,
                   queue: :synchronizer,
-                  on_conflict: { client: :log, server: :reject }
+                  on_conflict: { client: :log, server: :log }
 
   sidekiq_retries_exhausted do |msg, exception|
     entity_id, synchronization_id = msg['args']
