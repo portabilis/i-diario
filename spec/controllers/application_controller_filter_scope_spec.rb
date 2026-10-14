@@ -1,4 +1,4 @@
-require 'spec_helper'
+require 'rails_helper'
 
 # O banco de teste é compartilhado por checkouts e pode chegar sujo de uma execução anterior.
 # Por isso os registros usam código explícito que ordena antes do resto e as asserções
