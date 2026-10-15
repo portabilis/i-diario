@@ -53,11 +53,9 @@ async function abrirListagem(page, url) {
 }
 
 // A listagem ignora o sentinela: abre com o id na URL e termina com o mesmo total de quando
-// não há filtro nenhum.
-async function ignorouOSentinela(page, caminho, campo, idEmBranco) {
-  const totalSemFiltro = await abrirListagem(page, caminho);
-  expect(totalSemFiltro).toBeGreaterThan(0);
-
+// não há filtro nenhum. O total sem filtro vem medido de quem chama, para não abrir a listagem
+// duas vezes no mesmo cenário.
+async function ignorouOSentinela(page, caminho, campo, idEmBranco, totalSemFiltro) {
   const totalComSentinela = await abrirListagem(page, urlComFiltro(caminho, { [campo]: idEmBranco }));
 
   expect(totalComSentinela).toBe(totalSemFiltro);
@@ -111,12 +109,7 @@ test.describe('Contrato do id da opção em branco do select2', () => {
       expect(totalSemFiltro).toBeGreaterThan(0);
       expect(idEmBranco).toBe(SENTINELA);
 
-      const totalComSentinela = await abrirListagem(
-        page, urlComFiltro(PLANOS_DE_ENSINO, { by_school_term_type_id: idEmBranco })
-      );
-
-      expect(totalComSentinela).toBe(totalSemFiltro);
-      await expect(page.locator('#resources-tbody .no_record_found')).toHaveCount(0);
+      await ignorouOSentinela(page, PLANOS_DE_ENSINO, 'by_school_term_type_id', idEmBranco, totalSemFiltro);
     });
 
     test('etapa em branco não filtra a listagem', async ({ page }) => {
@@ -126,11 +119,9 @@ test.describe('Contrato do id da opção em branco do select2', () => {
       expect(totalSemFiltro).toBeGreaterThan(0);
       expect(idEmBranco).toBe(SENTINELA);
 
-      const totalComSentinela = await abrirListagem(
-        page, urlComFiltro(PLANOS_DE_ENSINO, { by_school_term_type_step_id: idEmBranco })
+      await ignorouOSentinela(
+        page, PLANOS_DE_ENSINO, 'by_school_term_type_step_id', idEmBranco, totalSemFiltro
       );
-
-      expect(totalComSentinela).toBe(totalSemFiltro);
     });
   });
 
@@ -142,7 +133,7 @@ test.describe('Contrato do id da opção em branco do select2', () => {
       expect(totalSemFiltro).toBeGreaterThan(0);
       expect(idEmBranco).toBe(SENTINELA);
 
-      await ignorouOSentinela(page, INFREQUENCIAS, 'by_notification_type', idEmBranco);
+      await ignorouOSentinela(page, INFREQUENCIAS, 'by_notification_type', idEmBranco, totalSemFiltro);
     });
   });
 });
