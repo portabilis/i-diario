@@ -90,7 +90,7 @@ de erro não está registrado).
 - URL: `<baseURL>/registros-de-conteudos-por-disciplina/novo`
 - Passos: escolher duas aulas, forçar a data futura, salvar, salvar de novo
 - Asserções: `toHaveValue` das aulas antes e depois do segundo envio, URL `!` regex do caminho
-  da coleção e `.help-inline` visível
+  da coleção e a notificação de erro do formulário (`.alert-danger`) visível
 
 ## Autovalidação do roteiro
 
