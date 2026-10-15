@@ -83,8 +83,8 @@ sinais só batem com o comportamento consertado.
 
 Oráculo: o campo Aula ainda presente com o valor das aulas depois do segundo POST, e o
 formulário ainda renderizado na URL da coleção. Sem a liberação, o segundo POST perde o
-parâmetro e a tela responde com a página de exceção (fora de produção o tratamento genérico
-de erro não está registrado).
+parâmetro e a tela responde com a página de exceção (no ambiente de desenvolvimento o
+tratamento genérico de erro não está registrado).
 
 **Detalhes Técnicos:**
 - URL: `<baseURL>/registros-de-conteudos-por-disciplina/novo`
