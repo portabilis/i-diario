@@ -4,16 +4,17 @@ on:
   push:
     branches:
       - main
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+      - staging
 
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   default:
     name: Unit and Integration
-
-    if: "! github.event.pull_request.draft"
 
     runs-on: [self-hosted, linux]
     # No runner self-hosted a suíte leva de 30 a 36 minutos, e o job inteiro chega a 40; com 45 a
@@ -99,8 +100,6 @@ jobs:
 
   javascript:
     name: JavaScript
-
-    if: "! github.event.pull_request.draft"
 
     runs-on: [self-hosted, linux]
     timeout-minutes: 10
