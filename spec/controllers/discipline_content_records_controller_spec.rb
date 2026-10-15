@@ -174,6 +174,7 @@ RSpec.describe DisciplineContentRecordsController, type: :controller do
         field = Nokogiri::HTML(response.body).at_css('#discipline_content_record_class_number')
         expect(field['disabled']).to be_nil
         expect(field['value']).to eq('1,2')
+        expect(field['data-without-json-parser']).to eq('true')
       end
     end
   end
