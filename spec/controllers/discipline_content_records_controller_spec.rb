@@ -129,6 +129,18 @@ RSpec.describe DisciplineContentRecordsController, type: :controller do
       expect(assigns(:discipline_content_record).errors[:class_number]).to be_present
     end
 
+    it 'renders the new template without creating records when class_number and record_date are blank' do
+      params[:discipline_content_record][:class_number] = ''
+      params[:discipline_content_record][:content_record_attributes][:record_date] = ''
+
+      expect do
+        post :create, params: params
+      end.to change(DisciplineContentRecord, :count).by(0)
+
+      expect(response).to render_template(:new)
+      expect(assigns(:discipline_content_record).errors[:class_number]).to be_present
+    end
+
     it 'creates one record per class number and redirects' do
       params[:discipline_content_record][:class_number] = '1,2'
 
