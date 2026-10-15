@@ -1,4 +1,6 @@
 class PedagogicalTrackingsController < ApplicationController
+  include DateValidation
+
   before_action :require_current_year
   before_action :minimum_year
   before_action :set_default_date
@@ -113,8 +115,10 @@ class PedagogicalTrackingsController < ApplicationController
   end
   helper_method :all_unities
 
+  # O filtro de data é texto livre e também alimenta o modal de professores: um valor
+  # inexistente cai no período padrão do calendário, como acontece com o filtro vazio.
   def set_default_date
-    @start_date = (params[:start_date] ||= current_school_calendar.first_day)
-    @end_date = (params[:end_date] ||= current_school_calendar.last_day)
+    @start_date = (params[:start_date] = parse_date(params[:start_date]) || current_school_calendar.first_day)
+    @end_date = (params[:end_date] = parse_date(params[:end_date]) || current_school_calendar.last_day)
   end
 end
