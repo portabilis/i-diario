@@ -46,7 +46,8 @@
         <% if @allow_class_number %>
           <div class="col col-sm-4">
             <% show_classes = !%w[new create].include?(action_name) %>
-            <% class_number_value = @class_numbers.present? ? @class_numbers.join(',') : f.object.class_number %>
+            <%# em new e create o valor vem só das aulas escolhidas: o default 0 da coluna iria no POST como aula %>
+            <% class_number_value = @class_numbers.nil? ? f.object.class_number : @class_numbers.join(',') %>
             <%= f.input :class_number, as: :select2, multiple: true,
                                      elements: number_of_classes_elements(@number_of_classes),
                                      placeholder: 'Selecione uma ou mais aulas',

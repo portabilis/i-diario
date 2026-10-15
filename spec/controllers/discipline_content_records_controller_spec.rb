@@ -100,6 +100,26 @@ RSpec.describe DisciplineContentRecordsController, type: :controller do
 
   end
 
+  describe 'GET #new when class number is allowed' do
+    render_views
+
+    before do
+      allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+      allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+
+      GeneralConfiguration.current.update(allow_class_number_on_content_records: true)
+    end
+
+    # O select2 sem o parser json mantém no input escondido o valor que veio do servidor e acrescenta
+    # as aulas escolhidas a ele; o default 0 da coluna iria junto no POST como uma aula a mais.
+    it 'renders the class number field without a value' do
+      get :new, params: { locale: 'pt-BR' }
+
+      field = Nokogiri::HTML(response.body).at_css('#discipline_content_record_class_number')
+      expect(field['value']).to be_blank
+    end
+  end
+
   describe 'POST #create when class number is allowed' do
     before(:each) do
       GeneralConfiguration.current
