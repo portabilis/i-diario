@@ -165,6 +165,22 @@ RSpec.describe RemoveDailyNoteStudents, type: :service do
           ).to eq(1)
         end
       end
+
+      context 'and the kept row is inactive' do
+        before { kept_daily_note_student.update_column(:active, false) }
+
+        it 'reactivates the discarded row' do
+          subject
+
+          expect(discarded_daily_note_student.reload.discarded?).to be(false)
+          expect(
+            DailyNoteStudent.active.where(
+              daily_note: daily_note,
+              student_id: student_enrollment.student_id
+            ).count
+          ).to eq(1)
+        end
+      end
     end
   end
 end
