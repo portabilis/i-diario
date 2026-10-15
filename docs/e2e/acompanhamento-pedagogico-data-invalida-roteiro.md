@@ -106,7 +106,7 @@ o filtro ou validar") é exercitado por CT-01 e CT-02, um por caminho de parâme
 
 | Achado | Decisão | Evidência |
 |---|---|---|
-| Critério sem CT: modal de professores com data inválida | **Lacuna declarada** - o widget de data descarta o texto inválido antes do submit, então o modal não é alcançável com data inválida pela tela; o caminho do endpoint `teachers` fica coberto pelo spec de controller da própria mudança | `app/assets/javascripts/views/pedagogical_trackings/teacher_detail.js:74-75`; `spec/controllers/pedagogical_trackings_controller_spec.rb` |
+| Critério sem CT: modal de professores com data inválida | **Lacuna declarada** - o widget de data descarta o texto inválido antes do submit, então o modal não é alcançável com data inválida pela tela; o caminho do endpoint `teachers` fica coberto pelo spec de controller da própria mudança | `app/assets/javascripts/views/pedagogical_trackings/teacher_detail.js:69-70`; `spec/controllers/pedagogical_trackings_controller_spec.rb` |
 | CT sem critério | Nenhum: os quatro CT rastreiam o critério de "data inválida não derruba a tela", CT-03 como guarda contra o saneamento descartar data válida | - |
 | CT sem tela ou passo inicial | Nenhum: todos abrem `/acompanhamento-pedagogico`, mapeado em `config/routes.rb` e `app/views/pedagogical_trackings/index.html.erb` | `config/routes.rb:250` |
 | Critério com dois entendimentos ("ignorar o filtro ou voltar com a validação") | Decidido pelo que o código faz hoje: **ignorar** e cair no período padrão, comportamento que a tela já tinha para filtro vazio | `spec/controllers/pedagogical_trackings_controller_spec.rb`; commit da branch |
