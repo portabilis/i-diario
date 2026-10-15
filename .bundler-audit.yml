@@ -188,3 +188,10 @@ ignore:
   - GHSA-xh29-r2w5-wx8m
   - GHSA-xq5j-gw7f-jgj8
   - GHSA-xxx9-3xcr-gjj3
+  # dalli 2.7.10: a gem fica no Gemfile com require: false só para casar com o Gemfile.lock dos servidores.
+  # Nenhum código a carrega nem instancia cliente memcached, então estes advisories não têm caminho de execução.
+  - GHSA-3553-vcg5-72jw
+  - GHSA-4qp6-2jcr-596v
+  - GHSA-p6pm-ch9v-44vx
+  - GHSA-w39f-xq2m-4g8x
+  - GHSA-wr87-m4jw-29x5
