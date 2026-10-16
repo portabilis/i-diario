@@ -28,7 +28,7 @@
 </template>
 
 <script>
-import axios from 'axios'
+import http from '../lib/http'
 import { EventBus  } from "../packs/event-bus.js"
 
 export default {
@@ -109,7 +109,7 @@ export default {
       this.classroomHasBeenSelected(this.selected)
 
       if (schoolYear) {
-        await axios
+        await http
           .get(this.route)
           .then(({ data }) => {
             const classrooms = data.classrooms
