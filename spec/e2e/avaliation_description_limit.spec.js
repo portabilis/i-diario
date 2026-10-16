@@ -122,8 +122,8 @@ async function openAvaliationEdit(page, matchesEditForm) {
 
 const descriptionLength = async (page) => (await descriptionField(page).inputValue()).length;
 
-// Uma avaliação já gravada acima do limite exibe o aviso e não serve para os cenários que exigem
-// uma edição aceita sem tocar na descrição.
+// Uma avaliação já gravada acima do limite exibe o aviso: o CT-04 e o CT-05 precisam de um registro
+// dentro do limite, e o registro acima do limite tem os cenários próprios CT-07 e CT-08.
 const withinLimit = async (page) => (await descriptionLength(page)) <= MAX_LENGTH;
 
 // O tipo de avaliação que não permite desmembramento esconde a Descrição: o professor não a edita.
@@ -141,7 +141,7 @@ async function overLimitAndEditable(page) {
 const NON_SCHOOL_DAY_ATTEMPTS = 5;
 
 // Pula sábado e domingo, dias que o calendário da escola costuma não permitir lançamento. Feriado
-// não é consultado: o CT-04 tenta o dia útil seguinte quando o servidor recusa a data.
+// não é consultado: os cenários de troca de data tentam o dia útil seguinte quando o servidor recusa.
 function nextWeekday(value) {
   const [day, month, year] = value.split('/').map(Number);
   const date = new Date(year, month - 1, day);
@@ -153,6 +153,42 @@ function nextWeekday(value) {
   const pad = (number) => String(number).padStart(2, '0');
 
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+}
+
+// O dia seguinte pode não ser letivo no calendário da escola: o servidor recusa com
+// `deve ser um dia letivo` e a troca tenta a data seguinte, até o limite de tentativas.
+// Devolve a última data tentada, que é a que a lista mostra quando o salvamento passa.
+async function saveWithNextSchoolDay(page, originalDate) {
+  let changedDate = originalDate;
+
+  for (let attempt = 1; attempt <= NON_SCHOOL_DAY_ATTEMPTS; attempt += 1) {
+    changedDate = nextWeekday(changedDate);
+    await setDate(page, changedDate);
+    await submitSave(page);
+    await page.waitForLoadState('load');
+
+    if (new URL(page.url()).pathname === '/avaliacoes') {
+      return changedDate;
+    }
+
+    // Só a recusa por dia não letivo justifica tentar outra data.
+    await expect(
+      page.locator('.alert-danger', { hasText: 'deve ser um dia letivo' })
+    ).toBeVisible();
+  }
+
+  return changedDate;
+}
+
+// O roteiro não deixa dado alterado na base: a data original volta depois do cenário, também quando
+// ele falha ou estoura o tempo depois do primeiro salvamento.
+async function restoreAvaliationDate(page, { editPath, originalDate }) {
+  await page.goto(editPath);
+  await setDate(page, originalDate);
+  await submitSave(page);
+
+  await expect(page).toHaveURL(/\/avaliacoes$/, { timeout: 15000 });
+  await expect(avaliationRow(page, editPath)).toContainText(originalDate);
 }
 
 test.describe('Limite de 80 caracteres na Descrição da avaliação numérica', () => {
@@ -243,12 +279,7 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       const { editPath, originalDate } = pendingDateRestore;
 
       pendingDateRestore = null;
-      await page.goto(editPath);
-      await setDate(page, originalDate);
-      await submitSave(page);
-
-      await expect(page).toHaveURL(/\/avaliacoes$/, { timeout: 15000 });
-      await expect(avaliationRow(page, editPath)).toContainText(originalDate);
+      await restoreAvaliationDate(page, { editPath, originalDate });
     });
 
     test('salva a troca de data sem exigir mudança na descrição e restaura a data original', async ({
@@ -274,21 +305,7 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
 
       pendingDateRestore = { editPath, originalDate };
 
-      let changedDate = originalDate;
-
-      for (let attempt = 1; attempt <= NON_SCHOOL_DAY_ATTEMPTS; attempt += 1) {
-        changedDate = nextWeekday(changedDate);
-        await setDate(page, changedDate);
-        await submitSave(page);
-        await page.waitForLoadState('load');
-
-        if (new URL(page.url()).pathname === '/avaliacoes') {
-          break;
-        }
-
-        // Só a recusa por dia não letivo justifica tentar outra data.
-        await expect(page.locator('.alert-danger', { hasText: 'deve ser um dia letivo' })).toBeVisible();
-      }
+      const changedDate = await saveWithNextSchoolDay(page, originalDate);
 
       await expect(page).toHaveURL(/\/avaliacoes$/, { timeout: 15000 });
       await expect(avaliationRow(page, editPath)).toContainText(changedDate);
@@ -411,6 +428,58 @@ test.describe('Limite de 80 caracteres na Descrição da avaliação numérica',
       await descriptionField(page).pressSequentially('X');
 
       await expectCounterOverLimit(page, 'avaliation_description', description.length + 1);
+    });
+  });
+
+  test.describe('CT-08: avaliação já gravada acima de 80 salva a troca de data com o aviso visível', () => {
+    let pendingDateRestore = null;
+
+    // O roteiro não deixa dado alterado na base: a data original volta no afterEach, também quando
+    // o teste falha ou estoura o tempo depois do primeiro salvamento.
+    test.afterEach(async ({ page }) => {
+      if (!pendingDateRestore) {
+        return;
+      }
+
+      const { editPath, originalDate } = pendingDateRestore;
+
+      pendingDateRestore = null;
+      await restoreAvaliationDate(page, { editPath, originalDate });
+    });
+
+    test('salva a troca de data sem alterar a descrição longa e mantém o aviso de Observações', async ({
+      page,
+    }) => {
+      test.slow();
+
+      const editPath = await openAvaliationEdit(page, overLimitAndEditable);
+
+      test.skip(
+        !editPath,
+        'sem avaliação gravada acima do limite, com a Descrição visível, para o usuário do .env.e2e'
+      );
+
+      const description = await descriptionField(page).inputValue();
+      const originalDate = await page.locator('#avaliation_test_date').inputValue();
+
+      await expect(overLimitWarning(page)).toHaveText(OVER_LIMIT_WARNING);
+      await expect(counter(page, 'avaliation_description')).not.toHaveClass(
+        /character-counter-over/
+      );
+
+      pendingDateRestore = { editPath, originalDate };
+
+      const changedDate = await saveWithNextSchoolDay(page, originalDate);
+
+      await expect(page).toHaveURL(/\/avaliacoes$/, { timeout: 15000 });
+      await expect(avaliationRow(page, editPath)).toContainText(changedDate);
+
+      // O limite só vale para a descrição alterada: a edição reaberta mantém o texto longo inteiro
+      // e o aviso, sem que a troca de data tenha sido bloqueada.
+      await page.goto(editPath);
+
+      await expect(descriptionField(page)).toHaveValue(description);
+      await expect(overLimitWarning(page)).toHaveText(OVER_LIMIT_WARNING);
     });
   });
 });

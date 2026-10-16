@@ -4,14 +4,17 @@ on:
   push:
     branches:
       - main
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+      - staging
+
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   brakeman:
     name: Brakeman (análise estática)
-
-    if: "! github.event.pull_request.draft"
 
     runs-on: [self-hosted, linux]
     timeout-minutes: 20
@@ -41,8 +44,6 @@ jobs:
 
   bundler-audit:
     name: Bundler Audit (dependências)
-
-    if: "! github.event.pull_request.draft"
 
     runs-on: [self-hosted, linux]
     timeout-minutes: 20

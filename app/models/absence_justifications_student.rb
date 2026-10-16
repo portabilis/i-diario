@@ -14,6 +14,9 @@ class AbsenceJustificationsStudent < ApplicationRecord
   private
 
   def justify_old_absences
+    # o belongs_to passa pelo default_scope kept: justificativa excluída com o vínculo ainda ativo devolve nil
+    return if absence_justification.blank?
+
     absence_date = absence_justification.absence_date
     absence_date_end = absence_justification.absence_date_end
     classroom_id = absence_justification.classroom_id
