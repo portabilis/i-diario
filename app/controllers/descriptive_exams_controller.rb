@@ -12,6 +12,7 @@ class DescriptiveExamsController < ApplicationController
     select_options_by_user
     assign_discipline_to_description_exam
     validate_opinion_type
+    return if performed?
 
     unless current_user.current_role_is_admin_or_employee?
       classroom_id = @descriptive_exam.classroom_id
@@ -38,7 +39,7 @@ class DescriptiveExamsController < ApplicationController
       assign_discipline_to_description_exam
       validate_opinion_type
 
-      render :new
+      render :new unless performed?
     end
   end
 
@@ -66,7 +67,7 @@ class DescriptiveExamsController < ApplicationController
       assign_discipline_to_description_exam
       validate_opinion_type
 
-      render :edit
+      render :edit unless performed?
     end
   end
 
@@ -334,7 +335,7 @@ class DescriptiveExamsController < ApplicationController
     end
 
     if @opinion_types.blank?
-      redirect_with_message(t('descriptive_exams.new.exam_rule_not_allow_descriptive_exam')) && return
+      return redirect_with_message(t('descriptive_exams.new.exam_rule_not_allow_descriptive_exam'))
     end
 
     @opinion_type = params.dig('descriptive_exam', 'opinion_type')

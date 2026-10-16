@@ -66,4 +66,36 @@ RSpec.describe DailyNotesController, type: :controller do
       expect(students.first.note.to_i).to eq(999)
     end
   end
+
+  describe '#create' do
+    let(:resource_params) { ActionController::Parameters.new(avaliation_id: 0).permit! }
+
+    before do
+      allow(controller).to receive(:set_options_by_user)
+      allow(controller).to receive(:render)
+      allow(controller).to receive(:redirect_to)
+      allow(controller).to receive(:resource_params).and_return(resource_params)
+    end
+
+    context 'when the avaliation does not exist' do
+      it 'renders the new form with the avaliation error instead of raising' do
+        expect { controller.send(:create) }.not_to raise_error
+        expect(controller).to have_received(:set_options_by_user)
+        expect(controller).to have_received(:render).with(:new)
+        expect(controller).not_to have_received(:redirect_to)
+        expect(controller.instance_variable_get(:@daily_note).errors[:avaliation]).to be_present
+      end
+    end
+
+    context 'when the avaliation exists' do
+      let(:daily_note) { create(:daily_note) }
+      let(:resource_params) { ActionController::Parameters.new(avaliation_id: daily_note.avaliation_id).permit! }
+
+      it 'redirects to the edit form of the daily note' do
+        controller.send(:create)
+        expect(controller).to have_received(:redirect_to).with(edit_daily_note_path(daily_note))
+        expect(controller).not_to have_received(:render)
+      end
+    end
+  end
 end

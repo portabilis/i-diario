@@ -17,6 +17,9 @@ gem 'carrierwave', '>= 1.3.2'
 gem 'carrierwave-aws', '~>1.4.0'
 gem 'cocoon', '1.2.6'
 gem 'cpf_cnpj', '0.3.0'
+# Sem uso no código, por isso não é carregada. Fica enquanto o Gemfile.lock dos servidores, que não é
+# versionado, ainda a listar: o bundle install em modo frozen recusa um Gemfile sem uma gem que o lock tem.
+gem 'dalli', '2.7.10', require: false
 gem 'decore', '0.1.0', git: 'https://github.com/matiasleidemer/decore'
 gem 'deferring', '0.5.0'
 gem 'devise', '>= 4.7.1'
