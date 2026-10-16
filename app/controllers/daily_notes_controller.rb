@@ -25,11 +25,11 @@ class DailyNotesController < ApplicationController
   def create
     @daily_note = DailyNote.find_or_initialize_by(resource_params)
     @daily_note.save if @daily_note.new_record?
-    reload_students_list
 
     if @daily_note.persisted?
       redirect_to edit_daily_note_path(@daily_note)
     else
+      set_options_by_user
       render :new
     end
   end
