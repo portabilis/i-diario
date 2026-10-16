@@ -1,5 +1,7 @@
 # app/services/pedagogical_tracking_calculator.rb
 class PedagogicalTrackingCalculator
+  include DateValidation
+
   def initialize(entity:, year:, current_user:, params:, employee_unities: nil)
     @entity = entity
     @year = year
@@ -54,9 +56,13 @@ class PedagogicalTrackingCalculator
   end
 
   def extract_date_range
-    start_date = (@params.dig(:search, :start_date).presence || @params[:start_date]).try(:to_date)
-    end_date = (@params.dig(:search, :end_date).presence || @params[:end_date]).try(:to_date)
-    [start_date, end_date]
+    [extract_date(:start_date), extract_date(:end_date)]
+  end
+
+  # O filtro da tela vence o parâmetro de topo; data ilegível ou inexistente cai no
+  # valor de topo, que o controller já saneou com o período padrão do calendário.
+  def extract_date(field)
+    parse_date(@params.dig(:search, field)) || parse_date(@params[field])
   end
 
   def updated_at_data

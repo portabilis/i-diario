@@ -115,6 +115,9 @@ class IeducarStudentTransferDataFetcher
 
       send_score_to_ieducar(step.to_number, discipline, score_data)
     end
+  rescue StudentAverageCalculator::TestSettingMissingError
+    # A configuração de avaliação vale para a etapa inteira: nenhuma disciplina dela teria média
+    warn_missing_test_setting(step, 'notas numéricas')
   end
 
   def fetch_school_term_recovery_score(discipline, step)
@@ -358,6 +361,13 @@ class IeducarStudentTransferDataFetcher
       next unless recovery_student&.score.present?
 
       step = steps.last
+
+      if TestSettingFetcher.current(classroom, step).blank?
+        warn_missing_test_setting(step, 'notas de recuperação final')
+        # A configuração vale para a etapa inteira: as demais disciplinas teriam o mesmo resultado
+        break
+      end
+
       score_rounder = ScoreRounder.new(
         classroom,
         RoundedAvaliations::FINAL_RECOVERY,
@@ -377,6 +387,19 @@ class IeducarStudentTransferDataFetcher
 
   def conceptual_score_type?
     [ScoreTypes::CONCEPT, ScoreTypes::NUMERIC_AND_CONCEPT].include?(exam_rule&.score_type)
+  end
+
+  # A configuração procurada depende do ano da etapa, não da disciplina: o log aponta o ano que o
+  # TestSettingFetcher consultou de fato.
+  def warn_missing_test_setting(step, ignored_postings)
+    year = step.school_calendar&.year || classroom.year
+
+    Rails.logger.warn(
+      "IeducarStudentTransferDataFetcher: entity #{Entity.current&.id} classroom #{classroom.id} " \
+      "sem configuração de avaliação para o ano #{year} (etapa #{step.to_number}) - " \
+      "#{ignored_postings} não serão enviadas"
+    )
+    @all_postings_sent = false
   end
 
   def exempted_discipline?(discipline, step)

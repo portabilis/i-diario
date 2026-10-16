@@ -102,6 +102,43 @@ RSpec.describe DescriptiveExamsController, type: :controller do
     end
   end
 
+  describe 'GET #new when the classroom exam rule does not allow descriptive exam' do
+    let(:teacher_user) { create(:user, :with_user_role_teacher) }
+    let(:exam_rule_no_descriptive) { create(:exam_rule, opinion_type: OpinionTypes::DONT_USE) }
+    let(:classroom_no_descriptive) do
+      create(
+        :classroom,
+        unity: unity,
+        exam_rule: exam_rule_no_descriptive
+      )
+    end
+    let!(:classrooms_grade_no_descriptive) do
+      create(:classrooms_grade, classroom: classroom_no_descriptive, exam_rule: exam_rule_no_descriptive)
+    end
+
+    before do
+      sign_in(teacher_user)
+      allow(controller).to receive(:current_user_classroom).and_return(classroom_no_descriptive)
+      allow(controller).to receive(:current_unity).and_return(unity)
+      allow(controller).to receive(:current_school_year).and_return(classroom_no_descriptive.year)
+    end
+
+    it 'redirects to root with the exam rule alert when authorization is denied' do
+      allow(controller).to receive(:authorize).and_raise(Pundit::NotAuthorizedError)
+
+      expect { get :new, params: { locale: 'pt-BR' } }.not_to raise_error
+
+      expect(response).to redirect_to(root_path)
+      expect(flash[:alert]).to eq(I18n.t('descriptive_exams.new.exam_rule_not_allow_descriptive_exam'))
+    end
+
+    it 'does not authorize after redirecting' do
+      get :new, params: { locale: 'pt-BR' }
+
+      expect(controller).not_to have_received(:authorize)
+    end
+  end
+
   describe "POST #create" do
     let(:valid_params) do
       {
@@ -213,6 +250,45 @@ RSpec.describe DescriptiveExamsController, type: :controller do
       end
     end
 
+    context 'when the classroom exam rule does not allow descriptive exam' do
+      let(:teacher_user) { create(:user, :with_user_role_teacher) }
+      let(:exam_rule_no_descriptive) { create(:exam_rule, opinion_type: OpinionTypes::DONT_USE) }
+      let(:classroom_no_descriptive) do
+        create(
+          :classroom,
+          unity: unity,
+          exam_rule: exam_rule_no_descriptive
+        )
+      end
+      let!(:classrooms_grade_no_descriptive) do
+        create(:classrooms_grade, classroom: classroom_no_descriptive, exam_rule: exam_rule_no_descriptive)
+      end
+      let(:params_without_step) do
+        {
+          locale: 'pt-BR',
+          descriptive_exam: {
+            classroom_id: classroom_no_descriptive.id,
+            opinion_type: OpinionTypes::BY_STEP,
+            step_id: ''
+          }
+        }
+      end
+
+      before do
+        sign_in(teacher_user)
+        allow(controller).to receive(:current_user_classroom).and_return(classroom_no_descriptive)
+        allow(controller).to receive(:current_unity).and_return(unity)
+        allow(controller).to receive(:current_school_year).and_return(classroom_no_descriptive.year)
+      end
+
+      it 'redirects to root without rendering the new template' do
+        expect { post :create, params: params_without_step }.not_to raise_error
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('descriptive_exams.new.exam_rule_not_allow_descriptive_exam'))
+      end
+    end
+
     context "with invalid params" do
       let(:invalid_params) do
         {
@@ -274,6 +350,48 @@ RSpec.describe DescriptiveExamsController, type: :controller do
       it "re-renders the edit template" do
         put :update, params: { id: descriptive_exam.id, descriptive_exam: { discipline_id: nil }, locale: 'pt-BR' }
         expect(response).to render_template(:edit)
+      end
+    end
+
+    context 'when the classroom exam rule does not allow descriptive exam' do
+      let(:teacher_user) { create(:user, :with_user_role_teacher) }
+      let(:exam_rule_no_descriptive) { create(:exam_rule, opinion_type: OpinionTypes::DONT_USE) }
+      let(:classroom_no_descriptive) do
+        create(
+          :classroom,
+          unity: unity,
+          exam_rule: exam_rule_no_descriptive
+        )
+      end
+      let!(:classrooms_grade_no_descriptive) do
+        create(:classrooms_grade, classroom: classroom_no_descriptive, exam_rule: exam_rule_no_descriptive)
+      end
+      let!(:descriptive_exam_no_descriptive) do
+        create(
+          :descriptive_exam,
+          :with_teacher_discipline_classroom,
+          discipline_id: discipline.id,
+          classroom: classroom_no_descriptive
+        )
+      end
+      let(:invalid_params) do
+        {
+          id: descriptive_exam_no_descriptive.id,
+          descriptive_exam: { discipline_id: nil },
+          locale: 'pt-BR'
+        }
+      end
+
+      before do
+        sign_in(teacher_user)
+        allow(controller).to receive(:current_user_classroom).and_return(classroom_no_descriptive)
+      end
+
+      it 'redirects to root without rendering the edit template' do
+        expect { put :update, params: invalid_params }.not_to raise_error
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('descriptive_exams.new.exam_rule_not_allow_descriptive_exam'))
       end
     end
   end

@@ -222,7 +222,7 @@ class TransferNotesController < ApplicationController
   end
 
   def set_filters
-    params[:filter] ||= {}
+    normalize_filter_param
     params[:filter][:by_classroom_id] ||= current_user_classroom.id
     params[:filter][:by_discipline_id] ||= current_user_discipline.id
 

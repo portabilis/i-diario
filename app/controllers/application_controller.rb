@@ -3,6 +3,11 @@ require "application_responder"
 class ApplicationController < ActionController::Base
   MAX_STEPS_FOR_SCHOOL_CALENDAR = 4
 
+  # Scopes de filtro legítimos que não seguem o prefixo by_. Os demais vêm da URL e só
+  # passam se a relation responder por eles: sem isso, filter[where] vira SQL e
+  # filter[delete_all]/filter[update_all] escrevem em massa.
+  FILTER_SCOPES_WITHOUT_BY_PREFIX = %w[page per different_than start_with_description scheduled].freeze
+
   unless Rails.env.development?
     rescue_from Exception, :with => :error_generic
   end
@@ -42,18 +47,39 @@ class ApplicationController < ActionController::Base
   end
 
   has_scope :filter, type: :hash do |controller, scope, value|
-   filters = value.select { |filter_name, filter_value| filter_value.present? }
-   filters.each do |filter_name, filter_value|
-     scope = scope.send(filter_name, filter_value)
-   end
+    # 'empty' é o id da opção em branco que os select2 inserem; escolhê-la equivale a não filtrar
+    filters = value.select do |_filter_name, filter_value|
+      filter_value.present? && filter_value != Select2Input::EMPTY_ELEMENT_ID
+    end
+    filters.each do |filter_name, filter_value|
+      unless filter_scope_allowed?(scope, filter_name)
+        Rails.logger.warn("Filtro recusado: #{filter_name.to_s.inspect} em #{controller.class.name}")
+        next
+      end
 
-   scope
- end
+      scope = scope.public_send(filter_name, filter_value)
+    end
+
+    scope
+  end
+
+  def self.filter_scope_allowed?(scope, filter_name)
+    name = filter_name.to_s
+    allowed_name = name.start_with?('by_') || FILTER_SCOPES_WITHOUT_BY_PREFIX.include?(name)
+
+    allowed_name && scope.respond_to?(name)
+  end
 
   rescue_from Pundit::NotAuthorizedError, with: :user_not_authorized
   rescue_from IeducarApi::Base::ApiError, with: :rescue_from_api_error
 
   protected
+
+  # Listagens aceitam `filter` apenas como hash (`filter[by_classroom_id]=...`);
+  # valor escalar ou lista vindo de URL escrita à mão é tratado como ausência de filtro.
+  def normalize_filter_param
+    params[:filter] = {} unless params[:filter].is_a?(ActionController::Parameters)
+  end
 
   with_options to: :current_user, allow_nil: true do
     delegate :current_unity, :current_teacher, :current_teacher_id, :can_change_school_year?, :current_school_year

@@ -244,6 +244,187 @@ RSpec.describe IeducarStudentTransferDataFetcher, type: :service do
       end
     end
 
+    # A configuração de avaliação vale para o ano da turma, não para a disciplina: o stub
+    # representa um ano sem configuração geral, por escola ou por etapa.
+    context 'when the year has no test setting and the student has a numerical score' do
+      let!(:avaliation) do
+        create(
+          :avaliation,
+          classroom: classroom,
+          discipline: discipline,
+          teacher_id: teacher.id,
+          test_date: first_step.start_at + 5.days
+        )
+      end
+      let!(:daily_note) { create(:daily_note, avaliation: avaliation) }
+      let!(:daily_note_student) do
+        create(
+          :daily_note_student,
+          student_id: student.id,
+          daily_note: daily_note,
+          note: 8.5
+        )
+      end
+
+      before do
+        allow(TestSettingFetcher).to receive(:current).and_return(nil)
+        allow(Rails.logger).to receive(:warn)
+      end
+
+      it 'does not send the numerical scores and does not raise' do
+        notes_stub = stub_request(:post, %r{http://test.ieducar.com.br/module/Api/Diario\?.*action=notas.*})
+          .to_return(
+          status: 200,
+          body: '{"msgs": [{"msg": "success", "type": "success"}], "any_error_msg": false}',
+          headers: { 'Content-Type' => 'application/json' }
+        )
+
+        expect { subject.post_to_ieducar! }.not_to raise_error
+        expect(notes_stub).not_to have_been_requested
+      end
+
+      it 'still sends the general absences' do
+        subject.post_to_ieducar!
+
+        expect(a_request(:post, 'http://test.ieducar.com.br/api/v2/falta-geral')).to have_been_made.at_least_once
+      end
+
+      it 'marks the posting as partial' do
+        subject.post_to_ieducar!
+
+        expect(subject.all_postings_sent).to eq(false)
+      end
+
+      it 'logs the entity, the classroom and the year' do
+        subject.post_to_ieducar!
+
+        expect(Rails.logger).to have_received(:warn).with(/entity #{entity.id} classroom #{classroom.id}/)
+        expect(Rails.logger).to have_received(:warn).with(
+          /sem configuração de avaliação para o ano #{first_step.school_calendar.year}/
+        )
+      end
+    end
+
+    context 'when the year has no test setting and the student has no numerical score' do
+      before do
+        allow(TestSettingFetcher).to receive(:current).and_return(nil)
+        allow(Rails.logger).to receive(:warn)
+      end
+
+      it 'does not raise' do
+        expect { subject.post_to_ieducar! }.not_to raise_error
+      end
+
+      it 'keeps all_postings_sent as true' do
+        subject.post_to_ieducar!
+
+        expect(subject.all_postings_sent).to eq(true)
+      end
+
+      it 'does not log a missing test setting' do
+        subject.post_to_ieducar!
+
+        expect(Rails.logger).not_to have_received(:warn).with(/sem configuração de avaliação/)
+      end
+    end
+
+    context 'when the year has no test setting and there is a final recovery score' do
+      # O ambiente de teste viaja para 1º de março, antes do início da última etapa do calendário,
+      # e a recuperação final só aceita um dia letivo dessa etapa.
+      let(:last_classroom_step) { classroom.calendar.classroom_steps.last }
+      let(:final_recovery_recorded_at) do
+        (last_classroom_step.start_at.to_date..last_classroom_step.end_at.to_date)
+          .find { |date| (1..5).cover?(date.wday) }
+      end
+
+      around do |example|
+        Timecop.travel(final_recovery_recorded_at) { example.run }
+      end
+
+      let!(:final_recovery_diary_record) do
+        recovery_record = build(
+          :recovery_diary_record,
+          :with_teacher_discipline_classroom,
+          unity: unity,
+          classroom: classroom,
+          discipline: discipline,
+          teacher_id: teacher.id,
+          recorded_at: final_recovery_recorded_at
+        )
+        recovery_record.students << build(
+          :recovery_diary_record_student,
+          student: student,
+          score: 7.0,
+          recovery_diary_record: recovery_record
+        )
+        recovery_record.save!
+
+        create(
+          :final_recovery_diary_record,
+          recovery_diary_record: recovery_record,
+          school_calendar: classroom.calendar.school_calendar
+        )
+      end
+
+      before do
+        allow(TestSettingFetcher).to receive(:current).and_return(nil)
+        allow(Rails.logger).to receive(:warn)
+      end
+
+      it 'does not send the final recovery and does not raise' do
+        final_recovery_stub = stub_request(:post, %r{http://test.ieducar.com.br/module/Api/Diario\?.*action=notas.*})
+          .to_return(
+          status: 200,
+          body: '{"msgs": [{"msg": "success", "type": "success"}], "any_error_msg": false}',
+          headers: { 'Content-Type' => 'application/json' }
+        )
+
+        expect { subject.post_to_ieducar! }.not_to raise_error
+        expect(final_recovery_stub).not_to have_been_requested
+      end
+
+      it 'marks the posting as partial' do
+        subject.post_to_ieducar!
+
+        expect(subject.all_postings_sent).to eq(false)
+      end
+
+      # O guard só vale para aluno com nota de recuperação final: registro sem nota lançada não
+      # tem o que enviar e não pode marcar o envio como parcial.
+      context 'when the student has no final recovery score' do
+        let!(:final_recovery_diary_record) do
+          recovery_record = build(
+            :recovery_diary_record,
+            :with_teacher_discipline_classroom,
+            unity: unity,
+            classroom: classroom,
+            discipline: discipline,
+            teacher_id: teacher.id,
+            recorded_at: final_recovery_recorded_at
+          )
+          recovery_record.students << build(
+            :recovery_diary_record_student,
+            student: student,
+            score: nil,
+            recovery_diary_record: recovery_record
+          )
+          recovery_record.save!
+
+          create(
+            :final_recovery_diary_record,
+            recovery_diary_record: recovery_record,
+            school_calendar: classroom.calendar.school_calendar
+          )
+        end
+
+        it 'keeps all_postings_sent as true' do
+          subject.post_to_ieducar!
+
+          expect(subject.all_postings_sent).to eq(true)
+        end
+      end
+    end
+
     context 'with conceptual scores' do
       let!(:conceptual_exam) do
         exam = build(

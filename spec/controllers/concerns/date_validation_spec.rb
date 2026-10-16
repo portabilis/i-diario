@@ -88,6 +88,7 @@ RSpec.describe DateValidation, type: :model do
       DisciplineLessonPlanReportController,
       KnowledgeAreaLessonPlanReportController,
       ObservationRecordReportController,
+      PedagogicalTrackingsController,
       SchoolCalendarEventsController
     ].each do |controller|
       it "#{controller} has the concern available" do
