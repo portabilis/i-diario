@@ -1,7 +1,7 @@
 <tbody id="resources-tbody">
   <% if @learning_objectives_and_skills.empty? %>
     <tr>
-      <td class="no_record_found" colspan="5"> <%= t('views.index.no_record_found')%></td>
+      <td class="no_record_found" colspan="6"> <%= t('views.index.no_record_found')%></td>
     </tr>
   <% else %>
     <% @learning_objectives_and_skills.each do |learning_objectives_and_skill| %>
@@ -14,6 +14,10 @@
         <td><%= learning_objectives_and_skill.description %></td>
         <td><%= learning_objectives_and_skill.step_humanize %></td>
         <td><%= learning_objectives_and_skill.decorator.grades_labels %></td>
+        <td>
+          <%= learning_objectives_and_skill.discipline_humanize.presence ||
+              learning_objectives_and_skill.field_of_experience_humanize %>
+        </td>
         <td class="actions">
           <% if policy(LearningObjectivesAndSkill).update? %>
             <%= link_to 'Editar',
