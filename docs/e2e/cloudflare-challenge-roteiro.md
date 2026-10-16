@@ -66,7 +66,7 @@ servidor, que é o que permite observar o ciclo completo (aviso, recarga, tela u
 
 **Detalhes Técnicos:**
 - URL: `/diario-de-observacoes/novo`
-- Requisição interceptada: `**/disciplinas.json*` (`app/assets/javascripts/views/observation_diary_records/form.js:34`)
+- Requisição interceptada: `**/disciplinas.json*` (`app/assets/javascripts/views/observation_diary_records/form.js:43`)
 - Oráculo: texto de `#flash-messages` e o contador de `framenavigated` da moldura principal igual a
   2 (a recarga explícita do roteiro mais a automática do módulo)
 - Sem o conserto: o select de disciplinas fica vazio e o `#flash-messages` mostra apenas o erro
@@ -164,5 +164,5 @@ observações) mais os 2 pontos de interceptação.
 | O aviso dura 1,5 s antes da recarga, o que torna a asserção do texto sensível a corrida | A asserção do texto vem antes da asserção da recarga, e a recarga é medida pelo evento de navegação, não pela ausência do texto | `app/assets/javascripts/cloudflare_challenge.js` (`RELOAD_DELAY_MS = 1500`) |
 | O `sessionStorage` guarda o horário da última recarga e sobrevive ao reload | CT-03 depende disso para exercitar a janela de 60 s; os outros cenários contam com contexto novo por teste, que zera o armazenamento | `app/assets/javascripts/cloudflare_challenge.js` (`RELOAD_GUARD_MS`, `RELOAD_STORAGE_KEY`) |
 | O `#flash-messages` recebe outros avisos da aplicação depois da recarga | O oráculo de "recarregou" é o contador de navegação, e o da mensagem é lida antes da recarga; nenhum `CT` afirma que a mensagem sumiu | Navegação: após a recarga, `#flash-messages` mostra o aviso de integração do app |
-| O 403 legítimo mostra o erro do próprio formulário, não um aviso novo | CT-04 e CT-05 usam esse texto como oráculo, o que distingue "não recarregou" de "recarregou e voltou" | `app/assets/javascripts/views/observation_diary_records/form.js:65` (`handleFetchDisciplinesError`) |
+| O 403 legítimo mostra o erro do próprio formulário, não um aviso novo | CT-04 e CT-05 usam esse texto como oráculo, o que distingue "não recarregou" de "recarregou e voltou" | `app/assets/javascripts/views/observation_diary_records/form.js:59` (`handleFetchDisciplinesError`) |
 | A troca de unidade é só estado em memória da Vue enquanto o formulário não é submetido | O roteiro não submete o formulário, então nenhum `CT` escreve na base | `app/javascript/components/ProfileChanger.vue` (o `submit` é do form `#user-role-form`) |
