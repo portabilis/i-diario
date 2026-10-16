@@ -8,9 +8,9 @@ avaliação escolhida e, quando salva, leva para a edição do diário.
 
 Quando o `avaliation_id` enviado não corresponde a nenhuma avaliação - o caso da avaliação
 removida depois de a lista ser carregada na tela, ou de um id inválido no `POST` - o `save`
-falha na validação `validates :avaliation, presence: true`. O `create` antigo ainda chamava a
-remontagem da lista de alunos antes de responder, e essa remontagem lia o `test_date` de uma
-avaliação nula: a resposta era a página de exceção (500), e o professor perdia o formulário.
+falha na validação `validates :avaliation, presence: true`. O ramo de falha do `create` não
+monta a lista de alunos: essa montagem lê o `test_date` da avaliação, que aqui é nula, e
+responderia com a página de exceção (500) no lugar do formulário.
 
 O contrato é: a mesma requisição volta para o formulário com o erro de validação em
 "Avaliação" e com os selects de Turma e Disciplina preenchidos, como na abertura da tela.
@@ -78,7 +78,7 @@ preparação da action `new`; sem ela o ramo de professor montaria os selects a 
 
 - **Dado que** o professor está na tela e escolhe uma avaliação existente
 - **Quando** clica em "Carregar"
-- **Então** é levado para a edição do diário daquela avaliação, como antes do conserto
+- **Então** é levado para a edição do diário daquela avaliação
 
 Fora da automação: enviar uma avaliação existente pode criar um diário quando ainda não existe
 um para ela, o que é escrita em dado de demonstração e foge do que um teste de regressão deve
@@ -101,7 +101,7 @@ que afirma o `redirect_to` para a edição sem tocar no banco.
 | A URL do `POST` é a mesma na resposta boa e na página de exceção, então "não é a tela de erro" não se prova pela URL | O oráculo é o formulário e o `.help-inline` renderizados; a página de exceção do Rails não tem nenhum dos dois | `app/views/daily_notes/new.html.erb` e resposta observada em `/diario-de-avaliacoes` |
 | O input `daily_note[avaliation_id]` volta vazio depois do `POST` (o select2 descarta o valor sem opção correspondente) | O CT-02 não compara o campo de Avaliação; confere o erro de validação, que é o que o usuário vê | `#daily_note_avaliation_id` com `value=""` na resposta do `POST` |
 | Um `POST` de avaliação existente pode gravar um diário novo | CT-03 não roda; o ramo de sucesso fica no spec de controller | `spec/controllers/daily_notes_controller_spec.rb`, contexto "when the avaliation exists" |
-| O `create` não chama `authorize`, então qualquer usuário com turma corrente chega até aqui | Fora do escopo desta issue, registrado como pendência da fase anterior | pendência "DailyNotesController#create nao passa por policy Pundit" |
+| O `create` não chama `authorize`, então qualquer usuário com turma corrente chega até aqui | Fora do escopo deste roteiro: a autorização do `create` é assunto próprio | `app/controllers/daily_notes_controller.rb`, action `create` sem `authorize` |
 
 ## Fora de escopo (não automatizado)
 
