@@ -1,4 +1,6 @@
 class StudentAverageCalculator
+  class TestSettingMissingError < StandardError; end
+
   def initialize(student)
     @student = student
   end
@@ -13,6 +15,12 @@ class StudentAverageCalculator
     @recovery_diary_records = student_notes_query.recovery_diary_records
 
     return if daily_note_students.blank? && recovery_diary_records.blank? && recovery_lowest_note_in_step.blank?
+
+    # O tipo de cálculo da média, o peso e as casas decimais vêm da configuração de avaliação do ano
+    if test_setting.blank?
+      raise TestSettingMissingError,
+            "turma #{classroom.id} sem configuração de avaliação na etapa #{step.to_number}"
+    end
 
     result = calculate_average_by_settings(test_setting)
 

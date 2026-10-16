@@ -30,7 +30,7 @@ Telas envolvidas:
 - O perfil do usuário do `.env.e2e` precisa ter turma e disciplina de nota numérica e ao menos uma avaliação numérica cadastrada.
   A lista de `/avaliacoes` é a fonte dos registros usados nos cenários de edição.
 - Sem avaliação dentro do limite na lista, os cenários CT-04 e CT-05 são pulados.
-- Sem avaliação gravada acima do limite e com a Descrição visível, o cenário CT-07 é pulado.
+- Sem avaliação gravada acima do limite e com a Descrição visível, os cenários CT-07 e CT-08 são pulados.
 
 ## Cenários
 
@@ -117,6 +117,20 @@ Telas envolvidas:
 - Alteração: `End` e um caractere digitado; o contador passa a `<tamanho + 1>/80` com a mensagem do campo
 - O cenário não salva
 
+#### CT-08: A avaliação já gravada acima de 80 salva a troca de data com o aviso visível
+- **Dado que** existe uma avaliação gravada com descrição acima de 80 caracteres e com a Descrição visível na edição
+- **Quando** o professor abre a edição, troca apenas a data e salva
+- **Então** a avaliação é salva, a lista mostra a data nova e o aviso de **Observações** continua na edição reaberta, com a descrição longa inteira
+
+**Detalhes Técnicos:**
+- Registro: o mesmo filtro do CT-07, o primeiro link `Editar` da lista cuja edição abre com a descrição acima do limite **e** visível
+- Na abertura, o aviso de limite (`.alert-warning` com `tem mais de 80 caracteres`) está visível e o contador não tem a classe `character-counter-over`
+- Data: `#avaliation_test_date`, com a mesma troca do CT-04 (clique, seleção e digitação), tentando o dia útil seguinte até 5 vezes quando o servidor recusa com `deve ser um dia letivo`
+- Oráculo do salvamento: URL de volta em `/avaliacoes` e a linha da avaliação, localizada pelo link de edição, com a data nova
+- A edição reaberta mostra a descrição anterior inteira (`toHaveValue`) e o aviso de limite continua
+- O limite só vale para a descrição alterada (`Avaliation#description_length_enforced?`): a troca de data em registro acima do limite não é bloqueada
+- A data original é restaurada no `afterEach`, como no CT-04
+
 ### Cadastro em múltiplas turmas
 
 #### CT-06: O cadastro em múltiplas turmas mostra o contador e recusa acima de 80
@@ -139,9 +153,9 @@ A sétima (o Registro de avaliações) fica declarada fora do roteiro.
 | Critério | `CT` que exercita |
 | --- | --- |
 | Não é possível salvar uma nova avaliação com descrição acima de 80 caracteres | CT-03 (cadastro da turma), CT-06 (múltiplas turmas) |
-| Em avaliação existente, alterar data, peso ou notas salva sem exigir mudança na descrição | CT-04 (alteração de data em registro dentro do limite); CT-07 (registro acima do limite abre sem estado de erro) |
+| Em avaliação existente, alterar data, peso ou notas salva sem exigir mudança na descrição | CT-04 (alteração de data em registro dentro do limite); CT-07 (registro acima do limite abre sem estado de erro); CT-08 (registro acima do limite salva a troca de data com o aviso visível) |
 | Em avaliação existente, alterar a descrição exige que ela fique dentro do limite | CT-05, CT-07 |
-| É exibido o aviso sugerindo o uso do campo Observações, sem bloquear o salvamento | CT-07 (pulado quando a base demo não tem registro acima do limite) |
+| É exibido o aviso sugerindo o uso do campo Observações, sem bloquear o salvamento | CT-07 e CT-08 (pulados quando a base não tem registro acima do limite) |
 | Em nenhum caso a descrição é truncada automaticamente pelo sistema | CT-02 (colagem), CT-03, CT-05 (o campo preserva o texto inteiro) |
 | O professor é orientado, na própria tela, a usar o campo Observações | CT-01, CT-06 (texto de ajuda) |
 | O Registro de avaliações continua exibindo descrições de até 80 caracteres | Fora do roteiro: o limite é garantido na origem, no cadastro, e o roteiro não cobre o relatório |
@@ -149,8 +163,8 @@ A sétima (o Registro de avaliações) fica declarada fora do roteiro.
 | Achado | Decisão | Evidência |
 | --- | --- | --- |
 | O `maxlength` do HTML corta o texto colado sem avisar | O campo não usa `maxlength`; o limite é mostrado pelo contador e garantido pelo servidor | `app/assets/javascripts/character_counter.js` |
-| O cadastro não aceita registro acima do limite, então o CT-07 depende de dado já existente | O roteiro não cria dado de teste; sem registro na condição, o CT-07 é pulado | `Avaliation#description_length_enforced?` |
-| A Descrição fica oculta quando o tipo de avaliação não permite desmembramento | O CT-07 só usa registro com a Descrição visível depois do carregamento da tela | `app/assets/javascripts/views/avaliations/form.js.erb` |
+| O cadastro não aceita registro acima do limite, então o CT-07 e o CT-08 dependem de dado já existente | O roteiro não cria dado de teste; sem registro na condição, o CT-07 e o CT-08 são pulados | `Avaliation#description_length_enforced?` |
+| A Descrição fica oculta quando o tipo de avaliação não permite desmembramento | O CT-07 e o CT-08 só usam registro com a Descrição visível depois do carregamento da tela | `app/assets/javascripts/views/avaliations/form.js.erb` |
 | O campo de data não aceita `fill()` por causa do `inputmask` | A troca de data é feita por clique, seleção e digitação | `data-mask="99/99/9999"` em `#avaliation_test_date` |
 | A URL após falha no cadastro novo e a URL de sucesso são a mesma (`/avaliacoes`) | O oráculo do CT-03 é a mensagem de erro com o campo preservado, não a URL | `AvaliationsController#create` (`render :new` na falha, `respond_with resource, location: avaliations_path` no sucesso) |
 

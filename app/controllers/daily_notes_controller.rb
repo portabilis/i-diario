@@ -358,7 +358,7 @@ disciplines: @discipline)
   end
 
   def set_filters
-    params[:filter] ||= {}
+    normalize_filter_param
     set_default_filter_params
 
     @step_id = nil

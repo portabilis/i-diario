@@ -72,6 +72,22 @@ RSpec.describe UsersController, :type => :controller do
       end
     end
 
+    describe 'GET #index with the select2 empty option as filter' do
+      let!(:other_user) { create(:user) }
+
+      it 'ignores the empty option instead of filtering by it' do
+        get :index, params: { locale: 'pt-BR', search: { status: 'empty' } }
+
+        expect(assigns(:users).total_count).to eq(User.count)
+      end
+
+      it 'keeps applying the other filters sent with the empty option' do
+        get :index, params: { locale: 'pt-BR', search: { status: 'empty', email: user.email } }
+
+        expect(assigns(:users).to_a).to eq([user])
+      end
+    end
+
     describe "PUT #update" do
       it "with correct params and a weak password" do
 

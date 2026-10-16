@@ -183,8 +183,7 @@ describe('the initial value of multiple fields', () => {
 });
 
 describe('the change handler of the empty element', () => {
-  // O corpo do handler lê `element.val` do objeto de evento, que é sempre undefined: o ramo nunca
-  // executa. O teste trava só o que é observável — em quais elementos o handler é registrado.
+  // O select2 dispara o change com `val` no próprio evento; é por ele que o handler decide limpar.
   it('binds a change handler on the same inputs it initializes', () => {
     runScript(`
       <input id="campo" class="select2" type="hidden">
@@ -197,11 +196,29 @@ describe('the change handler of the empty element', () => {
     expect($._data($('#remoto')[0], 'events')).toBeUndefined();
   });
 
-  it('does not clear the value on change (dead branch kept as is)', () => {
+  it('does not clear the value on a change triggered without val', () => {
     runScript(`<input id="campo" class="select2" type="hidden" value="empty">`);
 
     const before = select2Calls.length;
     window.jQuery('#campo').trigger('change');
+
+    expect(select2Calls).toHaveLength(before);
+  });
+
+  it('clears the value when select2 reports the empty option', () => {
+    runScript(`<input id="campo" class="select2" type="hidden" value="empty">`);
+
+    window.jQuery('#campo').trigger({ type: 'change', val: 'empty' });
+
+    const clearCall = select2Calls.find((call) => call.id === 'campo' && call.args[0] === 'val');
+    expect(clearCall.args).toEqual(['val', '']);
+  });
+
+  it('does not clear the value when select2 reports another option', () => {
+    runScript(`<input id="campo" class="select2" type="hidden" value="1">`);
+
+    const before = select2Calls.length;
+    window.jQuery('#campo').trigger({ type: 'change', val: '1' });
 
     expect(select2Calls).toHaveLength(before);
   });
