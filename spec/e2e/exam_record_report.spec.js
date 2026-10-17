@@ -80,7 +80,7 @@ async function submitReport(page, context) {
     .waitForEvent('download', { timeout: REPORT_TIMEOUT })
     .then((download) => download, () => null);
 
-  const popupPromise = context.waitForEvent('page');
+  const popupPromise = context.waitForEvent('page', { timeout: REPORT_TIMEOUT });
   await page.locator('#send-form').click();
   const popup = await popupPromise;
 
@@ -180,7 +180,9 @@ test.describe('CT-01: o registro de avaliações entrega o PDF da turma do formu
       expect(attempt.validationError, `etapa ${candidate}`).toBeTruthy();
     }
 
-    test.skip(step === null, 'a turma do formulário não tem nota lançada em nenhuma etapa');
+    // A base precisa da turma do formulário com nota em alguma etapa: sem ela o oráculo deste
+    // exemplo não existe, e o requisito declarado no roteiro tem que falhar alto aqui.
+    expect(step, 'a turma do formulário não tem nota lançada em nenhuma etapa').not.toBeNull();
 
     expect(await download.failure()).toBeNull();
 
