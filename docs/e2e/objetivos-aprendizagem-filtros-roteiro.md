@@ -213,9 +213,8 @@ Todos os cenários deste grupo também reprovam se a página registrar qualquer 
 - Espera: a troca de Etapa dispara `GET /objetivos-de-aprendizagem-e-habilidades/fetch_grades.json?step=<etapa>`;
   o spec espera essa resposta antes de conferir os blocos
 - Erros de script: o spec coleta `pageerror` em cada cenário e exige a lista vazia
-- Prova de que o spec pega a regressão: com a inclusão de `bncc_step_fields` removida das duas
-  views, CT-04, CT-05 e CT-09 a CT-14 reprovaram com `BnccStepFields is not defined`; com a
-  inclusão restaurada, os 14 cenários passaram
+- Ordem de carga: sem a inclusão de `bncc_step_fields` nas duas views, CT-04, CT-05 e CT-09 a
+  CT-14 reprovam com `BnccStepFields is not defined`
 
 ## Não verificado neste roteiro
 
@@ -266,12 +265,12 @@ Contadores: 8 cenários, 8 aderentes a um critério, 0 sem rastreio. Critérios 
 | A listagem continua mostrando e limpando o filtro conforme a etapa | CT-04, CT-05 |
 | O cadastro continua mostrando e limpando os campos conforme a etapa | CT-09 a CT-13 |
 | A edição continua abrindo com o campo da etapa do registro | CT-14 |
-| Nada muda para o usuário | CT-04, CT-05 e CT-09 a CT-14, verdes com o mesmo comportamento descrito |
+| Nada muda para o usuário | CT-04, CT-05 e CT-09 a CT-14, com o mesmo comportamento descrito |
 
 | Achado | Decisão | Evidência |
 |---|---|---|
-| O cadastro não tinha cenário de tela, e é a view que mais depende da ordem de carga | Vira CT-09 a CT-14, com `pageerror` como oráculo extra | `app/views/learning_objectives_and_skills/_form.html.erb:1-4` |
+| O cadastro é a view que mais depende da ordem de carga | Vira CT-09 a CT-14, com `pageerror` como oráculo extra | `app/views/learning_objectives_and_skills/_form.html.erb:1-4` |
 | Ao abrir a edição, o script limpa o campo da etapa incompatível | Não vira CT próprio: o CT-14 confere que o campo da etapa do registro continua preenchido | `app/assets/javascripts/views/learning_objectives_and_skills/form.js:13-27` |
 
-Contadores: 6 cenários novos, 6 aderentes a um critério, 0 sem rastreio, 0 não verificados.
+Contadores: 6 cenários, 6 aderentes a um critério, 0 sem rastreio, 0 não verificados.
 Critérios com cobertura: 5 de 5.
