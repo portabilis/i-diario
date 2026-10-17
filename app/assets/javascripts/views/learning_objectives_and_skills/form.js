@@ -14,13 +14,13 @@ document.addEventListener('DOMContentLoaded', () => {
     stepRelatedContainers.forEach(hideContainer);
     step = stepInput.value
 
-    if (step == 'child_school') {
+    if (BnccStepFields.isChildSchool(step)) {
       onlyChildSchool.forEach(showContainer);
       disciplines.select2("data", "");
       thematic_unit.val("");
     }
 
-    if (step == 'elementary_school' || step == 'adult_and_youth_education') {
+    if (BnccStepFields.isElementaryStep(step)) {
       onlyElementarySchool.forEach(showContainer);
       field_of_experience.select2("data", "");
     }
