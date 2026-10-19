@@ -258,6 +258,11 @@ sidekiq_options retry: 3, dead: false
 
 3. **Sincronização Travada**: ver a seção abaixo.
 
+4. **Enturmação que colide no índice único** (`StudentEnrollmentClassroomSynchronizer`):
+   - o `RecordNotUnique` é tentado de novo até `MAX_RETRIES` vezes, o que resolve dois workers gravando a mesma enturmação ao mesmo tempo
+   - esgotadas as tentativas, a enturmação fica sem atualizar e o lote segue para a próxima
+   - a sincronização termina concluída: o aviso vai para o Honeybadger, com `api_code`, `entity_id` e `synchronization_id` no contexto, e para o log como `warn`
+
 ### Sincronização Travada
 
 Uma sincronização `started` é considerada travada (`IeducarApiSynchronization#locked?`) quando as duas condições valem ao mesmo tempo:

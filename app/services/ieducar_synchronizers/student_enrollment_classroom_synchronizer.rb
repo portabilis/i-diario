@@ -66,7 +66,11 @@ class StudentEnrollmentClassroomSynchronizer < BaseSynchronizer
           student_enrollment_classroom.period = student_enrollment_classroom_record.turno_id
 
           if student_enrollment_classroom.changed?
-            if changes_in_dates?(student_enrollment_classroom)
+            dates_changed = changes_in_dates?(student_enrollment_classroom)
+
+            student_enrollment_classroom.save!
+
+            if dates_changed
               remove_daily_note_students(
                 student_enrollment_classroom,
                 classroom_id,
@@ -74,7 +78,6 @@ class StudentEnrollmentClassroomSynchronizer < BaseSynchronizer
               )
             end
 
-            student_enrollment_classroom.save!
             changed_student_enrollment_classrooms << [student_enrollment.student_id, classroom_id]
           end
 
@@ -82,21 +85,31 @@ class StudentEnrollmentClassroomSynchronizer < BaseSynchronizer
 
           student_enrollment_classroom.discard_or_undiscard(student_enrollment_classroom_record.deleted_at.present?)
         end
-      rescue ActiveRecord::RecordNotUnique
-        # A race condition esperada é dois workers processando o mesmo api_code:
-        # o retry reencontra o registro inserido pelo concorrente e vira UPDATE.
-        # Já uma colisão em index_student_enrollment_classrooms_on_multiple_columns
-        # (mesma tupla api_code/matrícula/turma-série/datas em api_codes distintos)
-        # não é resolvível por retry — o find_or_initialize_by(api_code:) reencontra
-        # sempre o mesmo registro. Sem limite, isso viraria loop infinito (board#7897).
+      rescue ActiveRecord::RecordNotUnique => error
+        # Dois workers com o mesmo api_code: o retry reencontra a linha que o concorrente
+        # inseriu e vira UPDATE.
+        # Quando a tabela já tem mais de uma linha com o mesmo api_code, o retry não resolve:
+        # o find_or_initialize_by(api_code:) devolve sempre a mesma cópia, e dar a ela os dados
+        # que outra cópia já tem colide em index_student_enrollment_classrooms_on_multiple_columns.
+        # Esgotadas as tentativas, a enturmação fica sem atualizar e o lote segue: abortar aqui
+        # deixaria sem sincronizar todas as enturmações seguintes do payload.
         retries += 1
-        raise if retries > MAX_RETRIES
+        retry if retries <= MAX_RETRIES
 
-        retry
+        notify_skipped_student_enrollment_classroom(error, student_enrollment_classroom_record.id)
       end
     end
 
     delete_invalid_presence_records(changed_student_enrollment_classrooms)
+  end
+
+  def notify_skipped_student_enrollment_classroom(error, api_code)
+    context = { api_code: api_code, entity_id: entity_id, synchronization_id: synchronization.id,
+                year: year, unity_api_code: unity_api_code }
+    message = "#{self.class.name}: enturmação não sincronizada depois de #{MAX_RETRIES} tentativas"
+
+    Rails.logger.warn("#{message} #{context.to_json}")
+    Honeybadger.notify(error, context: context)
   end
 
   def changes_in_dates?(student_enrollment_classroom)
