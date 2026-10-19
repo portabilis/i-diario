@@ -86,8 +86,8 @@ class StudentEnrollmentClassroomSynchronizer < BaseSynchronizer
           student_enrollment_classroom.discard_or_undiscard(student_enrollment_classroom_record.deleted_at.present?)
         end
       rescue ActiveRecord::RecordNotUnique => error
-        # Dois workers com o mesmo api_code: o retry reencontra a linha que o concorrente
-        # inseriu e vira UPDATE.
+        # Dois workers com o mesmo api_code: quando o INSERT do segundo colide num índice único,
+        # o retry reencontra a linha que o concorrente inseriu e vira UPDATE.
         # Quando a tabela já tem mais de uma linha com o mesmo api_code, o retry não resolve:
         # o find_or_initialize_by(api_code:) devolve sempre a mesma cópia, e dar a ela os dados
         # que outra cópia já tem colide em index_student_enrollment_classrooms_on_multiple_columns.
@@ -108,7 +108,7 @@ class StudentEnrollmentClassroomSynchronizer < BaseSynchronizer
                 year: year, unity_api_code: unity_api_code }
     message = "#{self.class.name}: enturmação não sincronizada depois de #{MAX_RETRIES} tentativas"
 
-    Rails.logger.warn("#{message} #{context.to_json}")
+    Rails.logger.error("#{message} #{context.to_json}")
     Honeybadger.notify(error, context: context)
   end
 
