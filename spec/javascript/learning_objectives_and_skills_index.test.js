@@ -5,18 +5,24 @@
 // Testes de app/assets/javascripts/views/learning_objectives_and_skills/index.js.
 //
 // A listagem tem dois filtros exclusivos por etapa: componente curricular (Ensino Fundamental e
-// EJA) e campo de experiência (Educação Infantil). O arquivo esconde o filtro incompatível e
+// EJA) e campo de experiência (Educação Infantil). A regra que liga etapa e filtro vem do
+// bncc_step_fields.js, carregado antes do index.js; o arquivo esconde o filtro incompatível e
 // descarta o valor dele antes de o index.js global serializar o formulário.
 
 const fs = require('fs');
 const path = require('path');
 
 const VENDOR_PATH = path.resolve(__dirname, '../../vendor/assets/javascripts');
+const STEP_FIELDS_PATH = path.resolve(
+  __dirname,
+  '../../app/assets/javascripts/views/learning_objectives_and_skills/bncc_step_fields.js'
+);
 const PAGE_PATH = path.resolve(
   __dirname,
   '../../app/assets/javascripts/views/learning_objectives_and_skills/index.js'
 );
 
+const stepFieldsSource = fs.readFileSync(STEP_FIELDS_PATH, 'utf-8');
 const pageSource = fs.readFileSync(PAGE_PATH, 'utf-8');
 
 let select2Calls;
@@ -71,6 +77,7 @@ function valCallsFor(id) {
 
 beforeAll(() => {
   window.eval(fs.readFileSync(path.join(VENDOR_PATH, 'jquery.js'), 'utf-8'));
+  window.eval(stepFieldsSource);
 });
 
 describe('a visibilidade dos filtros por etapa', () => {
