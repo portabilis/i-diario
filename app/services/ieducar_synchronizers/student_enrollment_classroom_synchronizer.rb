@@ -86,13 +86,12 @@ class StudentEnrollmentClassroomSynchronizer < BaseSynchronizer
           student_enrollment_classroom.discard_or_undiscard(student_enrollment_classroom_record.deleted_at.present?)
         end
       rescue ActiveRecord::RecordNotUnique => error
-        # Dois workers com o mesmo api_code: o retry reencontra a linha que o concorrente
-        # inseriu e vira UPDATE.
-        # Quando a tabela já tem mais de uma linha com o mesmo api_code, o retry não resolve:
-        # o find_or_initialize_by(api_code:) devolve sempre a mesma cópia, e dar a ela os dados
-        # que outra cópia já tem colide em index_student_enrollment_classrooms_on_multiple_columns.
-        # Esgotadas as tentativas, a enturmação fica sem atualizar e o lote segue: abortar aqui
-        # deixaria sem sincronizar todas as enturmações seguintes do payload.
+        # Dois workers com o mesmo api_code: o INSERT do segundo colide em
+        # index_student_enrollment_classrooms_on_api_code, e o retry reencontra a linha que o
+        # concorrente inseriu e vira UPDATE.
+        # O limite de tentativas cobre a colisão que o retry não resolve: esgotadas as tentativas,
+        # a enturmação fica sem atualizar e o lote segue, porque abortar aqui deixaria sem
+        # sincronizar todas as enturmações seguintes do payload.
         retries += 1
         retry if retries <= MAX_RETRIES
 
