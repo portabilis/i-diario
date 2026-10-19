@@ -21,7 +21,9 @@ class LessonBoardsService
       )
     end
 
-    teachers_to_select2.insert(0, OpenStruct.new(id: 'empty', name: '<option></option>', text: ''))
+    teachers_to_select2.insert(
+      0, OpenStruct.new(id: Select2Input::EMPTY_ELEMENT_ID, name: '<option></option>', text: '')
+    )
   end
 
   def linked_teacher(teacher_discipline_classroom_id, lesson_number, weekday, classroom, period)
