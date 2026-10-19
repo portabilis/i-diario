@@ -66,7 +66,7 @@ class ExamRecordReportController < ApplicationController
       current_teacher,
       current_school_year,
       @exam_record_report_form.step,
-      current_test_setting_step(@exam_record_report_form.step),
+      report_test_setting(@exam_record_report_form.step),
       @exam_record_report_form.daily_notes,
       @exam_record_report_form.filter_unique_students,
       @exam_record_report_form.complementary_exams,
@@ -82,7 +82,7 @@ class ExamRecordReportController < ApplicationController
       current_teacher,
       current_school_calendar.year,
       @exam_record_report_form.classroom_step,
-      current_test_setting_step(@exam_record_report_form.classroom_step),
+      report_test_setting(@exam_record_report_form.classroom_step),
       @exam_record_report_form.daily_notes_classroom_steps,
       @exam_record_report_form.filter_unique_students,
       @exam_record_report_form.complementary_exams,
@@ -90,6 +90,12 @@ class ExamRecordReportController < ApplicationController
       @exam_record_report_form.recovery_lowest_notes?,
       @exam_record_report_form.lowest_notes
     )
+  end
+
+  # As casas decimais seguem a configuração de avaliação da turma do relatório, que pode
+  # não ser a turma do perfil
+  def report_test_setting(step)
+    TestSettingFetcher.current(@exam_record_report_form.classroom, step)
   end
 
   def teacher_unities
