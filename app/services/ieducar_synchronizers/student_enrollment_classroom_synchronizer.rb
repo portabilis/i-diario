@@ -89,9 +89,9 @@ class StudentEnrollmentClassroomSynchronizer < BaseSynchronizer
         # Dois workers com o mesmo api_code: o INSERT do segundo colide em
         # index_student_enrollment_classrooms_on_api_code, e o retry reencontra a linha que o
         # concorrente inseriu e vira UPDATE.
-        # O limite de tentativas cobre a colisão que o retry não resolve: esgotadas as tentativas,
-        # a enturmação fica sem atualizar e o lote segue, porque abortar aqui deixaria sem
-        # sincronizar todas as enturmações seguintes do payload.
+        # O limite de tentativas impede loop infinito numa colisão que o retry não resolva:
+        # esgotadas as tentativas, a enturmação fica sem atualizar e o lote segue, porque abortar
+        # aqui deixaria sem sincronizar todas as enturmações seguintes do payload.
         retries += 1
         retry if retries <= MAX_RETRIES
 
