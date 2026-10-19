@@ -150,7 +150,7 @@ RSpec.describe StudentEnrollmentClassroomSynchronizer, type: :service do
         synchronization: create(:ieducar_api_synchronization),
         worker_batch: nil,
         worker_state: nil,
-        entity_id: nil,
+        entity_id: 7,
         year: 2025,
         unity_api_code: nil,
         current_years: [2025]
@@ -194,7 +194,7 @@ RSpec.describe StudentEnrollmentClassroomSynchronizer, type: :service do
 
       expect(Honeybadger).to have_received(:notify).once.with(
         an_instance_of(ActiveRecord::RecordNotUnique),
-        context: hash_including(api_code: 245_671, entity_id: nil)
+        context: hash_including(api_code: 245_671, entity_id: 7)
       )
       expect(StudentEnrollmentClassroom.with_discarded.where(api_code: '245671')).to be_empty
       expect(StudentEnrollmentClassroom.with_discarded.where(api_code: '245699').count).to eq(1)

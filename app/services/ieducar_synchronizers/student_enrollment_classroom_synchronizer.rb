@@ -107,7 +107,7 @@ class StudentEnrollmentClassroomSynchronizer < BaseSynchronizer
                 year: year, unity_api_code: unity_api_code }
     message = "#{self.class.name}: enturmação não sincronizada depois de #{MAX_RETRIES} tentativas"
 
-    Rails.logger.warn("#{message} #{context.to_json}")
+    Rails.logger.error("#{message} #{context.to_json}")
     Honeybadger.notify(error, context: context)
   end
 
