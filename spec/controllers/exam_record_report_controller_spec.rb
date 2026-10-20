@@ -213,6 +213,33 @@ RSpec.describe ExamRecordReportController, type: :controller do
       expect(assigns(:exam_record_report_form).errors[:discipline_id]).to be_empty
     end
 
+    context 'when the classroom chosen in the form is not the profile classroom' do
+      let(:chosen_classroom) do
+        create(:classroom, :with_teacher_discipline_classroom, teacher: teacher, discipline: teacher_discipline,
+                                                               school_calendar: school_calendar, unity: unity,
+                                                               year: school_calendar.year)
+      end
+      let(:step) { school_calendar.steps.first }
+
+      before do
+        allow_any_instance_of(ExamRecordReportForm).to receive(:valid?).and_return(true)
+        allow(ExamRecordReport).to receive(:build).and_return(double(ExamRecordReport, render: ''))
+        allow(controller).to receive(:send_pdf) { controller.head(:ok) }
+        allow(TestSettingFetcher).to receive(:current).and_call_original
+      end
+
+      it 'fetches the test setting of the chosen classroom' do
+        post :report, params: {
+          locale: 'pt-BR',
+          exam_record_report_form: { unity_id: unity.id, classroom_id: chosen_classroom.id,
+                                     discipline_id: teacher_discipline.id, school_calendar_step_id: step.id }
+        }
+
+        expect(TestSettingFetcher).to have_received(:current).with(chosen_classroom, step)
+        expect(TestSettingFetcher).not_to have_received(:current).with(classroom, anything)
+      end
+    end
+
     context 'when the unity or the classroom is blank' do
       render_views
 

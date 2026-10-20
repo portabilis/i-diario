@@ -47,11 +47,15 @@ class ApplicationController < ActionController::Base
   end
 
   has_scope :filter, type: :hash do |controller, scope, value|
+    apply_filter_scopes(controller, scope, value)
+  end
+
+  def self.apply_filter_scopes(controller, scope, filters)
     # 'empty' é o id da opção em branco que os select2 inserem; escolhê-la equivale a não filtrar
-    filters = value.select do |_filter_name, filter_value|
+    applicable_filters = filters.select do |_filter_name, filter_value|
       filter_value.present? && filter_value != Select2Input::EMPTY_ELEMENT_ID
     end
-    filters.each do |filter_name, filter_value|
+    applicable_filters.each do |filter_name, filter_value|
       unless filter_scope_allowed?(scope, filter_name)
         Rails.logger.warn("Filtro recusado: #{filter_name.to_s.inspect} em #{controller.class.name}")
         next
