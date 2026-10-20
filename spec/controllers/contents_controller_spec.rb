@@ -47,6 +47,20 @@ RSpec.describe ContentsController, type: :controller do
       expect(response).to have_http_status(:ok)
       expect(listed_descriptions).to eq([content.description])
     end
+
+    # O q e o filter[...] são aplicados na mesma cadeia de escopos: o termo recusado não pode
+    # interrompê-la, senão o filtro legítimo que vem depois deixa de filtrar.
+    it 'keeps applying the filter that comes along with the text search term' do
+      get :index, params: {
+        locale: 'pt-BR',
+        q: 'term',
+        filter: { start_with_description: 'zzz-nao-existe' },
+        format: :json
+      }
+
+      expect(response).to have_http_status(:ok)
+      expect(listed_descriptions).to be_empty
+    end
   end
 
   def listed_descriptions
