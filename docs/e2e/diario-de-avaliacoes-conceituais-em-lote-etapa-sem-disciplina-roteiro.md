@@ -15,10 +15,11 @@ Basta a etapa ter lançamento em outra disciplina e nenhum valor na disciplina e
 Cada linha monta os links "Editar" e "Excluir" com a data do lançamento
 (`app/views/conceptual_exams_in_batchs/_resources.html.erb:21-29`), e essa data vem de
 `first_conceptual_exam_by_params` (`app/helpers/conceptual_exam_helper.rb:63-70`).
-Quando a etapa não tinha valor na disciplina do perfil, o helper devolvia `nil` e a linha chamava `.recorded_at` em
-`nil`: a listagem respondia com a página de exceção (500) e nenhuma linha daquela página abria.
+Quando nenhum lançamento da etapa tem valor na disciplina do perfil, a data vem de qualquer lançamento da turma
+naquela etapa; sem esse recurso, a linha chamaria `.recorded_at` em `nil` e a listagem inteira responderia com a
+página de exceção (500).
 
-O contrato é: a listagem abre, a linha da etapa aparece com o status "Incompleta" e o botão "Editar" leva ao
+O contrato é: a listagem abre, a linha da etapa aparece com o status "Incompleto" e o botão "Editar" leva ao
 lançamento da etapa, com a data do lançamento da turma naquela etapa.
 
 Este roteiro cobre o critério de aceite da issue: a tela volta a abrir e os botões da linha funcionam como nas demais
@@ -46,7 +47,7 @@ linhas.
 - **Dado que** o perfil está alocado em uma turma cuja etapa tem lançamento de avaliação conceitual só em outra
   disciplina
 - **Quando** abre o "Diário de avaliações conceituais em lote"
-- **Então** a listagem renderiza a linha daquela etapa, com o status "Incompleta" e os botões "Editar" e "Excluir",
+- **Então** a listagem renderiza a linha daquela etapa, com o status "Incompleto" e os botões "Editar" e "Excluir",
   e não a página de exceção
 
 Oráculo: o HTML que o navegador renderiza em `/diario-de-avaliacoes-conceituais-em-lote`. Com o defeito, a resposta é
@@ -58,7 +59,7 @@ o link "Editar".
 - Título do documento: "Diário de avaliações conceituais em lote"
 - Tabela de registros: `table#resources`, corpo `#resources-tbody`
 - Linha da etapa: `#resources-tbody tr` que contém o link "Editar"
-- Coluna de status: `.label-warning` com o texto de `ConceptualExamStatus::INCOMPLETE` ("Incompleta")
+- Coluna de status: `.label-warning` com o texto de `ConceptualExamStatus::INCOMPLETE` ("Incompleto")
 - Se o `before_action` devolver para `/`, o cenário não roda: a tela depende do vínculo com lançamento de faltas por
   componente, e a base de demonstração não tem nenhum
 
@@ -98,29 +99,19 @@ etapa" exige dois lançamentos com datas diferentes na mesma etapa, dado que a b
 lançamentos de uma etapa compartilham a data). O primeiro ramo do helper, que preserva o comportamento das linhas que
 já funcionavam, fica coberto por `spec/helpers/conceptual_exam_helper_spec.rb`.
 
-## Navegação no ambiente do run
+## Restrições de dado
 
-A tela não foi verificada neste run, e a navegação parou nos `before_action`, antes de qualquer render.
-
-- Perfil autenticado: `admin@portabilis.com.br`, papel Administrador, assumindo o professor 7 na turma 136 com a
-  disciplina 6.
-- Em `/diario-de-avaliacoes-conceituais-em-lote`, a resposta foi um redirect para `/` com o aviso "Este recurso foi
-  desenvolvido apenas para professores de áreas especificas", que é o `require_specific_teacher`
-  (`app/controllers/conceptual_exams_in_batchs_controller.rb:345-350`).
-- A alocação foi trocada pela tela "Alterar perfil" para a turma 92 (1° Ano 1 - V), que tem lançamentos de avaliação
-  conceitual, e a resposta foi o mesmo redirect com o mesmo aviso.
-  A alocação foi devolvida para a turma 136 e a disciplina 6 ao final.
-- `teacher_discipline_classrooms.allow_absence_by_discipline` vale zero em todos os 603 vínculos da base de
-  demonstração, e o valor vem do i-Educar (`permite_lancar_faltas_componente`,
-  `app/services/ieducar_synchronizers/teacher_discipline_classrooms_synchronizer.rb:155-157`): nenhum perfil do demo
-  abre a tela, nem antes nem depois da correção.
-- Mesmo com a tela acessível, o defeito exige um lançamento de etapa sem valor na disciplina do perfil, e a base de
-  demonstração não tem esse caso: os 32 lançamentos cobrem todas as disciplinas que cada professor leciona na turma
-  correspondente, nas 6 turmas que têm lançamento.
+- O `require_specific_teacher` só deixa a tela abrir quando o vínculo do professor com a turma permite lançar faltas por
+  componente (`teacher_discipline_classrooms.allow_absence_by_discipline` diferente de zero), valor que vem do i-Educar
+  (`permite_lancar_faltas_componente`,
+  `app/services/ieducar_synchronizers/teacher_discipline_classrooms_synchronizer.rb:155-157`).
+  Sem esse vínculo, a resposta é um redirect para `/` com o aviso "Este recurso foi desenvolvido apenas para
+  professores de áreas especificas".
+- O defeito só se reproduz com uma etapa que tenha lançamento em outra disciplina e nenhum valor na disciplina do
+  perfil.
 
 Os cenários CT-01 e CT-02 estão escritos em `spec/e2e/diario-de-avaliacoes-conceituais-em-lote-etapa-sem-disciplina.spec.js`
-e ficam em `test.skip` enquanto o perfil não tiver vínculo com lançamento de faltas por componente e uma etapa com
-lançamento fora da disciplina do perfil.
+e ficam em `test.skip` enquanto o perfil não atender as duas restrições acima.
 
 ## Autovalidação do roteiro
 
@@ -130,15 +121,15 @@ lançamento fora da disciplina do perfil.
      declarada em CT-03.
 - Cenários com rastreio: 3 de 3 (CT-01 e CT-02 no critério da abertura e dos botões; CT-03 no ramo que já funcionava
   e não pode regredir).
-- Cenários navegados no run: 0 de 3, pelos dois bloqueios de dado descritos em "Navegação no ambiente do run".
-- Divergências contra o critério de aceite: nenhuma observada, porque a tela não foi alcançada.
+- Cenários navegados: 0 de 3, pelas duas restrições descritas em "Restrições de dado".
+- Divergências contra o critério de aceite: não observáveis enquanto a tela não abrir para o perfil do E2E.
 
 | Achado | Decisão | Evidência |
 |---|---|---|
-| A tela redireciona para `/` antes de renderizar, com o aviso de professor de área específica | CT-01 e CT-02 saem da automação do run e ficam em `test.skip` enquanto o vínculo do perfil tiver `allow_absence_by_discipline` zero | `app/controllers/conceptual_exams_in_batchs_controller.rb:345-350` e resposta observada em `/diario-de-avaliacoes-conceituais-em-lote` |
-| A base de demonstração não tem etapa com lançamento fora da disciplina do perfil | Sem esse dado, a linha do defeito não existe e o `antes` não se reproduz; a correção fica coberta por `spec/helpers/conceptual_exam_helper_spec.rb` e `spec/views/conceptual_exams_in_batchs/_resources.html.erb_spec.rb` | 32 lançamentos em 6 turmas, todos com valor nas disciplinas que o professor leciona na turma |
+| A tela redireciona para `/` antes de renderizar, com o aviso de professor de área específica | CT-01 e CT-02 ficam em `test.skip` enquanto o vínculo do perfil tiver `allow_absence_by_discipline` zero | `app/controllers/conceptual_exams_in_batchs_controller.rb:345-350` e redirect de `/diario-de-avaliacoes-conceituais-em-lote` para `/` |
+| A base de demonstração não tem etapa com lançamento fora da disciplina do perfil | Sem esse dado, a linha do defeito não existe e o `antes` não se reproduz; a correção fica coberta por `spec/helpers/conceptual_exam_helper_spec.rb` e `spec/views/conceptual_exams_in_batchs/_resources.html.erb_spec.rb` | Os lançamentos da base têm valor em todas as disciplinas que o professor leciona na turma |
 | A listagem não mostra a data do link, então "a data veio do lançamento da disciplina" não é observável nela | CT-03 compara o `href` do link com o campo `recorded_at` da tela de destino e fica fora da automação pela falta de dois lançamentos com datas diferentes na mesma etapa | `app/views/conceptual_exams_in_batchs/_resources.html.erb:27` e `app/views/conceptual_exams_in_batchs/edit_multiple.html.erb:31-33` |
-| O status da linha já trata a etapa sem valor na disciplina, e marca "Incompleta" | CT-01 confere o rótulo de status na linha, que é o que o usuário vê junto com o botão | `app/controllers/conceptual_exams_in_batchs_controller.rb:295-340` |
+| O status da linha já trata a etapa sem valor na disciplina, e marca "Incompleto" | CT-01 confere o rótulo de status na linha, que é o que o usuário vê junto com o botão | `app/controllers/conceptual_exams_in_batchs_controller.rb:295-340` |
 
 ## Fora de escopo (não automatizado)
 
