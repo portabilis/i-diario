@@ -151,6 +151,10 @@ class IeducarStudentTransferDataFetcher
   end
 
   def send_score_to_ieducar(step_number, discipline, score_data)
+    description = "nota (componente: #{discipline.api_code})"
+
+    return warn_grouper_not_posted(description, step_number) if discipline.grouper?
+
     params = {
       etapa: step_number,
       turma_id: classroom.api_code,
@@ -160,7 +164,7 @@ class IeducarStudentTransferDataFetcher
       recuperacao: score_data['recuperacao']
     }.compact
 
-    send_v2_to_ieducar(IeducarApi::PostScores, params, "nota (componente: #{params[:componente_id]})")
+    send_v2_to_ieducar(IeducarApi::PostScores, params, description)
   end
 
   # Conceptual scores
@@ -278,6 +282,10 @@ class IeducarStudentTransferDataFetcher
 
       next unless exam&.value.present?
 
+      description = "avaliação descritiva da etapa (componente: #{discipline.api_code})"
+
+      next warn_grouper_not_posted(description, step.to_number) if discipline.grouper?
+
       params = {
         etapa: step.to_number,
         turma_id: classroom.api_code,
@@ -286,11 +294,7 @@ class IeducarStudentTransferDataFetcher
         parecer: exam.value
       }
 
-      send_v2_to_ieducar(
-        IeducarApi::PostOpinionsByStepAndDiscipline,
-        params,
-        "avaliação descritiva da etapa (componente: #{params[:componente_id]})"
-      )
+      send_v2_to_ieducar(IeducarApi::PostOpinionsByStepAndDiscipline, params, description)
     end
   end
 
@@ -326,6 +330,10 @@ class IeducarStudentTransferDataFetcher
 
       next unless exam&.value.present?
 
+      description = "avaliação descritiva anual (componente: #{discipline.api_code})"
+
+      next warn_grouper_not_posted(description, nil) if discipline.grouper?
+
       params = {
         turma_id: classroom.api_code,
         aluno_id: student.api_code,
@@ -333,11 +341,7 @@ class IeducarStudentTransferDataFetcher
         parecer: exam.value
       }
 
-      send_v2_to_ieducar(
-        IeducarApi::PostOpinionsByYearAndDiscipline,
-        params,
-        "avaliação descritiva anual (componente: #{params[:componente_id]})"
-      )
+      send_v2_to_ieducar(IeducarApi::PostOpinionsByYearAndDiscipline, params, description)
     end
   end
 
@@ -406,6 +410,13 @@ class IeducarStudentTransferDataFetcher
     ExemptedDisciplinesInStep.discipline_ids(classroom.id, step.to_number).include?(discipline.id)
   end
 
+  # O agrupador de área do conhecimento só existe no i-Diário (api_code "grouper:<id>"). Os endpoints
+  # de nota e de parecer por componente do i-Educar exigem um componente real e não aceitam a área:
+  # o que foi lançado no agrupador não tem para onde ir.
+  def warn_grouper_not_posted(description, step_number)
+    warn_not_posted(description, step_number, 'componente agrupador da área do conhecimento não existe no i-Educar')
+  end
+
   def send_general_absences_to_ieducar(params)
     send_v2_to_ieducar(IeducarApi::PostGeneralAbsences, params, 'falta geral')
   end
@@ -428,9 +439,13 @@ class IeducarStudentTransferDataFetcher
 
     # Aqui não existe IeducarApiExamPosting para registrar o aviso: sem o log, o motivo da falha
     # parcial não fica em lugar nenhum.
+    warn_not_posted(description, params[:etapa], response.error.message)
+  end
+
+  def warn_not_posted(description, step_number, reason)
     Rails.logger.warn(
       "[transferência] #{description} não enviada - aluno: #{student.id}, turma: #{classroom.id}, " \
-      "etapa: #{params[:etapa]}: #{response.error.message}"
+      "etapa: #{step_number}: #{reason}"
     )
 
     @all_postings_sent = false
