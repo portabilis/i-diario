@@ -50,15 +50,16 @@ Telas envolvidas:
 
 ### Endpoints JSON
 
-#### CT-03: Os endpoints avisam que a etapa não pertence ao calendário da turma
-- **Dado que** a etapa enviada é de outro calendário para a turma do registro
+#### CT-03: Os endpoints avisam quando a etapa não pertence ao calendário da turma, e pedem a etapa quando ela não vem
+- **Dado que** a etapa enviada é de outro calendário para a turma do registro, ou nenhuma etapa foi enviada
 - **Quando** a requisição chega a `old_notes`, `notas-atuais` e `em-recuperacao`
-- **Então** a resposta é 422 com a mensagem `A etapa informada não pertence ao calendário da turma.` e, com a etapa da própria turma, os endpoints continuam respondendo 200
+- **Então** a resposta é 422 com a mensagem `A etapa informada não pertence ao calendário da turma.`; sem etapa, a mensagem é `Informe a etapa.`; e com a etapa da própria turma os endpoints continuam respondendo 200
 
 **Detalhes Técnicos:**
 - Turma, disciplina e data saem da edição do diário (`#school_term_recovery_diary_record_...`); a etapa estrangeira é a primeira etapa do perfil, lida em `/notas-de-transferencia/novo`
 - A requisição sai de dentro da página (`fetch`), com a sessão do usuário: o cliente HTTP do Node não resolve o host `*.localhost` do run
 - Caminhos: `/alunos-do-diario-de-notas/old_notes.json`, `/notas-de-transferencia/notas-atuais.json`, `/alunos/em-recuperacao.json`
+- A etapa vazia é o mesmo parâmetro com `step_id=` vazio: o pedido não tem como ser de outro calendário, e a resposta pede a etapa
 - Controle positivo: `old_notes` responde 200 com a propriedade `old_notes` e `em-recuperacao` responde 200 com a propriedade `students` quando a etapa é da própria turma
 - Sem o conserto os três endpoints devolvem 500 (`NoMethodError` em `start_at`)
 
@@ -74,16 +75,31 @@ Telas envolvidas:
 - Primeiro o fluxo completo com a etapa da turma, sem o aviso; depois a etapa é trocada por um id que não existe no calendário da turma, sem disparar o `change` do próprio campo, e a mudança do aluno é quem dispara as requisições, como o select desatualizado faria
 - Oráculo: `#flash-messages` com `A etapa informada não pertence ao calendário da turma.`; sem o conserto do handler o mesmo fluxo mostra `Ocorreu um erro ao buscar as notas do aluno na turma anterior.`
 
+### Formulário do diário de recuperações de etapas
+
+#### CT-05: Salvar o diário com etapa de outro calendário mostra o aviso no campo, sem derrubar a tela
+- **Dado que** o professor abriu a edição de um diário de outra turma e o formulário envia a etapa de outro calendário para a turma do registro
+- **Quando** o professor clica em Salvar
+- **Então** o formulário é renderizado de novo com o aviso `não pertence à turma selecionada` no campo Etapa, a lista de alunos continua visível e nada é gravado
+
+**Detalhes Técnicos:**
+- Caminho: `/diario-de-recuperacoes-de-etapas/1/editar`; o Salvar envia `POST /diario-de-recuperacoes-de-etapas/1` com `_method=put`
+- O campo Etapa é readonly na edição: a etapa de outro calendário entra no input hidden `#school_term_recovery_diary_record_step_id`, como um select desatualizado enviaria
+- Etapa estrangeira: a primeira etapa do calendário do perfil, lida em `/notas-de-transferencia/novo`
+- Oráculo: resposta 200 na submissão; o texto `não pertence à turma selecionada` visível; `#recovery-diary-record-students tr.nested-fields` visível; os registros do diário inalterados no banco (contagem e notas)
+- Sem o conserto a submissão responde 500 (`undefined method 'start_at' for nil:NilClass` na coluna "Média atual")
+
 ## Autovalidação do roteiro
 
-Cobertura: os quatro critérios do pedido têm `CT`.
+Cobertura: os critérios do pedido têm `CT`.
 
 | Critério | `CT` que exercita |
 | --- | --- |
-| A tela avisa que a etapa é inválida, em vez de erro 500 | CT-03 (endpoints), CT-04 (mensagem na tela) |
+| A tela avisa que a etapa é inválida, em vez de erro 500 | CT-03 (endpoints), CT-04 (mensagem na tela), CT-05 (formulário do diário) |
 | O diário de recuperação de etapas monta a lista de alunos com a etapa da turma do registro | CT-01 |
 | A tela de notas de transferência usa as etapas da turma do registro | CT-02 |
 | Os endpoints `old_notes`, `current_notes` e `in_recovery` não estouram com etapa de outro calendário | CT-03 |
+| O endpoint pede a etapa quando ela não vem, em vez de culpar o calendário | CT-03 |
 
 | Achado | Decisão | Evidência |
 | --- | --- | --- |
@@ -96,6 +112,5 @@ Cobertura: os quatro critérios do pedido têm `CT`.
 
 | Cenário | Motivo |
 | --- | --- |
-| Cálculo da média com a etapa da turma do registro | Coberto nos specs de unidade (`spec/services/students_in_recovery_fetcher_spec.rb` e `spec/services/student_average_calculator_spec.rb`); a tela do CT-01 só prova que a lista é montada |
-| Validação do campo Etapa no `update` do diário | Coberta em `spec/controllers/school_term_recovery_diary_records_controller_spec.rb`; o roteiro não salva formulário |
-| Aviso na tela do diário de recuperação no lugar do 500 | O fluxo de erro do formulário do diário passa pelo `checkPersistedDailyNote` e pelo `fetchStudentsInRecovery`; o CT-04 cobre o mesmo handler no JS das notas de transferência |
+| Cálculo da média com a etapa da turma do registro | Coberto nos specs de unidade (`spec/services/students_in_recovery_fetcher_spec.rb` e `spec/services/student_average_calculator_spec.rb`); o CT-01 só prova que a lista é montada |
+| Gravação do diário de recuperação com etapa válida | O roteiro não altera dado da base: o CT-05 exercita só o caminho em que a validação barra o save |

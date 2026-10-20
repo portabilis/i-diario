@@ -2,8 +2,9 @@ const { test, expect } = require('@playwright/test');
 
 // Oráculo: o campo Etapa renderizado (as etapas do calendário da turma do registro, e não as do
 // calendário da turma do perfil), a lista de alunos que o formulário carrega, a resposta dos
-// endpoints JSON (422 com a mensagem, 200 com a etapa da turma) e a mensagem que a tela de nova
-// nota de transferência exibe quando a requisição recebe o aviso.
+// endpoints JSON (422 com a mensagem, 200 com a etapa da turma), a mensagem que a tela de nova
+// nota de transferência exibe quando a requisição recebe o aviso e o formulário do diário de
+// recuperação renderizado com o erro de etapa no lugar de uma página de erro.
 //
 // As etapas vêm do calendário da turma quando ela tem um, senão do calendário da escola; por isso
 // duas turmas podem ter etapas com ids diferentes. O usuário do .env.e2e tem a turma do perfil e a
@@ -11,6 +12,7 @@ const { test, expect } = require('@playwright/test');
 // tem de listar as etapas da própria turma do registro.
 
 const MESSAGE = 'A etapa informada não pertence ao calendário da turma.';
+const STEP_ERROR = 'não pertence à turma selecionada';
 
 // A base demo é fixa: o diário de recuperação de etapas 1 e a nota de transferência 1 pertencem a
 // turmas que não são a turma do perfil do usuário do .env.e2e.
@@ -165,6 +167,14 @@ test.describe('Etapa fora do calendário da turma', () => {
       expect(JSON.parse(response.body).error).toBe(MESSAGE);
     }
 
+    // Sem etapa informada o pedido não tem como ser de outro calendário: o endpoint pede a etapa.
+    const blankStep = await apiResponse(
+      page,
+      `/alunos/em-recuperacao.json?classroom_id=${classroom}&discipline_id=${discipline}&step_id=&date=${recordedAt}`
+    );
+    expect(blankStep.status).toBe(422);
+    expect(JSON.parse(blankStep.body).error).toBe('Informe a etapa.');
+
     // Controle: com a etapa da própria turma os endpoints continuam respondendo.
     const oldNotes = await apiResponse(
       page,
@@ -215,5 +225,42 @@ test.describe('Etapa fora do calendário da turma', () => {
     await Promise.all([staleOldNotes, staleCurrentNotes]);
 
     await expect(page.locator('#flash-messages')).toContainText(MESSAGE);
+  });
+
+  test('CT-05: salvar o diário de recuperação com etapa de outro calendário mostra o aviso no formulário', async ({
+    page,
+  }) => {
+    await openForm(page, TRANSFER_NEW);
+
+    const [foreignStep] = await stepOptions(page, TRANSFER_STEP);
+
+    await openForm(page, RECOVERY_EDIT);
+
+    const recordSteps = await stepOptions(page, RECOVERY_STEP);
+    expect(recordSteps.map((step) => String(step.id))).not.toContain(String(foreignStep.id));
+
+    // O campo Etapa é readonly na edição: a etapa de outro calendário entra no input hidden, como
+    // um select desatualizado enviaria no submit.
+    await page.evaluate((stepId) => {
+      window.$('#school_term_recovery_diary_record_step_id').val(stepId);
+    }, foreignStep.id);
+
+    const updateResponse = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname === '/diario-de-recuperacoes-de-etapas/1'
+    );
+
+    await page.getByRole('button', { name: 'Salvar' }).click();
+
+    const response = await updateResponse;
+
+    // A etapa de outro calendário é aviso no campo, não erro na tela.
+    expect(response.status()).toBe(200);
+    await expect(page.locator('#left-panel')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(STEP_ERROR)).toBeVisible();
+    // A média atual é calculada com a etapa do registro; sem etapa não há média a exibir, e a
+    // linha de cada aluno continua renderizando.
+    await expect(page.locator('#recovery-diary-record-students tr.nested-fields').first()).toBeVisible();
   });
 });
