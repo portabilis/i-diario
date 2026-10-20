@@ -43,7 +43,7 @@ class ApplicationController < ActionController::Base
   before_action :check_user_first_access, if: :user_signed_in?
 
   has_scope :q do |controller, scope, value|
-    scope.search(value).limit(10)
+    apply_text_search(controller, scope, value)
   end
 
   has_scope :filter, type: :hash do |controller, scope, value|
@@ -72,6 +72,17 @@ class ApplicationController < ActionController::Base
     allowed_name = name.start_with?('by_') || FILTER_SCOPES_WITHOUT_BY_PREFIX.include?(name)
 
     allowed_name && scope.respond_to?(name)
+  end
+
+  # O q vem da URL para qualquer listagem; só os models que definem search têm o que filtrar.
+  # Sem o guarda, o termo estoura NoMethodError na listagem que não tem busca textual.
+  def self.apply_text_search(controller, scope, value)
+    unless scope.respond_to?(:search)
+      Rails.logger.warn("Busca textual recusada: q em #{controller.class.name}")
+      return scope
+    end
+
+    scope.search(value).limit(10)
   end
 
   rescue_from Pundit::NotAuthorizedError, with: :user_not_authorized

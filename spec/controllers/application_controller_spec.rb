@@ -113,6 +113,26 @@ RSpec.describe ApplicationController do
     end
   end
 
+  context 'text search' do
+    subject(:searched) { ApplicationController.apply_text_search(ApplicationController.new, scope, 'term') }
+
+    context 'with a model that does not define search' do
+      let(:scope) { Content.all }
+
+      it 'ignores the term' do
+        expect(searched.to_sql).to eq(scope.to_sql)
+      end
+    end
+
+    context 'with a model that defines search' do
+      let(:scope) { Student.all }
+
+      it 'searches and limits the result' do
+        expect(searched.to_sql).to eq(Student.all.search('term').limit(10).to_sql)
+      end
+    end
+  end
+
   context 'email validation for notifications' do
     application = ApplicationController.new
 
