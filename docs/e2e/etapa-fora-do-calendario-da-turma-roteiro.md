@@ -80,13 +80,14 @@ Telas envolvidas:
 #### CT-05: Salvar o diário com etapa de outro calendário mostra o aviso no campo, sem derrubar a tela
 - **Dado que** o professor abriu a edição de um diário de outra turma e o formulário envia a etapa de outro calendário para a turma do registro
 - **Quando** o professor clica em Salvar
-- **Então** o formulário é renderizado de novo com o aviso `não pertence à turma selecionada` no campo Etapa, a lista de alunos continua visível e nada é gravado
+- **Então** o formulário é renderizado de novo com o aviso `não pertence à turma selecionada` no campo Etapa e a lista de alunos continua visível
 
 **Detalhes Técnicos:**
 - Caminho: `/diario-de-recuperacoes-de-etapas/1/editar`; o Salvar envia `POST /diario-de-recuperacoes-de-etapas/1` com `_method=put`
 - O campo Etapa é readonly na edição: a etapa de outro calendário entra no input hidden `#school_term_recovery_diary_record_step_id`, como um select desatualizado enviaria
 - Etapa estrangeira: a primeira etapa do calendário do perfil, lida em `/notas-de-transferencia/novo`
-- Oráculo: resposta 200 na submissão; o texto `não pertence à turma selecionada` visível; `#recovery-diary-record-students tr.nested-fields` visível; os registros do diário inalterados no banco (contagem e notas)
+- Oráculo: resposta 200 na submissão; o texto `não pertence à turma selecionada` visível; `#recovery-diary-record-students tr.nested-fields` visível
+- O roteiro não lê o banco: que a validação do campo Etapa barra o save fica coberto em `spec/controllers/school_term_recovery_diary_records_controller_spec.rb`
 - Sem o conserto a submissão responde 500 (`undefined method 'start_at' for nil:NilClass` na coluna "Média atual")
 
 ## Autovalidação do roteiro
