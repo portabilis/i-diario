@@ -940,6 +940,64 @@ RSpec.describe IeducarStudentTransferDataFetcher, type: :service do
       end
     end
 
+    # Sem lançamento no agrupador não há o que pular: a turma que só tem o vínculo dele segue com a
+    # transferência inteira, e é isso que a posição do guarda (depois da checagem de valor) garante.
+    context 'with a knowledge area grouper in the classroom and no posting on it' do
+      let!(:grouper) do
+        create(
+          :discipline,
+          grouper: true,
+          knowledge_area: discipline.knowledge_area,
+          api_code: "grouper:#{discipline.knowledge_area_id}"
+        )
+      end
+      let!(:grouper_teacher_discipline_classroom) do
+        create(
+          :teacher_discipline_classroom,
+          classroom: classroom,
+          discipline: grouper,
+          teacher: teacher,
+          score_type: ScoreTypes::NUMERIC
+        )
+      end
+      let!(:descriptive_exam) do
+        exam = create(
+          :descriptive_exam,
+          classroom: classroom,
+          discipline: discipline,
+          teacher_id: teacher.id,
+          opinion_type: OpinionTypes::BY_STEP_AND_DISCIPLINE,
+          step_number: first_step.to_number
+        )
+        exam.step_id = first_step.id
+        exam.save!
+        exam
+      end
+      let!(:descriptive_exam_student) do
+        create(
+          :descriptive_exam_student,
+          descriptive_exam: descriptive_exam,
+          student: student,
+          value: 'Aluno demonstrou excelente desempenho'
+        )
+      end
+
+      before do
+        classroom.first_exam_rule.update(opinion_type: OpinionTypes::BY_STEP_AND_DISCIPLINE)
+      end
+
+      it 'keeps all_postings_sent as true and logs no grouper posting' do
+        allow(Rails.logger).to receive(:warn)
+
+        subject.post_to_ieducar!
+
+        expect(a_request(:post, 'http://test.ieducar.com.br/api/v2/pareceres-por-etapa-e-componente'))
+          .to have_been_made.once
+        expect(subject.all_postings_sent).to eq(true)
+        expect(Rails.logger).not_to have_received(:warn).with(/agrupador da área do conhecimento/)
+      end
+    end
+
     context 'with a score for the knowledge area grouper' do
       let!(:grouper) do
         create(
@@ -949,16 +1007,44 @@ RSpec.describe IeducarStudentTransferDataFetcher, type: :service do
           api_code: "grouper:#{discipline.knowledge_area_id}"
         )
       end
+      let!(:grouper_teacher_discipline_classroom) do
+        create(
+          :teacher_discipline_classroom,
+          classroom: classroom,
+          discipline: grouper,
+          teacher: teacher,
+          score_type: ScoreTypes::NUMERIC
+        )
+      end
+      let!(:grouper_avaliation) do
+        create(
+          :avaliation,
+          classroom: classroom,
+          discipline: grouper,
+          teacher_id: teacher.id,
+          test_date: first_step.start_at + 5.days
+        )
+      end
+      let!(:grouper_daily_note) { create(:daily_note, avaliation: grouper_avaliation) }
+      let!(:grouper_daily_note_student) do
+        create(
+          :daily_note_student,
+          student_id: student.id,
+          daily_note: grouper_daily_note,
+          note: 8.0
+        )
+      end
 
       it 'does not send the score and flips all_postings_sent to false' do
         allow(Rails.logger).to receive(:warn)
 
-        expect do
-          subject.send(:send_score_to_ieducar, first_step.to_number, grouper, 'nota' => 8.0)
-        end.not_to raise_error
+        expect { subject.post_to_ieducar! }.not_to raise_error
 
         expect(a_request(:post, 'http://test.ieducar.com.br/api/v2/notas')).not_to have_been_made
         expect(subject.all_postings_sent).to eq(false)
+        expect(Rails.logger).to have_received(:warn).with(
+          /nota \(componente: #{Regexp.escape(grouper.api_code)}\) não enviada/o
+        )
       end
     end
 
