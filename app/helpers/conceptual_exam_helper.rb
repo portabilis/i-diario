@@ -56,10 +56,16 @@ module ConceptualExamHelper
     end
   end
 
+  # O lançamento é um registro por aluno, turma e etapa, compartilhado pelos professores da turma:
+  # os conceitos de cada disciplina são valores desse mesmo registro. A turma pode ter lançamento
+  # na etapa sem nenhum valor na disciplina informada, e nesse caso a data vem de qualquer
+  # lançamento da turma na etapa
   def first_conceptual_exam_by_params(conceptual_exam, discipline_id)
-    ConceptualExam.where(
+    conceptual_exams = ConceptualExam.where(
       step_number: conceptual_exam.step_number,
       classroom_id: conceptual_exam.classroom_id
-    ).by_discipline(discipline_id).first
+    )
+
+    conceptual_exams.by_discipline(discipline_id).first || conceptual_exams.first
   end
 end
