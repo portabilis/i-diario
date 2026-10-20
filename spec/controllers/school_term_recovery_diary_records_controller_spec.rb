@@ -9,6 +9,13 @@ RSpec.describe SchoolTermRecoveryDiaryRecordsController, type: :controller do
     end
   end
 
+  let(:step_error_message) do
+    I18n.t(
+      :not_belongs_to_classroom,
+      scope: %i[activerecord errors models school_term_recovery_diary_record attributes step_id]
+    )
+  end
+
   let(:current_user) { create(:user) }
   let(:teacher) { create(:teacher) }
   let(:classroom) { create(:classroom, :with_classroom_semester_steps) }
@@ -70,7 +77,12 @@ RSpec.describe SchoolTermRecoveryDiaryRecordsController, type: :controller do
     end
 
     let(:recovery_classroom) do
-      create(:classroom, :with_classroom_semester_steps, :score_type_numeric_and_concept_create_rule)
+      create(
+        :classroom,
+        :with_classroom_semester_steps,
+        :score_type_numeric_and_concept_create_rule,
+        :with_student_enrollment_classroom
+      )
     end
 
     let(:recovery_diary_record) do
@@ -95,7 +107,11 @@ RSpec.describe SchoolTermRecoveryDiaryRecordsController, type: :controller do
     end
 
     context 'when the step is from another classroom calendar' do
-      it 'renders the form with an error instead of raising' do
+      render_views
+
+      it 'renders the form with the error and the students row' do
+        expect(Honeybadger).not_to receive(:notify)
+
         patch :update, params: {
           id: school_term_recovery_diary_record.id,
           locale: 'pt-BR',
@@ -106,15 +122,62 @@ RSpec.describe SchoolTermRecoveryDiaryRecordsController, type: :controller do
           }
         }
 
+        expect(response).to have_http_status(:ok)
         expect(response).to render_template(:edit)
-        expect(assigns(:school_term_recovery_diary_record).errors[:step_id]).to include(
-          I18n.t(
-            :not_belongs_to_classroom,
-            scope: [
-              :activerecord, :errors, :models, :school_term_recovery_diary_record, :attributes, :step_id
-            ]
-          )
-        )
+        expect(response.body).to include('nested-fields')
+        expect(response.body).not_to include(I18n.t('errors.general.error'))
+        expect(response.body).to include(step_error_message)
+        expect(assigns(:school_term_recovery_diary_record).errors[:step_id]).to include(step_error_message)
+      end
+    end
+  end
+
+  describe '#create' do
+    let(:current_user) do
+      create(:user, :with_user_role_administrator, current_classroom_id: classroom.id)
+    end
+
+    let(:recovery_classroom) do
+      create(
+        :classroom,
+        :with_classroom_semester_steps,
+        :score_type_numeric_and_concept_create_rule,
+        :with_student_enrollment_classroom
+      )
+    end
+
+    before do
+      allow(controller).to receive(:authorize).and_return(true)
+      allow(controller).to receive(:current_teacher_id).and_return(teacher.id)
+      allow(controller).to receive(:require_allow_to_modify_prev_years).and_return(true)
+    end
+
+    context 'when the step is from another classroom calendar' do
+      render_views
+
+      it 'renders the form with the error and the students row' do
+        expect(Honeybadger).not_to receive(:notify)
+
+        post :create, params: {
+          locale: 'pt-BR',
+          school_term_recovery_diary_record: {
+            step_id: classroom.calendar.classroom_steps.first.id,
+            recorded_at: Date.current,
+            recovery_diary_record_attributes: {
+              unity_id: unity.id,
+              classroom_id: recovery_classroom.id,
+              discipline_id: discipline.id,
+              recorded_at: Date.current
+            }
+          }
+        }
+
+        expect(response).to have_http_status(:ok)
+        expect(response).to render_template(:new)
+        expect(response.body).to include('nested-fields')
+        expect(response.body).not_to include(I18n.t('errors.general.error'))
+        expect(response.body).to include(step_error_message)
+        expect(assigns(:school_term_recovery_diary_record).errors[:step_id]).to include(step_error_message)
       end
     end
   end
