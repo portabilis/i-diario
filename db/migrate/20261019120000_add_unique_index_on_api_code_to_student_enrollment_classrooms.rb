@@ -38,19 +38,23 @@ class AddUniqueIndexOnApiCodeToStudentEnrollmentClassrooms < ActiveRecord::Migra
   private
 
   def raise_if_duplicated_api_codes
-    duplicated_api_codes = select_values(<<~SQL)
-      SELECT api_code
+    duplicated = select_rows(<<~SQL)
+      SELECT api_code, count(*)
         FROM student_enrollment_classrooms
        WHERE api_code IS NOT NULL
        GROUP BY api_code
       HAVING count(*) > 1
        ORDER BY api_code
     SQL
-    return if duplicated_api_codes.empty?
+    return if duplicated.empty?
 
-    raise "A base #{select_value('SELECT current_database()')} tem #{duplicated_api_codes.size} api_code " \
-          'com mais de uma linha em student_enrollment_classrooms (descartadas inclusive), por exemplo ' \
-          "#{duplicated_api_codes.first(SAMPLE_SIZE).join(', ')}. Remova as cópias, mantendo uma linha por " \
-          'api_code, antes de criar o índice único.'
+    extra_rows = duplicated.sum { |_api_code, count| count.to_i - 1 }
+    # inspect: um api_code vazio aparece como "" na mensagem, não como um espaço em branco
+    examples = duplicated.first(SAMPLE_SIZE).map { |api_code, _count| api_code.inspect }
+
+    raise "A base #{select_value('SELECT current_database()')} tem #{duplicated.size} api_code com mais de " \
+          "uma linha em student_enrollment_classrooms (descartadas inclusive), #{extra_rows} linhas a mais, " \
+          "por exemplo #{examples.join(', ')}. Remova as cópias, mantendo uma linha por api_code, antes de " \
+          'criar o índice único.'
   end
 end
