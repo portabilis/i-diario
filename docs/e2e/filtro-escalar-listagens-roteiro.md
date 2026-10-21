@@ -1,8 +1,8 @@
-# Roteiro E2E: filtro escalar nas listagens de diário
+# Roteiro E2E: filtro escalar nas listagens e na busca
 
 ## Contexto
 
-As listagens de diário montam o filtro a partir de `params[:filter]`, que a tela sempre envia
+As listagens montam o filtro a partir de `params[:filter]`, que a tela sempre envia
 como hash (`?filter[by_classroom_id]=1`). Uma URL escrita à mão com `filter` de outro tipo
 (`?filter=abc`, `?filter[]=abc`, `?filter=`) chega como string, lista ou string vazia, e a
 montagem do filtro quebra: fora de development o usuário volta para a tela inicial com um
@@ -148,7 +148,7 @@ partir de `OpenStruct.new(params[:filter])`, que levantava `NoMethodError` com o
 **Detalhes Técnicos:**
 - URL: `/objetivos-de-aprendizagem-e-habilidades?filter=abc`
 - Seletores: `#page_entries_info`, `#resources-tbody`
-- Total do perfil usado: 1515 objetivos
+- O perfil precisa ter mais objetivos que uma página de dez
 
 ### Busca escalar
 
@@ -193,13 +193,13 @@ JavaScript, e não há tela para abrir com esse parâmetro: o status e a lista d
 - Cenários com rastreio: 8 de 8 (CT-05, CT-06, CT-07, CT-09, CT-10, CT-11 e CT-12 rastreiam o
   critério nas listagens e na rota que lê o filtro; CT-08 protege a não regressão do caminho de
   filtro legítimo).
-- Cenários não verificáveis: nenhum. As 11 listagens de diário, as 8 listagens de planos e
+- Cenários não verificáveis: nenhum. As 11 listagens de diário, as 6 listagens de planos e
   registros, o PEI, o acompanhamento pedagógico e a busca de notas abriram no ambiente de
   demonstração do run, e cada um deles falhou com o conserto desfeito.
 
 | Achado | Decisão | Evidência |
 |---|---|---|
-| A issue fala de 12 listagens; em `main` existem 11, porque a 12ª (`learning_objectives_and_skills`) recebe o filtro numa PR ainda não mergeada | Cobertura pelas 11 de `main`; a 12ª entrou no CT-10 quando o conserto dela chegou na branch | `app/controllers/observation_diary_records_controller.rb:183` e os pares |
+| A issue fala de 12 listagens e o roteiro cobre mais que isso: as 11 de diário, as 6 de planos e registros, o PEI, o acompanhamento pedagógico e a rota de busca de notas | Cada cenário cobre o seu grupo - CT-05 (diário), CT-09 (planos, registros e PEI), CT-10 (objetivos de aprendizagem), CT-11 (acompanhamento pedagógico) e CT-12 (busca de notas) | `app/controllers/observation_diary_records_controller.rb:183` e os pares |
 | `require_current_classroom` também redireciona para a tela inicial e faria o CT-05 passar por motivo errado | O usuário da sessão tem turma corrente (a listagem abre sem filtro); o oráculo exige `table#resources` e não só a URL, então o redirect por falta de turma continuaria reprovando | `app/controllers/application_controller.rb:236-241` |
 | Título do documento poderia não ser único entre listagens vizinhas | Cada CT abre uma listagem só, então não há colisão dentro de um teste | `document.title` conferido em cada uma das URL |
 | A página carrega o conteúdo de forma assíncrona | Espera explícita em `table#resources`, sem `sleep` | Snapshot com "Carregando ..." antes do conteúdo |
@@ -213,6 +213,6 @@ JavaScript, e não há tela para abrir com esse parâmetro: o status e a lista d
 | Cenário | Motivo |
 |---|---|
 | Ausência de fault no monitoramento | Não é observável pela tela; o spec de controller é a prova |
-| Listagens que leem `params[:search]` como hash sem conferir (faltas, calendários, planos de ensino, unidades, grupos de escola) | Fora do escopo da issue, registradas como pendência de follow-up |
+| Listagens que leem `params[:search]` como hash sem conferir (faltas, calendários, planos de ensino, unidades e as montadas por componente carregado em runtime) | Fora do escopo da issue, registradas como pendência de follow-up |
 | Endpoints JSON que assumem `filter` como hash e são chamados pelo JavaScript | Fora do escopo, registrados como pendência de follow-up; a busca de notas é a exceção porque o conserto a alcançou |
 | Filtro legítimo alterando o resultado na tela | Já coberto pelos specs de controller e pelos testes de JS do formulário de filtro |
