@@ -108,6 +108,23 @@ RSpec.describe StudentAverageCalculator, type: :service do
       end
     end
 
+    context 'when there is no test setting for the step' do
+      let(:recovered_note_1) { 9.0 }
+      let(:daily_note_students) { [daily_note_student_1] }
+
+      before do
+        stub_const('TestSettingFetcher', Class.new)
+        allow(TestSettingFetcher).to(
+          receive(:current).with(classroom, school_calendar_step).and_return(nil)
+        )
+      end
+
+      it 'raises TestSettingMissingError instead of calculating the average' do
+        expect { subject.calculate(classroom, discipline, school_calendar_step) }
+          .to raise_error(described_class::TestSettingMissingError)
+      end
+    end
+
     context 'when the calculation type is arithmetic' do
       let(:recovered_note_1) { 9.0 }
       let(:recovered_note_2) { 8.0 }

@@ -99,4 +99,103 @@ RSpec.describe DisciplineContentRecordsController, type: :controller do
     end
 
   end
+
+  describe 'GET #new when class number is allowed' do
+    render_views
+
+    before do
+      allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+      allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+
+      GeneralConfiguration.current.update(allow_class_number_on_content_records: true)
+    end
+
+    # O select2 sem o parser json mantém no input escondido o valor que veio do servidor e acrescenta
+    # as aulas escolhidas a ele; o default 0 da coluna iria junto no POST como uma aula a mais.
+    it 'renders the class number field without a value' do
+      get :new, params: { locale: 'pt-BR' }
+
+      field = Nokogiri::HTML(response.body).at_css('#discipline_content_record_class_number')
+      expect(field['value']).to be_blank
+    end
+  end
+
+  describe 'POST #create when class number is allowed' do
+    before(:each) do
+      GeneralConfiguration.current
+                          .update(
+                            require_daily_activities_record: RequireDailyActivitiesRecordTypes::DOES_NOT_REQUIRE,
+                            allow_class_number_on_content_records: true
+                          )
+    end
+
+    it 'renders the new template without creating records when class_number is missing' do
+      expect do
+        post :create, params: params
+      end.to change(DisciplineContentRecord, :count).by(0)
+
+      expect(response).to render_template(:new)
+      expect(assigns(:discipline_content_record).errors[:class_number]).to be_present
+    end
+
+    it 'renders the new template without creating records when class_number is blank' do
+      params[:discipline_content_record][:class_number] = ''
+
+      expect do
+        post :create, params: params
+      end.to change(DisciplineContentRecord, :count).by(0)
+
+      expect(response).to render_template(:new)
+      expect(assigns(:discipline_content_record).errors[:class_number]).to be_present
+    end
+
+    it 'renders the new template without creating records when class_number and record_date are blank' do
+      params[:discipline_content_record][:class_number] = ''
+      params[:discipline_content_record][:content_record_attributes][:record_date] = ''
+
+      expect do
+        post :create, params: params
+      end.to change(DisciplineContentRecord, :count).by(0)
+
+      expect(response).to render_template(:new)
+      expect(assigns(:discipline_content_record).errors[:class_number]).to be_present
+    end
+
+    it 'creates one record per class number and redirects' do
+      params[:discipline_content_record][:class_number] = '1,2'
+
+      expect do
+        post :create, params: params
+      end.to change(DisciplineContentRecord, :count).by(2)
+
+      expect(response).to redirect_to(discipline_content_records_path)
+    end
+
+    context 'when the form is rendered again after a validation error' do
+      render_views
+
+      # O layout referencia os pacotes do webpack, que não são compilados no ambiente de teste.
+      # Sem o stub a renderização estoura e o tratamento genérico de erro devolve redirecionamento.
+      before do
+        allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+        allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+
+        GeneralConfiguration.current.update(
+          require_daily_activities_record: RequireDailyActivitiesRecordTypes::ON_DISCIPLINE_CONTENT_RECORDS
+        )
+      end
+
+      it 'keeps the class number field enabled and preserves the selected class numbers' do
+        params[:discipline_content_record][:class_number] = '1,2'
+        params[:discipline_content_record][:content_record_attributes].delete(:daily_activities_record)
+
+        post :create, params: params
+
+        field = Nokogiri::HTML(response.body).at_css('#discipline_content_record_class_number')
+        expect(field['disabled']).to be_nil
+        expect(field['value']).to eq('1,2')
+        expect(field['data-without-json-parser']).to eq('true')
+      end
+    end
+  end
 end

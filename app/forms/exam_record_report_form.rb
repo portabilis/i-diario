@@ -128,6 +128,10 @@ class ExamRecordReportForm
       .order(recorded_at: :asc)
   end
 
+  def classroom
+    @classroom ||= Classroom.find(classroom_id)
+  end
+
   private
 
   def discipline_must_be_taught_by_teacher
@@ -152,9 +156,5 @@ class ExamRecordReportForm
                        .by_classroom_id(classroom_id)
                        .joins(:students, :avaliation_recovery_lowest_note)
                        .merge(AvaliationRecoveryLowestNote.by_step_id(classroom, step.id))
-  end
-
-  def classroom
-    @classroom ||= Classroom.find(classroom_id)
   end
 end

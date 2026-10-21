@@ -150,7 +150,8 @@ await page.pause(); // adicione no teste
 O arquivo `playwright.config.js` define:
 
 - **testDir**: `./spec/e2e` — diretório dos testes
-- **timeout**: 30s por teste (o setup de autenticação tem teto próprio de 90s, definido em `auth.setup.js`)
+- **timeout**: 60s por teste (o setup de autenticação tem teto próprio de 90s, definido em `auth.setup.js`)
+- **workers**: 2 navegadores em paralelo
 - **retries**: 1 retry em caso de falha
 - **screenshot**: captura automática em falhas
 - **trace**: captura de trace no primeiro retry

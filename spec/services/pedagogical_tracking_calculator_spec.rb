@@ -42,6 +42,44 @@ RSpec.describe PedagogicalTrackingCalculator, type: :service do
   end
 
   describe '#calculate_index_data' do
+    describe 'date range' do
+      # O filtro da tela é texto livre: uma data que não existe no calendário não pode
+      # derrubar o dashboard, tem que cair no período padrão como acontece com filtro vazio.
+      context 'when the search dates do not exist' do
+        let(:params) do
+          {
+            start_date: Date.new(year, 1, 1),
+            end_date: Date.new(year, 12, 31),
+            search: { start_date: '31/06/2026', end_date: 'invalid' }
+          }
+        end
+
+        it 'falls back to the default dates' do
+          data = calculator.calculate_index_data
+
+          expect(data[:start_date]).to eq(Date.new(year, 1, 1))
+          expect(data[:end_date]).to eq(Date.new(year, 12, 31))
+        end
+      end
+
+      context 'when the search dates are valid' do
+        let(:params) do
+          {
+            start_date: Date.new(year, 1, 1),
+            end_date: Date.new(year, 12, 31),
+            search: { start_date: Date.new(year, 2, 1).to_s, end_date: Date.new(year, 11, 30).to_s }
+          }
+        end
+
+        it 'uses the search dates over the default ones' do
+          data = calculator.calculate_index_data
+
+          expect(data[:start_date]).to eq(Date.new(year, 2, 1))
+          expect(data[:end_date]).to eq(Date.new(year, 11, 30))
+        end
+      end
+    end
+
     describe 'updated_at' do
       it 'shows the oldest refresh among the views' do
         create(

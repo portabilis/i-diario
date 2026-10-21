@@ -4,19 +4,22 @@ on:
   push:
     branches:
       - main
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+      - staging
 
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   default:
     name: Unit and Integration
 
-    if: "! github.event.pull_request.draft"
-
     runs-on: [self-hosted, linux]
-    timeout-minutes: 45
+    # No runner self-hosted a suíte leva de 30 a 36 minutos, e o job inteiro chega a 40; com 45 a
+    # folga ficava menor que a variação entre runners.
+    timeout-minutes: 60
 
     env:
       RAILS_ENV: test
@@ -55,6 +58,13 @@ jobs:
           bundler: "2.4.22"
           bundler-cache: true
 
+      # Os specs que renderizam templates EJS (gem ejs) rodam pelo ExecJS, que precisa de um
+      # runtime JavaScript na máquina; o runner self-hosted não traz Node.
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
       - name: Configure database
         run: cp config/database.sample.yml config/database.yml
 
@@ -70,6 +80,16 @@ jobs:
               REDIS_MODE: 'standalone'
           " > config/secrets.yml
 
+      # Banco descartável de CI: durabilidade desligada para a escrita em disco não pesar na suíte.
+      # O pg_reload_conf aplica os três sem reiniciar o servidor, para as conexões abertas depois.
+      - name: Tune Postgres for CI
+        run: |
+          docker exec ${{ job.services.postgres.id }} psql -U idiario -d idiario_test \
+            -c "ALTER SYSTEM SET fsync = off" \
+            -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "SELECT pg_reload_conf()"
+
       - name: Migrate
         run: |
           RAILS_ENV=test bundle exec rake db:migrate
@@ -80,8 +100,6 @@ jobs:
 
   javascript:
     name: JavaScript
-
-    if: "! github.event.pull_request.draft"
 
     runs-on: [self-hosted, linux]
     timeout-minutes: 10

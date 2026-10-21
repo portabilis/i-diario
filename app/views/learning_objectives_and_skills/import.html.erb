@@ -27,7 +27,7 @@
             <div class="control-group" id="mode-control-group">
               <label><%= t('learning_objectives_and_skills.import.import_mode_label') %> <abbr title="obrigatório">*</abbr></label>
               <% import_mode_elements = [
-                   { id: 'empty', name: '<option></option>', text: '' },
+                   { id: Select2Input::EMPTY_ELEMENT_ID, name: '<option></option>', text: '' },
                    { id: 'add_new', name: t('learning_objectives_and_skills.import.mode_add_new'), text: t('learning_objectives_and_skills.import.mode_add_new') },
                    { id: 'replace', name: t('learning_objectives_and_skills.import.mode_replace'), text: t('learning_objectives_and_skills.import.mode_replace') }
                  ] %>

@@ -31,7 +31,7 @@ class SchoolDaysCounterWorker
 
       school_days_to_removes = (current_school_days - school_days)
 
-      UnitySchoolDay.where(school_day: school_days_to_removes).destroy_all
+      UnitySchoolDay.by_unity_id(school_calendar.unity_id).where(school_day: school_days_to_removes).destroy_all
 
       school_days.each do |school_day|
         UnitySchoolDay.find_or_create_by!(unity_id: school_calendar.unity_id, school_day: school_day)
