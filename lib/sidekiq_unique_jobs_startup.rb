@@ -8,6 +8,8 @@
 # versão convertida só é gravada quando ela termina.
 module SidekiqUniqueJobsStartup
   def self.call
+    # Os passos espelham SidekiqUniqueJobs::Server.start: passo novo da gem precisa entrar aqui
+    # também, e o nome passado a `run` é o que identifica a falha no log e no Honeybadger.
     run('UpdateVersion') { SidekiqUniqueJobs::UpdateVersion.call }
     run('UpgradeLocks') { SidekiqUniqueJobs::UpgradeLocks.call }
     run('Orphans::Manager.start') { SidekiqUniqueJobs::Orphans::Manager.start }
