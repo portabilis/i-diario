@@ -113,5 +113,5 @@ Cobertura: os critérios do pedido têm `CT`.
 
 | Cenário | Motivo |
 | --- | --- |
-| Cálculo da média com a etapa da turma do registro | Coberto nos specs de unidade (`spec/services/students_in_recovery_fetcher_spec.rb` e `spec/services/student_average_calculator_spec.rb`); o CT-01 só prova que a lista é montada |
+| Cálculo da média com a etapa da turma do registro | Coberto nos specs de unidade (`spec/services/students_in_recovery_fetcher_spec.rb` e `spec/services/student_recovery_average_calculator_spec.rb`); o CT-01 só prova que a lista é montada |
 | Gravação do diário de recuperação com etapa válida | O roteiro não altera dado da base: o CT-05 exercita só o caminho em que a validação barra o save |
