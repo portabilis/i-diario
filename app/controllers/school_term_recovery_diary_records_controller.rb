@@ -70,8 +70,7 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
 
   def edit
     @school_term_recovery_diary_record = SchoolTermRecoveryDiaryRecord.find(params[:id]).localized
-    step_number = @school_term_recovery_diary_record.step_number
-    step = steps_fetcher.step(step_number)
+    step = @school_term_recovery_diary_record.step
     @school_term_recovery_diary_record.step_id = step.try(:id)
     set_options_by_user
     fetch_disciplines_by_classroom
@@ -192,10 +191,6 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
         ]
       ]
     )
-  end
-
-  def steps_fetcher
-    @steps_fetcher ||= StepsFetcher.new(current_user_classroom)
   end
 
   def test_setting
@@ -350,6 +345,8 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
   end
 
   def filter_students_in_recovery
+    return if @school_term_recovery_diary_record.step.blank?
+
     students_in_recovery = fetch_students_in_recovery
     mark_students_not_in_recovery_for_destruction(students_in_recovery)
     mark_exempted_disciplines(students_in_recovery)

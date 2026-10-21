@@ -44,6 +44,7 @@ class SchoolTermRecoveryDiaryRecord < ApplicationRecord
   before_validation :set_recorded_at, on: [:create, :update]
   before_validation :ensure_recovery_diary_record_association
   validates :recovery_diary_record, presence: true
+  validate :step_belongs_to_classroom
   validate :recovery_type_must_allow_recovery_for_step
   validate :recovery_type_must_allow_recovery_for_classroom
   validate :uniqueness_of_school_term_recovery_diary_record
@@ -121,6 +122,14 @@ class SchoolTermRecoveryDiaryRecord < ApplicationRecord
       errors.add(:recovery_diary_record, :recovery_type_must_allow_recovery_for_classroom)
       recovery_diary_record.errors.add(:classroom, :recovery_type_must_allow_recovery_for_classroom)
     end
+  end
+
+  # As etapas vêm do calendário da turma quando ela tem um, senão do calendário da escola:
+  # turmas da mesma escola podem ter etapas com ids diferentes.
+  def step_belongs_to_classroom
+    return if recovery_diary_record.blank? || classroom.blank? || step_id.blank? || step.present?
+
+    errors.add(:step_id, :not_belongs_to_classroom)
   end
 
   def recovery_type_must_allow_recovery_for_step

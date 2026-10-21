@@ -34,7 +34,8 @@
 
     <div class="row">
       <div class="col col-sm-4">
-        <%= f.input :step_id, as: :select2_step, classroom: current_user_classroom,
+        <%= f.input :step_id, as: :select2_step,
+              classroom: @transfer_note.classroom || current_user_classroom,
               readonly: @transfer_note.persisted?, required: true %>
       </div>
 
