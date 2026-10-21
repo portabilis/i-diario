@@ -11,6 +11,7 @@ Sidekiq.configure_server do |config|
   end
 
   config.server_middleware do |chain|
+    chain.add SidekiqUniqueJobsLocklessJobRequeuer
     chain.add SidekiqUniqueJobs::Middleware::Server
   end
 

@@ -30,6 +30,11 @@ RSpec.describe 'config/initializers/sidekiq_unique_jobs.rb' do
     expect(death_handlers).to eq([SidekiqUniqueJobs::Server.death_handler])
   end
 
+  it 'requeues the job that reached the queue without the client lock before the gem discards it' do
+    expect(server_chain.map(&:klass).first(2))
+      .to eq([SidekiqUniqueJobsLocklessJobRequeuer, SidekiqUniqueJobs::Middleware::Server])
+  end
+
   it 'keeps the locks disabled in the test environment' do
     expect(SidekiqUniqueJobs.config.enabled).to eq(false)
   end
