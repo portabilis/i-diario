@@ -12,8 +12,8 @@ class ConceptualExamsInBatchsController < ApplicationController
   def index
     normalize_filter_param
 
-    step_id = (params[:filter] || []).delete(:by_step)
-    status = (params[:filter] || []).delete(:by_status)
+    step_id = params[:filter].delete(:by_step)
+    status = params[:filter].delete(:by_status)
 
     @conceptual_exams = ConceptualExam.joins(:classroom)
                                       .by_unity(current_unity)

@@ -100,7 +100,7 @@ class DailyNotesController < ApplicationController
   def search
     normalize_filter_param
 
-    step_id = (params[:filter] || []).delete(:by_step_id)
+    step_id = params[:filter].delete(:by_step_id)
 
     @daily_notes = apply_scopes(DailyNote)
 
