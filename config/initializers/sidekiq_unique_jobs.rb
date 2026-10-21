@@ -14,7 +14,13 @@ Sidekiq.configure_server do |config|
     chain.add SidekiqUniqueJobs::Middleware::Server
   end
 
-  SidekiqUniqueJobs::Server.configure(config)
+  # Os hooks do ciclo de vida são registrados aqui, e não por SidekiqUniqueJobs::Server.configure,
+  # porque o :startup do Sidekiq roda com reraise e a conversão das travas da v6 pode levantar
+  # Redis::CommandError: a exceção abortaria o boot do processo, e o reaper não subiria.
+  config.on(:startup) { SidekiqUniqueJobsStartup.call }
+  config.on(:shutdown) { SidekiqUniqueJobs::Server.stop }
+
+  config.death_handlers << SidekiqUniqueJobs::Server.death_handler if config.respond_to?(:death_handlers)
 end
 
 Sidekiq.configure_client do |config|
