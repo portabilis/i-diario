@@ -16,7 +16,7 @@ RSpec.describe ConceptualExamsInBatchs::DestroyMultiple, type: :service do
     )
   end
 
-  let!(:other_teacher_discipline_classroom) do
+  let!(:other_discipline_teacher_discipline_classroom) do
     create(
       :teacher_discipline_classroom,
       teacher: teacher,
