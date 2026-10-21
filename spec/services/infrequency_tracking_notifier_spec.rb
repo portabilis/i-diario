@@ -317,6 +317,12 @@ RSpec.describe InfrequencyTrackingNotifier, type: :service do
 
         expect(notifier).to have_received(:school_dates).with(Date.yesterday, classroom)
       end
+
+      it 'enqueues the materialized views refresh' do
+        notifier.notify!
+
+        expect(UpdateInfrequencyTrackingMaterializedViewsWorker).to have_received(:perform_in)
+      end
     end
   end
 
