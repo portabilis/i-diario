@@ -10,6 +10,8 @@ class ConceptualExamsInBatchsController < ApplicationController
   before_action :set_classroom_and_step, only: %i[create create_or_update_multiple]
 
   def index
+    normalize_filter_param
+
     step_id = (params[:filter] || []).delete(:by_step)
     status = (params[:filter] || []).delete(:by_status)
 

@@ -6,6 +6,9 @@ class PedagogicalTrackingsController < ApplicationController
   before_action :set_default_date
 
   def index
+    normalize_filter_param(:search)
+    normalize_filter_param
+
     calculator = PedagogicalTrackingCalculator.new(
       entity: @current_entity,
       year: current_user_school_year,

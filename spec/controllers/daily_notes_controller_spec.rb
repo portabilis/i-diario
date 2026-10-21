@@ -98,4 +98,25 @@ RSpec.describe DailyNotesController, type: :controller do
       end
     end
   end
+
+  describe '#search' do
+    let(:user) { create(:user, :with_user_role_administrator) }
+    let(:classroom) { create(:classroom) }
+
+    before do
+      sign_in(user)
+      allow(controller).to receive(:current_user_classroom).and_return(classroom)
+      allow(controller).to receive(:require_teacher)
+      request.env['REQUEST_PATH'] = ''
+    end
+
+    context 'when the filter is a scalar value' do
+      it 'returns the notes without filter' do
+        get :search, params: { locale: 'pt-BR', filter: 'abc' }, format: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(JSON.parse(response.body)['daily_notes']).to eq([])
+      end
+    end
+  end
 end
