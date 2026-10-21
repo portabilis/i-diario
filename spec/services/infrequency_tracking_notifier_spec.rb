@@ -265,6 +265,23 @@ RSpec.describe InfrequencyTrackingNotifier, type: :service do
       end
     end
 
+    context 'when absence notification is disabled but the thresholds are filled' do
+      let(:general_configuration) do
+        GeneralConfiguration.new(
+          notify_consecutive_or_alternate_absences: false,
+          max_consecutive_absence_days: 3,
+          max_alternate_absence_days: 4,
+          days_to_consider_alternate_absences: 5
+        )
+      end
+
+      it 'does not enqueue the materialized views refresh' do
+        notifier.notify!
+
+        expect(UpdateInfrequencyTrackingMaterializedViewsWorker).not_to have_received(:perform_in)
+      end
+    end
+
     context 'when absence notification is enabled but days_to_consider_alternate_absences is blank' do
       let(:general_configuration) do
         GeneralConfiguration.new(
