@@ -1,10 +1,13 @@
 # Middleware de servidor que roda antes do SidekiqUniqueJobs::Middleware::Server.
 # O servidor da gem só executa o job de `lock: :until_and_while_executing` depois de liberar a trava
-# que o middleware de cliente criou; o job que chegou à fila sem passar por ele (empilhado antes de a
-# trava ser ligada, ou pelo processo web que ainda roda o código anterior durante o deploy) não tem
-# essa trava e seria descartado sem rodar e sem erro.
-# Esse job volta à fila por Sidekiq::Client.push, que passa pelo middleware de cliente e cria a trava.
-# Os sets de agendados e de retry já voltam à fila por esse caminho, e por isso chegam com trava.
+# de fila que o middleware de cliente criou, e descarta sem rodar e sem erro o job que chega sem ela:
+# - o que chegou à fila sem passar pelo cliente (empilhado antes de a trava ser ligada, ou pelo
+#   processo web que ainda roda o código anterior durante o deploy), que não tem lock_digest;
+# - o que o super_fetch recupera de um processo morto sem shutdown (OOM, SIGKILL), que tem
+#   lock_digest mas já soltou a trava de fila ao começar a executar.
+# Esse job volta à fila por Sidekiq::Client.push, que passa pelo middleware de cliente e retoma a
+# trava com o mesmo jid; a trava de execução órfã do processo morto tem esse jid e não o bloqueia.
+# O retry e o job interrompido pelo shutdown chegam com a trava, porque a gem a retoma na exceção.
 class SidekiqUniqueJobsLocklessJobRequeuer
   include Sidekiq::ServerMiddleware if defined?(Sidekiq::ServerMiddleware)
 
@@ -20,8 +23,13 @@ class SidekiqUniqueJobsLocklessJobRequeuer
   private
 
   def lockless?(worker, job)
-    SidekiqUniqueJobs.enabled? &&
-      worker.class.get_sidekiq_options['lock'].present? &&
-      job['lock_digest'].blank?
+    return false unless SidekiqUniqueJobs.enabled?
+
+    lock = worker.class.get_sidekiq_options['lock']
+    return false if lock.blank?
+    return true if job['lock_digest'].blank?
+
+    # O until_executing roda mesmo sem a trava de fila
+    lock.to_s == 'until_and_while_executing' && !SidekiqUniqueJobs::Locksmith.new(job).locked?
   end
 end
