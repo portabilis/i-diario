@@ -9,6 +9,8 @@ class LearningObjectivesAndSkillsController < ApplicationController
   has_scope :per, default: 10
 
   def index
+    normalize_filter_param
+
     @learning_objectives_and_skills = apply_scopes(LearningObjectivesAndSkill.ordered)
 
     # O formulário de filtro lê o valor do objeto, não de params: sem ele a tela

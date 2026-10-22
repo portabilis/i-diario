@@ -1,9 +1,17 @@
 class InfrequencyTrackingNotifier
+  # Limiares da régua de faltas; obrigatórios só com o aviso ligado (ver GeneralConfiguration)
+  INFREQUENCY_THRESHOLDS = %i[
+    max_consecutive_absence_days
+    max_alternate_absence_days
+    days_to_consider_alternate_absences
+  ].freeze
+
   def self.notify!
     new.notify!
   end
 
   def notify!
+    return unless infrequency_tracking_configured?
     return if users_to_notify.blank?
 
     classrooms_with_absences.each do |classroom|
@@ -32,6 +40,22 @@ class InfrequencyTrackingNotifier
 
   def general_configuration
     @general_configuration ||= GeneralConfiguration.current
+  end
+
+  def infrequency_tracking_configured?
+    return false unless general_configuration.notify_consecutive_or_alternate_absences
+
+    missing_thresholds = INFREQUENCY_THRESHOLDS.select do |threshold|
+      general_configuration.public_send(threshold).blank?
+    end
+    return true if missing_thresholds.empty?
+
+    Rails.logger.warn(
+      "InfrequencyTrackingNotifier: aviso de faltas ligado sem os limiares #{missing_thresholds.join(', ')} " \
+      "no banco #{ActiveRecord::Base.connection_config[:database]}; nenhuma notificação foi gerada"
+    )
+
+    false
   end
 
   def school_calendar(classroom)

@@ -56,6 +56,15 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
         expect(assigns(:individualized_educational_plans)).to contain_exactly(target)
       end
 
+      it 'opens the list without filter when the filter is a scalar value' do
+        target = plan_enrolled_in(classroom)
+
+        get :index, params: { locale: 'pt-BR', filter: 'abc' }
+
+        expect(response).to have_http_status(:ok)
+        expect(assigns(:individualized_educational_plans)).to include(target)
+      end
+
       it 'filters by status' do
         in_progress = plan_enrolled_in(classroom)
         plan_enrolled_in(classroom).update_column(:finalized_at, Time.current)
