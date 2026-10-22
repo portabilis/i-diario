@@ -22,7 +22,10 @@ RSpec.describe SchoolTermRecoveryDiaryRecordsController, type: :controller do
   let(:discipline) { create(:discipline) }
   let(:unity) { classroom.unity }
 
+  # O layout referencia os pacotes do webpack, que não são compilados no ambiente de teste.
   before do
+    allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+    allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
     sign_in(current_user)
     allow(controller).to receive(:current_user_classroom).and_return(classroom)
     allow(controller).to receive(:current_user_discipline).and_return(discipline)
