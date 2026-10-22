@@ -21,14 +21,13 @@ RSpec.describe GeneralConfiguration, :type => :model do
 
   describe "#mark_with_error" do
     it "sets configuration backup's error message" do
-      error = ""
+      subject = general_configurations(:general_configuration)
 
-      expect(subject).to receive(:update_columns).with(
-        backup_status: ApiSynchronizationStatus::ERROR,
-        error_message: error
-      )
+      subject.mark_with_error!('Falha no backup')
 
-      subject.mark_with_error!(error)
+      subject.reload
+      expect(subject.backup_status).to eq ApiSynchronizationStatus::ERROR
+      expect(subject.error_message).to eq 'Falha no backup'
     end
   end
 
