@@ -43,15 +43,19 @@ class ApplicationController < ActionController::Base
   before_action :check_user_first_access, if: :user_signed_in?
 
   has_scope :q do |controller, scope, value|
-    scope.search(value).limit(10)
+    apply_text_search(controller, scope, value)
   end
 
   has_scope :filter, type: :hash do |controller, scope, value|
+    apply_filter_scopes(controller, scope, value)
+  end
+
+  def self.apply_filter_scopes(controller, scope, filters)
     # 'empty' é o id da opção em branco que os select2 inserem; escolhê-la equivale a não filtrar
-    filters = value.select do |_filter_name, filter_value|
+    applicable_filters = filters.select do |_filter_name, filter_value|
       filter_value.present? && filter_value != Select2Input::EMPTY_ELEMENT_ID
     end
-    filters.each do |filter_name, filter_value|
+    applicable_filters.each do |filter_name, filter_value|
       unless filter_scope_allowed?(scope, filter_name)
         Rails.logger.warn("Filtro recusado: #{filter_name.to_s.inspect} em #{controller.class.name}")
         next
@@ -68,6 +72,17 @@ class ApplicationController < ActionController::Base
     allowed_name = name.start_with?('by_') || FILTER_SCOPES_WITHOUT_BY_PREFIX.include?(name)
 
     allowed_name && scope.respond_to?(name)
+  end
+
+  # O q vem da URL para qualquer listagem; só os models que definem search têm o que filtrar.
+  # Sem o guarda, o termo estoura NoMethodError na listagem que não tem busca textual.
+  def self.apply_text_search(controller, scope, value)
+    unless scope.respond_to?(:search)
+      Rails.logger.warn("Busca textual recusada: q em #{controller.class.name}")
+      return scope
+    end
+
+    scope.search(value).limit(10)
   end
 
   rescue_from Pundit::NotAuthorizedError, with: :user_not_authorized

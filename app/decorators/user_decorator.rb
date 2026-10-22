@@ -21,7 +21,7 @@ class UserDecorator
   end
 
   def self.insert_empty_element(elements)
-    empty_element = { id: 'empty', name: '<option></option>' }
+    empty_element = { id: Select2Input::EMPTY_ELEMENT_ID, name: '<option></option>' }
     elements.insert(0, empty_element)
   end
 end

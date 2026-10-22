@@ -90,6 +90,52 @@ cabeçalho com os filtros não é re-renderizado pela busca remota: o `index.js.
 - **Então** a tabela mostra uma única linha com a mensagem "Nenhum registro encontrado", com
   `colspan` igual à quantidade de colunas do cabeçalho
 
+### Cadastro e edição: campos exclusivos de cada etapa
+
+O cadastro (`/objetivos-de-aprendizagem-e-habilidades/novo`) e a edição usam a mesma regra de
+etapa da listagem: a Educação Infantil usa Campo de Experiência; o Ensino Fundamental e a EJA
+usam Componente Curricular e Unidade Temática.
+A regra vive em `app/assets/javascripts/views/learning_objectives_and_skills/bncc_step_fields.js`,
+carregado pelas duas views antes do script da página; sem ele, o script da página para com
+`ReferenceError` e nenhum campo de etapa aparece.
+Todos os cenários deste grupo também reprovam se a página registrar qualquer erro de script.
+
+#### CT-09: cadastro novo sem etapa
+- **Dado que** o usuário abre o cadastro de um objetivo novo
+- **Quando** nenhuma Etapa foi escolhida
+- **Então** os blocos de Campo de Experiência, Componente Curricular e Unidade Temática ficam
+  ocultos
+
+#### CT-10: etapa Ensino Fundamental no cadastro
+- **Dado que** o cadastro novo está aberto
+- **Quando** escolhe a Etapa "Ensino fundamental"
+- **Então** Componente Curricular e Unidade Temática aparecem, Campo de Experiência fica
+  oculto e as séries da etapa são buscadas
+
+#### CT-11: etapa Educação para Jovens e Adultos no cadastro
+- **Dado que** o cadastro novo está aberto
+- **Quando** escolhe a Etapa "Educação para jovens e adultos"
+- **Então** aparecem os mesmos campos do Ensino Fundamental
+
+#### CT-12: troca de etapa para Educação Infantil no cadastro
+- **Dado que** o cadastro está com Etapa "Ensino fundamental", Componente "Computação" e uma
+  Unidade Temática digitada
+- **Quando** troca a Etapa para "Educação infantil"
+- **Então** Campo de Experiência aparece, os campos do Ensino Fundamental somem e Componente
+  Curricular e Unidade Temática ficam vazios
+
+#### CT-13: troca de etapa para Ensino Fundamental no cadastro
+- **Dado que** o cadastro está com Etapa "Educação infantil" e Campo de Experiência
+  "Computação"
+- **Quando** troca a Etapa para "Ensino fundamental"
+- **Então** o Campo de Experiência fica oculto e vazio
+
+#### CT-14: edição de objetivo da Educação Infantil
+- **Dado que** existe o objetivo `EI03CO01`, da Educação Infantil, com campo "Computação"
+- **Quando** o usuário o abre pela listagem
+- **Então** a edição mostra o Campo de Experiência preenchido com `computing` e oculta os
+  campos do Ensino Fundamental
+
 ## Detalhes Técnicos
 
 ### CT-01
@@ -153,6 +199,23 @@ cabeçalho com os filtros não é re-renderizado pela busca remota: o `index.js.
 - Assertion: a linha de vazio tem `colspan` igual à contagem de `th` da linha de títulos da
   tabela (6 na tabela atual)
 
+### CT-09 a CT-14 (cadastro e edição)
+- URL: `/objetivos-de-aprendizagem-e-habilidades/novo`; edição pelo link do código na
+  listagem, depois de filtrar por `#filter_by_code` = `EI03CO01`
+- Etapa: select2 `#s2id_learning_objectives_and_skill_step`, opções "Educação infantil",
+  "Educação para jovens e adultos" e "Ensino fundamental"
+- Blocos: `form .only-child-school` (Campo de Experiência) e `form .only-elementary-school`
+  (Componente Curricular e Unidade Temática); o oráculo é o `display` calculado de cada bloco
+  (`none` ou `block`)
+- Campos limpos: `#learning_objectives_and_skill_discipline`,
+  `#learning_objectives_and_skill_thematic_unit`,
+  `#learning_objectives_and_skill_field_of_experience` (valor `''`)
+- Espera: a troca de Etapa dispara `GET /objetivos-de-aprendizagem-e-habilidades/fetch_grades.json?step=<etapa>`;
+  o spec espera essa resposta antes de conferir os blocos
+- Erros de script: o spec coleta `pageerror` em cada cenário e exige a lista vazia
+- Ordem de carga: sem a inclusão de `bncc_step_fields` nas duas views, CT-04, CT-05 e CT-09 a
+  CT-14 reprovam com `BnccStepFields is not defined`
+
 ## Não verificado neste roteiro
 
 | Item | Por quê |
@@ -193,3 +256,21 @@ Achados e decisões:
 
 Contadores: 8 cenários, 8 aderentes a um critério, 0 sem rastreio. Critérios com cobertura:
 7 de 8 (o oitavo é declarado sem CT de tela).
+
+### Regra de etapa compartilhada entre listagem e cadastro
+
+| Critério de aceite | CT |
+|---|---|
+| A regra de etapa fica num único arquivo, incluído nas duas views | CT-04, CT-05 (listagem) e CT-09 a CT-14 (cadastro e edição): todos reprovam sem a inclusão |
+| A listagem continua mostrando e limpando o filtro conforme a etapa | CT-04, CT-05 |
+| O cadastro continua mostrando e limpando os campos conforme a etapa | CT-09 a CT-13 |
+| A edição continua abrindo com o campo da etapa do registro | CT-14 |
+| Nada muda para o usuário | CT-04, CT-05 e CT-09 a CT-14, com o mesmo comportamento descrito |
+
+| Achado | Decisão | Evidência |
+|---|---|---|
+| O cadastro é a view que mais depende da ordem de carga | Vira CT-09 a CT-14, com `pageerror` como oráculo extra | `app/views/learning_objectives_and_skills/_form.html.erb:1-4` |
+| Ao abrir a edição, o script limpa o campo da etapa incompatível | Não vira CT próprio: o CT-14 confere que o campo da etapa do registro continua preenchido | `app/assets/javascripts/views/learning_objectives_and_skills/form.js:13-27` |
+
+Contadores: 6 cenários, 6 aderentes a um critério, 0 sem rastreio, 0 não verificados.
+Critérios com cobertura: 5 de 5.
