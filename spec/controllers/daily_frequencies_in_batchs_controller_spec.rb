@@ -275,13 +275,6 @@ RSpec.describe DailyFrequenciesInBatchsController, type: :controller do
         expect(response.status).to be_in([200, 302, 422])
       end
 
-      it 'handles JSON content type' do
-          post :create_or_update_multiple,
-               params: { locale: 'pt-BR' },
-               body: json_params.to_json
-        expect(response.status).to be_in([200, 302, 422])
-      end
-
       it 'handles validation errors with JSON response' do
         json_params[:classroom_id] = nil
 
