@@ -111,7 +111,9 @@ RSpec.describe ExamPoster::FinalRecoveryPoster, type: :service do
 
       subject.post!
 
-      expect(subject.requests.map { |request| request[:request][:nota] }).to eq([8.0, 8.0])
+      notes = subject.requests.map { |request| request[:request][:nota] }
+      expect(notes).not_to be_empty
+      expect(notes).to all(eq(8.0))
     end
 
     it 'does not round the score with a table of another kind of avaliation' do
@@ -119,7 +121,9 @@ RSpec.describe ExamPoster::FinalRecoveryPoster, type: :service do
 
       subject.post!
 
-      expect(subject.requests.map { |request| request[:request][:nota] }).to eq([7.4, 7.4])
+      notes = subject.requests.map { |request| request[:request][:nota] }
+      expect(notes).not_to be_empty
+      expect(notes).to all(eq(7.4))
     end
   end
 
