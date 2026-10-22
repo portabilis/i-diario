@@ -1,45 +1,30 @@
-require 'spec_helper_lite'
-require 'app/services/current_school_year_fetcher'
+require 'rails_helper'
 
 RSpec.describe CurrentSchoolYearFetcher, type: :service do
+  let(:unity) { create(:unity) }
 
-  let(:unity) { double(:unity) }
-  let(:current_school_calendar_fetcher) { double(:current_school_calendar_fetcher) }
-  let(:school_calendar) { double(:school_calendar) }
-  let(:year) { double(:year) }
+  describe '#fetch' do
+    it 'returns the year of the latest unity calendar' do
+      create(:school_calendar, unity: unity, year: 2016)
+      create(:school_calendar, unity: unity, year: 2017)
+      create(:school_calendar, year: 2018)
 
-  before do
-    stub_current_school_calendar_fetcher
-  end
-
-  subject do
-    described_class.new(unity)
-  end
-
-  describe "#fetch" do
-    context "when was given a unity" do
-      let(:year) { 2017 }
-      it "should return a school calendar year" do
-        expect(subject.fetch).to eq(2017)
-      end
+      expect(described_class.new(unity).fetch).to eq(2017)
     end
 
-    context "when has no calendar" do
-      let(:school_calendar) { nil }
-      it "should return nil" do
-        expect(subject.fetch).to eq(nil)
-      end
+    it 'returns the year of the classroom calendar' do
+      calendar = create(:school_calendar, unity: unity, year: 2016)
+      create(:school_calendar, unity: unity, year: 2017)
+      classroom = create(:classroom, unity: unity, year: 2016)
+      create(:school_calendar_classroom, classroom: classroom, school_calendar: calendar)
+
+      expect(described_class.new(unity, classroom).fetch).to eq(2016)
     end
-  end
 
-  private
+    it 'returns nil when the unity has no calendar' do
+      create(:school_calendar, year: 2017)
 
-  def stub_current_school_calendar_fetcher
-    stub_const('CurrentSchoolCalendarFetcher', Class.new)
-    allow(CurrentSchoolCalendarFetcher).to(
-      receive(:new).with(unity, nil).and_return(current_school_calendar_fetcher)
-    )
-    allow(current_school_calendar_fetcher).to receive(:fetch).and_return(school_calendar)
-    allow(school_calendar).to receive(:year).and_return(year)
+      expect(described_class.new(unity).fetch).to be_nil
+    end
   end
 end
