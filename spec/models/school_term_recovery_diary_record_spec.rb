@@ -62,6 +62,46 @@ RSpec.describe SchoolTermRecoveryDiaryRecord, type: :model do
       )
     end
 
+    context 'step belongs to the classroom calendar' do
+      let(:other_classroom) { create(:classroom, :with_classroom_semester_steps) }
+
+      # Duas turmas da mesma escola podem ter etapas com ids diferentes, porque a etapa vem do
+      # calendário da turma quando ela tem um.
+      context 'when the step is from another classroom calendar' do
+        let(:foreign_step) { other_classroom.calendar.classroom_steps.first }
+
+        it 'adds an error to step_id' do
+          subject.step_id = foreign_step.id
+
+          subject.valid?
+
+          expect(subject.errors[:step_id]).to include(
+            I18n.t(
+              :not_belongs_to_classroom,
+              scope: [
+                :activerecord, :errors, :models, :school_term_recovery_diary_record, :attributes, :step_id
+              ]
+            )
+          )
+        end
+      end
+
+      context 'when the step is from the classroom calendar' do
+        it 'does not add the error' do
+          subject.valid?
+
+          expect(subject.errors[:step_id]).not_to include(
+            I18n.t(
+              :not_belongs_to_classroom,
+              scope: [
+                :activerecord, :errors, :models, :school_term_recovery_diary_record, :attributes, :step_id
+              ]
+            )
+          )
+        end
+      end
+    end
+
     context 'recorded_at validations' do
       context 'creating a new school_term_recovery_diary_record' do
         subject { build(:school_term_recovery_diary_record) }

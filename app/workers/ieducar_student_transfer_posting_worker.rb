@@ -5,10 +5,9 @@ class IeducarStudentTransferPostingWorker
 
   sidekiq_options queue: :critical,
                   retry: 3,
-                  unique: :until_and_while_executing,
-                  unique_args: ->(args) { args },
+                  lock: :until_and_while_executing,
                   dead: false,
-                  on_conflict: { client: :log, server: :reject }
+                  on_conflict: { client: :log, server: :log }
 
   # Disparado pelo Sidekiq após todas as retries terem falhado.
   # Envia um único callback de erro com a mensagem técnica da última exceção,
