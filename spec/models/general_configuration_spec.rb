@@ -21,7 +21,7 @@ RSpec.describe GeneralConfiguration, :type => :model do
 
   describe "#mark_with_error" do
     it "sets configuration backup's error message" do
-      subject = general_configurations(:general_configuration)
+      subject = GeneralConfiguration.current
 
       subject.mark_with_error!('Falha no backup')
 
