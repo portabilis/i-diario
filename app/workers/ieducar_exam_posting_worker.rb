@@ -3,10 +3,9 @@ class IeducarExamPostingWorker
 
   sidekiq_options retry: 2,
                   queue: :exam_posting,
-                  unique: :until_and_while_executing,
-                  unique_args: ->(args) { args },
+                  lock: :until_and_while_executing,
                   dead: false,
-                  on_conflict: { client: :log, server: :reject }
+                  on_conflict: { client: :log, server: :log }
 
   sidekiq_retries_exhausted do |message, exception|
     entity_id, posting_id, params = message['args']

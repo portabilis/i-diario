@@ -1,10 +1,9 @@
 class DeleteDispensedExamsAndFrequenciesWorker
   include Sidekiq::Worker
 
-  sidekiq_options unique: :until_and_while_executing,
-                  unique_args: ->(args) { args },
+  sidekiq_options lock: :until_and_while_executing,
                   queue: :low,
-                  on_conflict: { client: :log, server: :reject }
+                  on_conflict: { client: :log, server: :log }
 
   def perform(entity_id, student_enrollment_id, discipline_id, steps)
     Entity.find(entity_id).using_connection do
