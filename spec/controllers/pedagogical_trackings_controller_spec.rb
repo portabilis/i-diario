@@ -55,4 +55,20 @@ RSpec.describe PedagogicalTrackingsController, type: :controller do
       end
     end
   end
+
+  # O filtro de busca da tela também chega pela URL: um texto no lugar do hash é
+  # ausência de filtro, não erro.
+  describe 'GET #index' do
+    context 'when the search and the filter are scalar values' do
+      it 'opens the page treating both as absence of filter' do
+        allow(calculator).to receive(:calculate_index_data).and_return(start_date: first_day, end_date: last_day)
+
+        get :index, params: { locale: 'pt-BR', search: 'abc', filter: 'abc' }
+
+        expect(response).to have_http_status(:ok)
+        expect(controller.params[:search]).to be_a(ActionController::Parameters).and be_empty
+        expect(controller.params[:filter]).to be_a(ActionController::Parameters).and be_empty
+      end
+    end
+  end
 end

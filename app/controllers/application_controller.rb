@@ -90,10 +90,11 @@ class ApplicationController < ActionController::Base
 
   protected
 
-  # Listagens aceitam `filter` apenas como hash (`filter[by_classroom_id]=...`);
-  # valor escalar ou lista vindo de URL escrita à mão é tratado como ausência de filtro.
-  def normalize_filter_param
-    params[:filter] = {} unless params[:filter].is_a?(ActionController::Parameters)
+  # Listagens aceitam `filter` (ou o parâmetro de filtro passado em `name`) apenas como hash
+  # (`filter[by_classroom_id]=...`); valor escalar ou lista vindo de URL escrita à mão é
+  # tratado como ausência de filtro.
+  def normalize_filter_param(name = :filter)
+    params[name] = {} unless params[name].is_a?(ActionController::Parameters)
   end
 
   with_options to: :current_user, allow_nil: true do

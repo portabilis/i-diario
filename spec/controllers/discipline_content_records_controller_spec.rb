@@ -61,6 +61,19 @@ RSpec.describe DisciplineContentRecordsController, type: :controller do
     request.env['REQUEST_PATH'] = ''
   end
 
+  describe 'GET #index' do
+    context 'when the filter is a scalar value' do
+      before do
+        get :index, params: { locale: 'pt-BR', filter: 'abc' }
+      end
+
+      it 'renders the list without filter' do
+        expect(response).to have_http_status(:ok)
+        expect(assigns(:discipline_content_records)).to be_a(ActiveRecord::Relation)
+      end
+    end
+  end
+
   describe 'POST #create when daily activities record is required' do
     before(:each) do
       GeneralConfiguration.current
