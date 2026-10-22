@@ -14,9 +14,26 @@ RSpec.describe StudentAverageCalculator, type: :service do
   let(:discipline) { create(:discipline) }
   let(:teacher) { create(:teacher) }
   let(:step) { classroom.calendar.classroom_steps.first }
-  # Configuração de avaliação geral do ano do calendário (2017), usada pelo TestSettingFetcher:
-  # média aritmética, nota máxima 10 e uma casa decimal.
-  let(:test_setting) { test_settings(:test_setting_c) }
+  let(:average_calculation_type) { AverageCalculationTypes::ARITHMETIC }
+  # Configuração por escola da unidade da turma no ano do calendário: o TestSettingFetcher a consulta
+  # antes da configuração geral do ano. Duas casas decimais só batem com o truncamento desta.
+  let!(:test_setting) do
+    test_setting = build(
+      :test_setting,
+      :general_by_school,
+      year: step.school_calendar.year,
+      unities: [classroom.unity_id],
+      grades: Classroom.find(classroom.id).grade_ids,
+      maximum_score: 10,
+      number_of_decimal_places: 2,
+      average_calculation_type: average_calculation_type
+    )
+    if average_calculation_type == AverageCalculationTypes::SUM
+      test_setting.tests.build(description: 'Prova', weight: 10, allow_break_up: false)
+    end
+    test_setting.save!
+    test_setting
+  end
 
   subject { described_class.new(student) }
 
@@ -75,7 +92,7 @@ RSpec.describe StudentAverageCalculator, type: :service do
         create_note(8.0)
         create_note(9.0)
 
-        expect(calculate).to eq(8.6)
+        expect(calculate).to eq(8.66)
       end
 
       it 'ignores notes of another discipline' do
@@ -132,13 +149,7 @@ RSpec.describe StudentAverageCalculator, type: :service do
     end
 
     context 'when the calculation type is sum' do
-      before do
-        test_setting.tests.build(description: 'Prova', weight: 10, allow_break_up: false)
-        test_setting.update!(
-          average_calculation_type: AverageCalculationTypes::SUM,
-          default_division_weight: 1
-        )
-      end
+      let(:average_calculation_type) { AverageCalculationTypes::SUM }
 
       it 'sums the notes' do
         create_note(4.0)
@@ -156,9 +167,7 @@ RSpec.describe StudentAverageCalculator, type: :service do
     end
 
     context 'when the calculation type is arithmetic and sum' do
-      before do
-        test_setting.update!(average_calculation_type: AverageCalculationTypes::ARITHMETIC_AND_SUM)
-      end
+      let(:average_calculation_type) { AverageCalculationTypes::ARITHMETIC_AND_SUM }
 
       it 'divides the sum of the notes by the sum of the weights over the maximum score' do
         create_note(9.0, avaliation: create_avaliation(weight: 10))
@@ -188,7 +197,9 @@ RSpec.describe StudentAverageCalculator, type: :service do
     end
 
     context 'when there is no test setting for the step' do
-      before { test_setting.destroy! }
+      # Sem a configuração por escola, o fetcher cai na configuração geral do ano, que o banco de teste
+      # sempre traz; as duas saem para a etapa ficar sem configuração.
+      before { TestSetting.where(year: step.school_calendar.year).destroy_all }
 
       it 'raises TestSettingMissingError instead of calculating the average' do
         create_note(9.0)
