@@ -108,7 +108,7 @@ RSpec.describe StudentEnrollmentClassroomSynchronizer, type: :service do
       call_count = 0
       allow_any_instance_of(StudentEnrollmentClassroom).to receive(:save!) do
         call_count += 1
-        raise ActiveRecord::RecordNotUnique, 'index_student_enrollment_classrooms_on_api_code'
+        raise ActiveRecord::RecordNotUnique, 'index_student_enrollment_classrooms_on_api_code_unique'
       end
 
       expect { synchronizer.synchronize! }.not_to raise_error
@@ -181,7 +181,7 @@ RSpec.describe StudentEnrollmentClassroomSynchronizer, type: :service do
       allow(Honeybadger).to receive(:notify)
       allow_any_instance_of(StudentEnrollmentClassroom).to receive(:save!).and_wrap_original do |original, *args|
         if original.receiver.api_code.to_s == '245671'
-          raise ActiveRecord::RecordNotUnique, 'index_student_enrollment_classrooms_on_api_code'
+          raise ActiveRecord::RecordNotUnique, 'index_student_enrollment_classrooms_on_api_code_unique'
         end
 
         original.call(*args)
