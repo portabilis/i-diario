@@ -87,18 +87,40 @@ RSpec.describe ExamPoster::FinalRecoveryPoster, type: :service do
     end
   end
 
-  it 'expects to call score_rounder with correct params' do
-    score_rounder = double(:score_rounder)
+  context 'with a custom rounding table for the classroom' do
+    def create_rounding_table(rounded_avaliations)
+      table = build(
+        :custom_rounding_table,
+        year: classroom.year,
+        unities: [unity],
+        grades: Classroom.find(classroom.id).grades,
+        rounded_avaliations: rounded_avaliations
+      )
+      ('0'..'9').each do |label|
+        table.custom_rounding_table_values.build(label: label, action: RoundingTableAction::ABOVE)
+      end
+      table.save!
+    end
 
-    expect(ScoreRounder).to receive(:new)
-      .with(classroom, RoundedAvaliations::FINAL_RECOVERY, school_calendar.steps.last)
-      .and_return(score_rounder)
-      .at_least(:once)
-    expect(score_rounder).to receive(:round)
-      .with(anything)
-      .at_least(:once)
+    before do
+      recovery_diary_record.students.each { |recovery_student| recovery_student.update(score: 7.4) }
+    end
 
-    subject.post!
+    it 'rounds the score with the final recovery table' do
+      create_rounding_table('{final_recovery}')
+
+      subject.post!
+
+      expect(subject.requests.map { |request| request[:request][:nota] }).to eq([8.0, 8.0])
+    end
+
+    it 'does not round the score with a table of another kind of avaliation' do
+      create_rounding_table('{numerical_exam}')
+
+      subject.post!
+
+      expect(subject.requests.map { |request| request[:request][:nota] }).to eq([7.4, 7.4])
+    end
   end
 
   context 'when student has blank score' do
