@@ -10,10 +10,10 @@ class ObservationDiaryRecordsController < ApplicationController
     set_options_by_user
     set_filters
 
-    @observation_diary_records = apply_scopes(ObservationDiaryRecord)
+    @observation_diary_records = apply_scopes(ObservationDiaryRecord, filter_params_with_grouped_area)
       .includes(:discipline, :students, classroom: :unity)
       .by_classroom(@classrooms.map(&:id))
-      .by_discipline(@disciplines.map(&:id).push(nil))
+      .by_discipline(discipline_ids_with_grouped_area(@disciplines.map(&:id)).push(nil))
       .ordered
 
     @students = fetch_students_with_observation_diary_records
@@ -185,6 +185,26 @@ class ObservationDiaryRecordsController < ApplicationController
     params[:filter][:by_discipline] ||= current_user_discipline.id
 
     @filter = OpenStruct.new(params[:filter])
+  end
+
+  # Na área de conhecimento que agrupa descritores, a agrupadora e os descritores aparecem como uma
+  # disciplina só (o nome da área), e o registro pode estar gravado em qualquer uma delas
+  def discipline_ids_with_grouped_area(discipline_ids)
+    grouped_knowledge_area_ids = Discipline.joins(:knowledge_area)
+                                           .where(id: discipline_ids, knowledge_areas: { group_descriptors: true })
+                                           .select(:knowledge_area_id)
+
+    Discipline.where(id: discipline_ids)
+              .or(Discipline.where(knowledge_area_id: grouped_knowledge_area_ids))
+              .pluck(:id)
+  end
+
+  # O select do filtro mantém a disciplina escolhida; a consulta leva a área agrupada inteira
+  def filter_params_with_grouped_area
+    discipline_id = params[:filter][:by_discipline]
+    return params if discipline_id.blank? || discipline_id == Select2Input::EMPTY_ELEMENT_ID
+
+    params.merge(filter: params[:filter].merge(by_discipline: discipline_ids_with_grouped_area(discipline_id)))
   end
 
   def fetch_students_with_observation_diary_records
