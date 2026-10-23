@@ -202,6 +202,31 @@ RSpec.describe ObservationDiaryRecordsController, type: :controller do
           expect(assigns(:observation_diary_records)).to eq([other_area_record])
         end
       end
+
+      context 'when the filter is a discipline that does not exist' do
+        let(:missing_discipline_id) { Discipline.maximum(:id).to_i + 1 }
+
+        before do
+          get :index, params: { locale: 'pt-BR', filter: { by_discipline: missing_discipline_id } }
+        end
+
+        it 'lists no records' do
+          expect(assigns(:observation_diary_records)).to be_empty
+        end
+      end
+
+      context 'when the filter is the blank option of the select' do
+        before do
+          get :index, params: { locale: 'pt-BR', filter: { by_discipline: Select2Input::EMPTY_ELEMENT_ID } }
+        end
+
+        # A opção em branco equivale a não filtrar: a listagem fica com as disciplinas do perfil,
+        # e não com a disciplina escolhida no select
+        it 'lists the records of all disciplines of the profile' do
+          expect(assigns(:observation_diary_records))
+            .to contain_exactly(grouper_record, descriptor_record, other_area_record)
+        end
+      end
     end
 
     context 'when the filter is a scalar value' do
