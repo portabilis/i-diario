@@ -102,6 +102,22 @@ RSpec.describe NotifyByEmailDailyFrequencyWorker, type: :worker do
 
         expect(described_class).not_to have_received(:perform_in)
       end
+
+      # A descrição do aviso é renderizada com html_safe no sino, e o nome da turma e da escola
+      # vêm da sincronização.
+      context 'with markup in the names that came from the synchronization' do
+        let(:job_args) do
+          ['Maria', 'professor@example.com', 'http://test.host/frequencies', '20/10/2026',
+           '5º Ano <b>A</b>', 'Escola & Cia']
+        end
+
+        it 'escapes the classroom and the unity before storing the notification' do
+          worker.perform(*job_args, delivery_options)
+
+          expect(user.system_notifications.last.description)
+            .to include('5º Ano &lt;b&gt;A&lt;/b&gt;', 'Escola &amp; Cia')
+        end
+      end
     end
 
     context 'with a job enqueued before the delivery options existed' do
