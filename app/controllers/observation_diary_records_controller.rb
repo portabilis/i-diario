@@ -204,7 +204,12 @@ class ObservationDiaryRecordsController < ApplicationController
     discipline_id = params[:filter][:by_discipline]
     return params if discipline_id.blank? || discipline_id == Select2Input::EMPTY_ELEMENT_ID
 
-    params.merge(filter: params[:filter].merge(by_discipline: discipline_ids_with_grouped_area(discipline_id)))
+    discipline_ids = discipline_ids_with_grouped_area(discipline_id)
+    # Id que não resolve para disciplina nenhuma vai para o escopo como veio: o filtro não casa com
+    # registro nenhum e a listagem sai vazia, em vez de cair no recorte do perfil
+    return params if discipline_ids.empty?
+
+    params.merge(filter: params[:filter].merge(by_discipline: discipline_ids))
   end
 
   def fetch_students_with_observation_diary_records

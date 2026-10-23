@@ -144,4 +144,4 @@ Oráculo: nenhuma linha com a disciplina da outra área, e o total da listagem i
 | Editar e excluir um lançamento que aparece na lista por vir de outra disciplina da área | A policy e o vínculo do professor com a turma e a disciplina continuam barrando como hoje; não é o que a mudança toca, e a validação fica com o QA humano |
 | Relatório Registro de observações | Não muda: o escopo de consulta do model não foi alterado |
 | Dropdown de disciplinas e as demais telas que filtram pela disciplina do perfil | Fora do escopo desta mudança, seguem filtrando pela disciplina exata |
-| Lançamento gravado em disciplina que não existe mais | O id que não resolve para nenhuma disciplina cai no recorte do perfil, e não numa listagem vazia; registrado como pendência |
+| Lançamento gravado em disciplina que não existe mais | O id que não resolve para nenhuma disciplina devolve listagem vazia; coberto pelo spec de controller, sem cenário de tela próprio |
