@@ -8,7 +8,8 @@
 // virar recarga.
 //
 // A janela de 60s guardada no armazenamento da sessão evita o laço quando o desafio continua depois
-// da recarga.
+// da recarga. Sem esse armazenamento (navegação privada, armazenamento bloqueado) não há como saber se
+// a página acabou de ser recarregada, então o módulo só mostra o aviso e deixa a recarga para o usuário.
 (function (window, $) {
   var RELOADING_MESSAGE = 'Verificação de segurança necessária. Recarregando a página…';
   var RELOAD_BLOCKED_MESSAGE = 'Verificação de segurança necessária. Recarregue a página para continuar.';
@@ -47,23 +48,35 @@
     });
   }
 
+  // Lança quando o sessionStorage está ausente ou bloqueado
   function readReloadedAt() {
-    try {
-      var stored = window.sessionStorage.getItem(RELOAD_STORAGE_KEY);
+    var stored = window.sessionStorage.getItem(RELOAD_STORAGE_KEY);
 
-      return stored === null ? null : parseInt(stored, 10);
-    } catch (error) {
-      window.console.warn('CloudflareChallenge: sessionStorage indisponível', error);
-
-      return null;
-    }
+    return stored === null ? null : parseInt(stored, 10);
   }
 
+  // Lança quando o sessionStorage está ausente ou bloqueado
   function storeReloadedAt(time) {
+    window.sessionStorage.setItem(RELOAD_STORAGE_KEY, String(time));
+  }
+
+  // Reserva a recarga gravando o horário dela. Recusa quando já houve recarga dentro da janela ou quando
+  // o sessionStorage não deixa ler ou gravar, porque aí a janela não protege contra o laço.
+  function claimReload() {
     try {
-      window.sessionStorage.setItem(RELOAD_STORAGE_KEY, String(time));
+      var reloadedAt = readReloadedAt();
+
+      if (reloadedAt !== null && Date.now() - reloadedAt < RELOAD_GUARD_MS) {
+        return false;
+      }
+
+      storeReloadedAt(Date.now());
+
+      return true;
     } catch (error) {
-      window.console.warn('CloudflareChallenge: sessionStorage indisponível', error);
+      window.console.warn('CloudflareChallenge: sessionStorage indisponível, recarga automática desligada', error);
+
+      return false;
     }
   }
 
@@ -74,15 +87,12 @@
 
     handling = true;
 
-    var reloadedAt = readReloadedAt();
-
-    if (reloadedAt !== null && Date.now() - reloadedAt < RELOAD_GUARD_MS) {
+    if (!claimReload()) {
       new window.FlashMessages().error(RELOAD_BLOCKED_MESSAGE);
 
       return;
     }
 
-    storeReloadedAt(Date.now());
     new window.FlashMessages().warning(RELOADING_MESSAGE);
 
     window.setTimeout(function () {

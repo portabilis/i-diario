@@ -148,6 +148,45 @@ describe('CloudflareChallenge', () => {
 
       expect(window.CloudflareChallenge.reload).toHaveBeenCalledTimes(1);
     });
+
+    // Sem sessionStorage a janela de 60s não sobrevive à recarga, e recarregar abriria o laço
+    describe('when sessionStorage is unavailable', () => {
+      beforeEach(() => {
+        jest.spyOn(window.console, 'warn').mockImplementation(() => {});
+      });
+
+      function expectBlockedWithoutReload() {
+        window.CloudflareChallenge.handle();
+        jest.advanceTimersByTime(1500);
+
+        expect(window.CloudflareChallenge.reload).not.toHaveBeenCalled();
+        expect(flashMessagesHtml()).toContain(RELOAD_BLOCKED_MESSAGE);
+        expect(flashMessagesHtml()).toContain('alert-danger');
+        expect(flashMessagesHtml()).not.toContain(RELOADING_MESSAGE);
+      }
+
+      it('shows the manual reload notice when reading throws', () => {
+        jest.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+          throw new DOMException('The operation is insecure.', 'SecurityError');
+        });
+
+        expectBlockedWithoutReload();
+      });
+
+      it('shows the manual reload notice when writing throws', () => {
+        jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+          throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+        });
+
+        expectBlockedWithoutReload();
+      });
+
+      it('shows the manual reload notice when sessionStorage is missing', () => {
+        jest.spyOn(window, 'sessionStorage', 'get').mockReturnValue(undefined);
+
+        expectBlockedWithoutReload();
+      });
+    });
   });
 
   describe('global ajax handler', () => {

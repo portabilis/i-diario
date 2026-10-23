@@ -103,6 +103,31 @@ test.describe('Desafio da Cloudflare nas requisições AJAX', () => {
       await page.waitForTimeout(3000);
       expect(navegacoes(), 'a página não deveria recarregar de novo').toBe(2);
     });
+
+    test('CT-08: sem sessionStorage o desafio só avisa e não recarrega', async ({ page }) => {
+      // Reproduz o navegador que bloqueia o armazenamento do site: o acesso ao sessionStorage lança.
+      await page.addInitScript(() => {
+        Object.defineProperty(window, 'sessionStorage', {
+          configurable: true,
+          get() {
+            throw new DOMException('The operation is insecure.', 'SecurityError');
+          }
+        });
+      });
+
+      await page.goto(DIARIO_NOVO);
+      await expect(page.locator('#observation_diary_records_form')).toBeVisible({ timeout: 15000 });
+
+      const navegacoes = contarNavegacoes(page);
+      await page.route(DISCIPLINAS, (route) => route.fulfill(DESAFIO));
+
+      await page.reload();
+
+      await expect(flash(page)).toContainText(MENSAGEM_BLOQUEADA);
+      await page.waitForTimeout(3000);
+      expect(navegacoes(), 'sem sessionStorage a página não pode recarregar sozinha').toBe(1);
+      await expect(flash(page)).not.toContainText(MENSAGEM_RECARREGANDO);
+    });
   });
 
   test.describe('403 legítimo do app', () => {

@@ -22,6 +22,9 @@ A detecção é restrita a propósito: o app responde 403 legítimo em HTML vazi
 (`head :forbidden`, `app/controllers/individualized_educational_plans_controller.rb:88`) e em JSON
 (`app/controllers/users_controller.rb:61`), e nenhum dos dois pode virar recarga. Uma janela de 60 s
 guardada no `sessionStorage` impede o laço de recarga quando o desafio continua depois do reload.
+Quando o `sessionStorage` não está disponível (ausente ou lançando ao ler ou gravar, como na navegação
+privada ou com o armazenamento do site bloqueado), a janela não sobrevive ao reload; nesse caso o
+módulo não recarrega e deixa fixo em `#flash-messages` o aviso para o usuário recarregar a página.
 
 O desafio real não se reproduz no ambiente local: quem o injeta é a interceptação de rede do
 Playwright, com a mesma assinatura que a Cloudflare usa (status 403, `cf-mitigated: challenge`,
@@ -86,6 +89,22 @@ servidor, que é o que permite observar o ciclo completo (aviso, recarga, tela u
   2 depois de uma espera maior que o atraso de recarga (1,5 s)
 - É o cenário que prova a guarda contra o laço: sem ela, a recarga se repetiria indefinidamente
 
+#### CT-08: sem sessionStorage o desafio só avisa e não recarrega
+- **Dado que** o navegador bloqueia o armazenamento do site, de modo que o acesso ao
+  `sessionStorage` lança
+- **Quando** o usuário abre o Diário de observações e a resposta de disciplinas volta como desafio
+- **Então** aparece em `#flash-messages` o aviso "Verificação de segurança necessária. Recarregue a
+  página para continuar.", o aviso de recarga não aparece e a página **não** recarrega
+
+**Detalhes Técnicos:**
+- `page.addInitScript` troca o getter de `window.sessionStorage` por um que lança `SecurityError`,
+  como o Chrome faz com o armazenamento do site bloqueado
+- Todas as respostas de `**/disciplinas.json*` são desafio
+- Oráculo: `#flash-messages` com a mensagem de bloqueio e o contador de `framenavigated` estável em
+  1 (só a recarga explícita do roteiro) depois de uma espera maior que o atraso de recarga (1,5 s)
+- Sem o conserto: o módulo trataria a leitura que falhou como "nunca recarregou", recarregaria a
+  página e, com o desafio persistente, entraria em laço
+
 ### 403 legítimo do app (não pode recarregar)
 
 #### CT-04: 403 em JSON não recarrega e mantém o aviso da própria tela
@@ -142,19 +161,19 @@ servidor, que é o que permite observar o ciclo completo (aviso, recarga, tela u
 |---|---|
 | Desafio no mecanismo `fetch()` | O app não tem nenhuma chamada a `fetch()` em `app/javascript` nem em `app/assets/javascripts`; não há tela que exercite o caminho |
 | Bloqueio do WAF (403 em HTML sem `cf-mitigated` e sem marca de desafio) | O módulo não trata esse estado: a tela continua sem dado e sem aviso. É decisão de produto antes de virar teste |
-| Layout sem o container `#flash-messages` | O container só existe no layout `application`; nas telas com outro layout a recarga acontece sem aviso visível. Sem tela estável para ancorar o cenário |
+| Layout sem o container `#flash-messages` | O container só existe no layout `application`; nas telas com outro layout a recarga acontece sem aviso visível e, sem `sessionStorage`, não há aviso nem recarga. Sem tela estável para ancorar o cenário |
 | Desafio num POST em andamento | Depende de submeter um formulário e perder o envio na recarga, o que exige escrita na base; o comportamento (descartar e refazer) está descrito na issue e não tem tela própria |
 | Desafio real da Cloudflare | Não se reproduz no ambiente local; a resposta é injetada pela interceptação de rede |
 
 ## Autovalidação do roteiro
 
-Contadores: 7 cenários, todos rastreando a um critério do pedido; 2 superfícies de tela mapeadas
+Contadores: 8 cenários, todos rastreando a um critério do pedido; 2 superfícies de tela mapeadas
 (seletor de contexto no cabeçalho do layout `application` e formulário de novo Diário de
 observações) mais os 2 pontos de interceptação.
 
 | Verificação | Resultado |
 |---|---|
-| Cobertura: cada critério da issue tem `CT` | Selects não ficam vazios em silêncio → CT-01, CT-02 (com aviso no lugar do vazio); mensagem clara ao usuário → CT-01, CT-02; recarga após o aviso → CT-01, CT-02; sem laço de reload → CT-03; detecção prioriza `cf-mitigated` e não dispara em 403 legítimo → CT-04, CT-05. Os dois mecanismos AJAX existentes têm um `CT` cada (axios em CT-01, jQuery em CT-02) |
+| Cobertura: cada critério da issue tem `CT` | Selects não ficam vazios em silêncio → CT-01, CT-02 (com aviso no lugar do vazio); mensagem clara ao usuário → CT-01, CT-02; recarga após o aviso → CT-01, CT-02; sem laço de reload → CT-03 e, sem `sessionStorage`, CT-08; detecção prioriza `cf-mitigated` e não dispara em 403 legítimo → CT-04, CT-05. Os dois mecanismos AJAX existentes têm um `CT` cada (axios em CT-01, jQuery em CT-02) |
 | Aderência: cada `CT` rastreia a um critério | CT-06 e CT-07 são guardas de não regressão do mesmo critério (a correção não pode quebrar o caminho sem desafio); CT-05 é a borda do critério de 403 legítimo |
 | Navegabilidade: cada `CT` tem tela e passo inicial | Todos partem de `/` ou de `/diario-de-observacoes/novo`, alcançáveis pelo menu lateral e confirmadas na navegação; o passo inicial de CT-01 é o clique em `#user-info-selector` |
 
@@ -162,7 +181,7 @@ observações) mais os 2 pontos de interceptação.
 |---|---|---|
 | A issue cita três mecanismos AJAX, mas o app não tem chamada a `fetch()` | Não há `CT` de `fetch`; o caminho não tem tela nem chamador | `git grep -n "fetch(" -- app/javascript app/assets/javascripts` volta vazio |
 | O aviso dura 1,5 s antes da recarga, o que torna a asserção do texto sensível a corrida | A asserção do texto vem antes da asserção da recarga, e a recarga é medida pelo evento de navegação, não pela ausência do texto | `app/assets/javascripts/cloudflare_challenge.js` (`RELOAD_DELAY_MS = 1500`) |
-| O `sessionStorage` guarda o horário da última recarga e sobrevive ao reload | CT-03 depende disso para exercitar a janela de 60 s; os outros cenários contam com contexto novo por teste, que zera o armazenamento | `app/assets/javascripts/cloudflare_challenge.js` (`RELOAD_GUARD_MS`, `RELOAD_STORAGE_KEY`) |
+| O `sessionStorage` guarda o horário da última recarga e sobrevive ao reload | CT-03 depende disso para exercitar a janela de 60 s; os outros cenários contam com contexto novo por teste, que zera o armazenamento. CT-08 quebra o armazenamento de propósito, antes de qualquer script da página | `app/assets/javascripts/cloudflare_challenge.js` (`RELOAD_GUARD_MS`, `RELOAD_STORAGE_KEY`) |
 | O `#flash-messages` recebe outros avisos da aplicação depois da recarga | O oráculo de "recarregou" é o contador de navegação, e o da mensagem é lida antes da recarga; nenhum `CT` afirma que a mensagem sumiu | Navegação: após a recarga, `#flash-messages` mostra o aviso de integração do app |
 | O 403 legítimo mostra o erro do próprio formulário, não um aviso novo | CT-04 e CT-05 usam esse texto como oráculo, o que distingue "não recarregou" de "recarregou e voltou" | `app/assets/javascripts/views/observation_diary_records/form.js:59` (`handleFetchDisciplinesError`) |
 | A troca de unidade é só estado em memória da Vue enquanto o formulário não é submetido | O roteiro não submete o formulário, então nenhum `CT` escreve na base | `app/javascript/components/ProfileChanger.vue` (o `submit` é do form `#user-role-form`) |
