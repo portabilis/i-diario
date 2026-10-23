@@ -19,8 +19,10 @@
   var FALLBACK_STATUSES = [403, 503];
   var CHALLENGE_BODY_MARKERS = ['/cdn-cgi/challenge-platform/', '_cf_chl_opt'];
 
-  // Uma resposta só pode disparar uma recarga por vez, mesmo que várias requisições sejam desafiadas juntas
-  var handling = false;
+  // Uma resposta só pode disparar uma recarga por vez, mesmo que várias requisições sejam desafiadas juntas.
+  // Sem recarga agendada, cada resposta desafiada volta a mostrar o aviso, porque o callback de erro da
+  // própria tela roda antes e substitui o conteúdo de `#flash-messages`.
+  var reloadScheduled = false;
 
   function isChallengeResponse(response) {
     if (!response) {
@@ -81,11 +83,9 @@
   }
 
   function handle() {
-    if (handling) {
+    if (reloadScheduled) {
       return;
     }
-
-    handling = true;
 
     if (!claimReload()) {
       new window.FlashMessages().error(RELOAD_BLOCKED_MESSAGE);
@@ -93,6 +93,7 @@
       return;
     }
 
+    reloadScheduled = true;
     new window.FlashMessages().warning(RELOADING_MESSAGE);
 
     window.setTimeout(function () {

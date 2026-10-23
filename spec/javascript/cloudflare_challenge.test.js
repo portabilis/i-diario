@@ -140,6 +140,18 @@ describe('CloudflareChallenge', () => {
       expect(flashMessagesHtml()).toContain(RELOAD_BLOCKED_MESSAGE);
     });
 
+    it('shows the manual reload notice again when a later challenged response replaced it', () => {
+      window.sessionStorage.setItem('cloudflareChallengeReloadedAt', String(Date.now() - 30000));
+
+      window.CloudflareChallenge.handle();
+      // o callback de erro da própria tela roda antes do handler global e troca a mensagem
+      new window.FlashMessages().error('Ocorreu um erro ao buscar as disciplinas da turma selecionada.');
+      window.CloudflareChallenge.handle();
+
+      expect(flashMessagesHtml()).toContain(RELOAD_BLOCKED_MESSAGE);
+      expect(window.CloudflareChallenge.reload).not.toHaveBeenCalled();
+    });
+
     it('reloads again when the previous reload is older than 60s', () => {
       window.sessionStorage.setItem('cloudflareChallengeReloadedAt', String(Date.now() - 90000));
 
@@ -185,6 +197,18 @@ describe('CloudflareChallenge', () => {
         jest.spyOn(window, 'sessionStorage', 'get').mockReturnValue(undefined);
 
         expectBlockedWithoutReload();
+      });
+
+      it('keeps showing the notice on every challenged response without ever reloading', () => {
+        jest.spyOn(window, 'sessionStorage', 'get').mockReturnValue(undefined);
+
+        window.CloudflareChallenge.handle();
+        new window.FlashMessages().error('Ocorreu um erro ao buscar as disciplinas da turma selecionada.');
+        window.CloudflareChallenge.handle();
+        jest.advanceTimersByTime(1500);
+
+        expect(flashMessagesHtml()).toContain(RELOAD_BLOCKED_MESSAGE);
+        expect(window.CloudflareChallenge.reload).not.toHaveBeenCalled();
       });
     });
   });
