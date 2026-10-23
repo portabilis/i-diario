@@ -4,10 +4,9 @@
 # outro job (ou pelo boot) na mesma thread.
 #
 # Defesa em profundidade: os workers que tocam banco passam por
-# Entity#using_connection (que restaura Entity.current em ensure) — os que
-# não passam (workers de e-mail NotifyByEmailDailyFrequency*) não leem
-# contexto — e nenhum seta User.current/origin_type. Mas nada impede código
-# novo de setar o contexto diretamente, e este middleware fecha esse vetor.
+# Entity#using_connection (que restaura Entity.current em ensure) e nenhum seta
+# User.current/origin_type. Mas nada impede código novo de setar o contexto
+# diretamente, e este middleware fecha esse vetor.
 #
 # Contraparte web: ThreadContextResetRackMiddleware.
 class ThreadContextResetMiddleware

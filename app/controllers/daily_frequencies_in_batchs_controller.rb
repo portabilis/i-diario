@@ -229,7 +229,12 @@ class DailyFrequenciesInBatchsController < ApplicationController
         )}",
         dates.uniq,
         classroom,
-        unity
+        unity,
+        {
+          'entity_id' => current_entity.id,
+          'user_id' => current_user.id,
+          'classroom_id' => classroom.id
+        }
       )
     end
 

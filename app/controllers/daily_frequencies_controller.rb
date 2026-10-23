@@ -292,7 +292,12 @@ class DailyFrequenciesController < ApplicationController
         "#{request.base_url}#{edit_multiple_daily_frequencies_path}",
         daily_frequency_attributes[:frequency_date].to_date.strftime('%d/%m/%Y'),
         classroom,
-        unity
+        unity,
+        {
+          'entity_id' => current_entity.id,
+          'user_id' => current_user.id,
+          'classroom_id' => daily_frequency_record.classroom_id
+        }
       )
     end
 

@@ -1,0 +1,5 @@
+pt-BR:
+  daily_frequency_email_delivery:
+    undelivered:
+      title: 'Confirmação por e-mail não enviada'
+      description: 'A frequência da turma %{classroom} da escola %{unity} em %{dates} foi lançada, mas o e-mail de confirmação não pôde ser enviado.'
