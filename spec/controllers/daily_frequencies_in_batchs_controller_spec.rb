@@ -289,6 +289,81 @@ RSpec.describe DailyFrequenciesInBatchsController, type: :controller do
       end
     end
 
+    # O aviso no sino de quem lançou depende inteiramente deste hash: sem uma rede e um
+    # usuário válidos o worker não tem como avisar ninguém, e a tela segue como se nada
+    # tivesse faltado.
+    context 'when the email confirmation is requested' do
+      # A data precisa ser dia útil dentro de uma etapa do calendário da turma.
+      let(:frequency_date) do
+        date = Date.current
+        date -= 1.day until (1..5).cover?(date.wday)
+        date
+      end
+      let(:classroom) do
+        create(
+          :classroom,
+          :with_teacher_discipline_classroom,
+          :with_classroom_semester_steps,
+          :score_type_numeric,
+          unity: unity,
+          teacher: current_teacher,
+          grade: grade,
+          discipline: discipline,
+          school_calendar: school_calendar
+        )
+      end
+      let(:json_body) do
+        {
+          unity_id: unity.id,
+          classroom_id: classroom.id,
+          discipline_id: discipline.id,
+          frequency_type: FrequencyTypes::BY_DISCIPLINE,
+          period: Periods::MATUTINAL,
+          receive_email_confirmation: true,
+          start_date: frequency_date.strftime('%d/%m/%Y'),
+          end_date: frequency_date.strftime('%d/%m/%Y'),
+          daily_frequencies: {
+            '0' => {
+              date: frequency_date.strftime('%d/%m/%Y'),
+              class_number: '1',
+              students_attributes: {
+                '0' => {
+                  student_id: student.id,
+                  present: '1',
+                  active: true,
+                  dependence: false,
+                  type_of_teaching: 1
+                }
+              }
+            }
+          }
+        }
+      end
+
+      before do
+        classrooms_grade
+        request.headers['Content-Type'] = 'application/json'
+      end
+
+      it 'enqueues the confirmation with the entity, the user and the classroom' do
+        expect(NotifyByEmailDailyFrequencyInBatchWorker).to receive(:perform_async).with(
+          user.first_name,
+          user.email,
+          a_string_including(create_or_update_multiple_daily_frequencies_in_batchs_path),
+          [frequency_date.strftime('%d/%m/%Y')],
+          classroom.description,
+          unity.name,
+          hash_including(
+            'entity_id' => entity.id,
+            'user_id' => user.id,
+            'classroom_id' => classroom.id
+          )
+        )
+
+        post :create_or_update_multiple, params: { locale: 'pt-BR' }, body: json_body.to_json
+      end
+    end
+
     context 'with bulk operations optimization' do
       it 'can process multiple requests efficiently' do
         # Primeira requisição
