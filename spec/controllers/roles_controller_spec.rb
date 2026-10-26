@@ -29,6 +29,19 @@ RSpec.describe RolesController, :type => :controller do
     request.env['REQUEST_PATH'] = ''
   end
 
+  shared_context 'with rendered views' do
+    render_views
+
+    # O layout referencia os pacotes do webpack, que não são compilados no ambiente de teste.
+    # O ApplicationController captura Exception e redireciona para a raiz; sem repassar o erro,
+    # uma falha da view vira redirect silencioso e o exemplo mede o redirect em vez da falha.
+    before do
+      allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+      allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+      allow(controller).to receive(:error_generic) { |exception| raise exception }
+    end
+  end
+
   context "pt-BR routes" do
     it "routes to index" do
       expect(get: "permissoes").to route_to(
@@ -95,6 +108,33 @@ RSpec.describe RolesController, :type => :controller do
         post :create, params: params
         expect(response).to redirect_to /#{roles_path}/
       end
+    end
+
+    context 'when validation fails for an access level that has users' do
+      include_context 'with rendered views'
+
+      before do
+        post :create, params: params.merge(role: { name: '', access_level: 'administrator' })
+      end
+
+      it 'renders the new template' do
+        expect(response).to have_http_status(:ok)
+        expect(response).to render_template(:new)
+      end
+
+      it 'does not render the users tab' do
+        expect(Nokogiri::HTML(response.body).css('#li-users')).to be_empty
+      end
+    end
+  end
+
+  describe 'GET #edit' do
+    include_context 'with rendered views'
+
+    it 'renders the users tab' do
+      get :edit, params: { locale: 'pt-BR', id: user_role.role.id }
+
+      expect(Nokogiri::HTML(response.body).css('#li-users')).not_to be_empty
     end
   end
 

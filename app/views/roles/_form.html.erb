@@ -1,6 +1,8 @@
 <% content_for :js do %>
   <%= javascript_include_tag 'views/roles/form' %>
 <% end %>
+<%# A aba depende de role_id para filtrar e paginar, e a coleção só é montada em edit e update %>
+<% show_users_tab = @role.persisted? && (@role.teacher? || @role.employee? || @role.administrator?) %>
 <%= simple_form_for @role, html: { class: "smart-form" } do |f| %>
   <%= f.error_notification %>
 
@@ -9,7 +11,7 @@
       <a id='a-general' href="#general" data-toggle="tab">Dados gerais</a>
     </li>
 
-    <% if @role.teacher? || @role.employee? || @role.administrator? %>
+    <% if show_users_tab %>
       <li id='li-users' class="<%= 'active' if @active_users_tab %>">
         <a id='a-users' href="#users" data-toggle="tab">Usuários</a>
       </li>
@@ -21,7 +23,7 @@
       <%= render 'general', f: f %>
     </div>
 
-    <% if @role.teacher? || @role.employee? || @role.administrator? %>
+    <% if show_users_tab %>
       <div class="tab-pane <%= 'active' if @active_users_tab %>" id="users">
         <%= render 'users', f: f %>
       </div>
