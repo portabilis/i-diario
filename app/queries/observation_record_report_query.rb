@@ -31,12 +31,12 @@ class ObservationRecordReportQuery
                                      .where(date: start_at..end_at)
                                      .order(:date)
 
+    # A área de conhecimento que agrupa descritores responde inteira na listagem do Diário de
+    # observações, e o relatório segue a mesma regra na disciplina escolhida e em todas as disciplinas
     if @discipline_id.eql?('all') && user.teacher?
       teacher_discipline_ids = Discipline.by_teacher_id(user.teacher_id, year).pluck(:id)
-      relation = relation.by_discipline(teacher_discipline_ids)
+      relation = relation.by_discipline(Discipline.ids_with_grouped_area(teacher_discipline_ids))
     elsif !@discipline_id.eql?('all')
-      # A disciplina que representa a área de conhecimento agrupada responde pela área inteira,
-      # como na listagem do Diário de observações
       relation = relation.by_discipline(Discipline.ids_with_grouped_area(@discipline_id))
     end
 
