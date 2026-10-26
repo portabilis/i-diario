@@ -80,7 +80,7 @@ Cobertura: os critérios da issue ("a abertura sem as datas deixa de derrubar a 
 
 | Achado | Decisão | Evidência |
 |---|---|---|
-| A issue cita também o `POST` em JSON sem as datas | Fora do escopo do navegador: o salvamento da tela envia o período que o formulário tem, e a requisição sem as datas não é alcançável pela tela. O caminho está coberto por `spec/controllers/daily_frequencies_in_batchs_controller_spec.rb` | `app/controllers/daily_frequencies_in_batchs_controller.rb:62-76` responde o JSON de sucesso antes de usar o período |
+| A issue cita também o `POST` em JSON sem as datas | Fora do escopo do navegador: o salvamento da tela envia o período que o formulário tem, e a requisição sem as datas não é alcançável pela tela. O caminho está coberto por `spec/controllers/daily_frequencies_in_batchs_controller_spec.rb` | `app/controllers/daily_frequencies_in_batchs_controller.rb:249-257` responde o JSON de sucesso antes de usar o período |
 | O `POST` como formulário (envio sem JavaScript) sem o período | Fora do escopo do navegador: o cenário exigiria enviar o formulário sem os campos de período e sem o JS que monta a tabela. Coberto pelo spec do controller | `spec/controllers/daily_frequencies_in_batchs_controller_spec.rb` |
 | Como chegar ao ponto do defeito sem depender de id fixo da base | A turma e a disciplina do cenário saem dos campos ocultos do próprio formulário, que abre com o perfil da sessão | `app/views/daily_frequencies_in_batchs/new.html.erb` |
 | O aviso de período precisa de um dia letivo para aparecer? | Não: o conserto redireciona antes de olhar o calendário, então o dia usado na URL é só o valor que a data inexistente e a data válida precisam ter | `app/controllers/daily_frequencies_in_batchs_controller.rb:936-943` |
