@@ -91,6 +91,108 @@ RSpec.describe DailyFrequenciesController, type: :controller do
     end
   end
 
+  describe 'POST #create_or_update_multiple' do
+    let(:frequency_date) do
+      step_start = StepsFetcher.new(classroom).steps.first.start_at.to_date
+      step_start += 1 until (1..5).cover?(step_start.wday)
+      step_start
+    end
+    # O nome com metaractere HTML é o que dá poder de falhar à asserção de escape do aviso
+    # (o BootstrapFlashHelper injeta a mensagem com raw).
+    let(:justified_student) { create(:student, name: 'Ana & <Bia>') }
+    let(:other_student) { create(:student) }
+    let(:missing_absence_justification_student_id) do
+      AbsenceJustificationsStudent.unscoped.maximum(:id).to_i + 1
+    end
+
+    before do
+      allow(UniqueDailyFrequencyStudentsCreator).to receive(:call_worker)
+      allow(AutomaticAbsencePostingEnqueuer).to receive(:call)
+    end
+
+    def post_frequency(absence_justification_student_id)
+      post :create_or_update_multiple, params: {
+        locale: 'pt-BR',
+        daily_frequency: {
+          unity_id: unity.id,
+          classroom_id: classroom.id,
+          discipline_id: discipline.id,
+          frequency_date: frequency_date,
+          period: Periods::MATUTINAL,
+          daily_frequencies: {
+            '0' => {
+              class_number: '1',
+              students_attributes: {
+                '0' => {
+                  id: '', daily_frequency_id: '', student_id: justified_student.id, active: true,
+                  absence_justification_student_id: absence_justification_student_id
+                },
+                '1' => {
+                  id: '', daily_frequency_id: '', student_id: other_student.id, present: '1', active: true,
+                  absence_justification_student_id: ''
+                }
+              }
+            }
+          }
+        }
+      }
+    end
+
+    context 'when no absence justification is sent' do
+      it 'saves the frequency of the whole classroom' do
+        post_frequency('')
+
+        expect(flash[:success]).to be_present
+        expect(flash[:alert]).to be_nil
+        expect(DailyFrequencyStudent.where(student_id: [justified_student.id, other_student.id]).count).to eq(2)
+      end
+    end
+
+    context 'when the absence justification was deleted before saving' do
+      it 'saves the frequency of the whole classroom' do
+        expect(Honeybadger).not_to receive(:notify)
+
+        post_frequency(missing_absence_justification_student_id)
+
+        expect(flash[:success]).to be_present
+        expect(flash[:alert]).to be_nil
+      end
+
+      it 'stores the affected student as an unjustified absence' do
+        post_frequency(missing_absence_justification_student_id)
+
+        daily_frequency_student = DailyFrequencyStudent.find_by(student_id: justified_student.id)
+        expect(daily_frequency_student.absence_justification_student_id).to be_nil
+        expect(daily_frequency_student.present).to be false
+      end
+
+      it 'keeps the other students as sent' do
+        post_frequency(missing_absence_justification_student_id)
+
+        expect(DailyFrequencyStudent.find_by(student_id: other_student.id).present).to be true
+      end
+
+      it 'warns which students lost the justification' do
+        post_frequency(missing_absence_justification_student_id)
+
+        expect(flash[:warning]).to include(ERB::Util.html_escape(justified_student.to_s))
+        expect(flash[:warning]).not_to include(justified_student.to_s)
+        expect(flash[:warning]).not_to include(ERB::Util.html_escape(other_student.to_s))
+      end
+    end
+
+    context 'when the affected student has a social name' do
+      let(:justified_student) { create(:student, name: 'Registro da Bia', social_name: 'Bia') }
+
+      it 'names the student in a single line with both names' do
+        post_frequency(missing_absence_justification_student_id)
+
+        expect(flash[:warning]).to include('Bia (Registro da Bia)')
+        expect(flash[:warning]).not_to include('Nome de registro')
+      end
+    end
+  end
+
   describe 'GET #edit_multiple' do
     before do
       allow(controller).to receive(:discipline_classroom_grade_ids).and_return([1, 2, classrooms_grade.grade_id])
@@ -230,6 +332,70 @@ RSpec.describe DailyFrequenciesController, type: :controller do
         expect(response).to redirect_to(new_daily_frequency_path)
         expect(flash[:alert]).to eq('Não é possível apagar registros fora das datas de lançamento da etapa.')
       end
+    end
+  end
+
+  describe '#remove_missing_absence_justifications' do
+    let(:student) { create(:student) }
+    let(:other_student) { create(:student) }
+
+    def students_params(justification_id)
+      ActionController::Parameters.new(
+        students_attributes: {
+          '0' => { student_id: student.id, absence_justification_student_id: justification_id },
+          '1' => { student_id: other_student.id, absence_justification_student_id: '' }
+        }
+      )
+    end
+
+    it 'keeps a link of a kept absence justification' do
+      justification_id = create(:absence_justifications_student).id
+      daily_frequency_students_params = students_params(justification_id)
+
+      result = controller.send(:remove_missing_absence_justifications, daily_frequency_students_params)
+
+      expect(result).to eq([])
+      expect(daily_frequency_students_params[:students_attributes]['0'][:absence_justification_student_id])
+        .to eq(justification_id)
+    end
+
+    it 'nullifies the missing link and returns the affected student' do
+      daily_frequency_students_params = students_params(AbsenceJustificationsStudent.unscoped.maximum(:id).to_i + 1)
+
+      result = controller.send(:remove_missing_absence_justifications, daily_frequency_students_params)
+
+      expect(result).to eq([student.id])
+      expect(daily_frequency_students_params[:students_attributes]['0'][:absence_justification_student_id])
+        .to be_nil
+    end
+
+    it 'ignores blank and -1 markers' do
+      daily_frequency_students_params = ActionController::Parameters.new(
+        students_attributes: {
+          '0' => { student_id: student.id, absence_justification_student_id: '' },
+          '1' => { student_id: other_student.id, absence_justification_student_id: '-1' }
+        }
+      )
+
+      result = controller.send(:remove_missing_absence_justifications, daily_frequency_students_params)
+
+      expect(result).to eq([])
+      expect(daily_frequency_students_params[:students_attributes]['0'][:absence_justification_student_id])
+        .to eq('')
+      expect(daily_frequency_students_params[:students_attributes]['1'][:absence_justification_student_id])
+        .to eq('-1')
+    end
+  end
+
+  describe '#warn_students_without_absence_justification' do
+    let(:student) { create(:student) }
+
+    it 'names a discarded student' do
+      student.discard
+
+      controller.send(:warn_students_without_absence_justification, [student.id], classroom.id)
+
+      expect(flash[:warning]).to include(student.name)
     end
   end
 
