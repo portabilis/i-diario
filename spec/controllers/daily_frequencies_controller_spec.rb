@@ -198,6 +198,33 @@ RSpec.describe DailyFrequenciesController, type: :controller do
       allow(controller).to receive(:discipline_classroom_grade_ids).and_return([1, 2, classrooms_grade.grade_id])
     end
 
+    def stub_view_assets
+      allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+      allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+    end
+
+    # A impressão só aparece para chamada já gravada, e a data gravada tem que ser a da requisição
+    def record_frequency_on(frequency_date)
+      create(:student_enrollment_classroom, classrooms_grade: classrooms_grade)
+      params[:class_numbers] = [1, 2]
+      params[:daily_frequency][:frequency_date] = frequency_date
+      create(:daily_frequency, classroom: classroom, unity: unity, school_calendar: school_calendar,
+                               discipline: discipline, frequency_date: frequency_date, class_number: 1,
+                               period: params[:daily_frequency][:period])
+    end
+
+    def by_step_print_item
+      Nokogiri::HTML(response.body).css('.dropdown-menu li').find { |item|
+        item.text.strip.start_with?('Por etapa')
+      }
+    end
+
+    def classroom_steps
+      SchoolCalendar.find_by(unity_id: unity.id, year: classroom.year)
+                    .classrooms.find_by(classroom_id: classroom.id)
+                    .classroom_steps
+    end
+
     context 'without success' do
       it 'returns not found status' do
         get :edit_multiple, params: params
@@ -211,6 +238,79 @@ RSpec.describe DailyFrequenciesController, type: :controller do
         params[:class_numbers] = [1, 2, classrooms_grade.grade_id]
         get :edit_multiple, params: params
         expect(response).to have_http_status(200)
+      end
+    end
+
+    context 'when the frequency date belongs to a step of the classroom calendar' do
+      render_views
+
+      before do
+        stub_view_assets
+        record_frequency_on('2017-02-28')
+      end
+
+      it 'renders the by-step print link with the period of the step' do
+        get :edit_multiple, params: params
+
+        expect(response).to have_http_status(200)
+
+        step = StepsFetcher.new(classroom).step_by_date(Date.parse('2017-02-28'))
+        by_step_link = by_step_print_item.at_css('a')
+
+        expect(by_step_link).to be_present
+        expect(URI.decode_www_form_component(by_step_link['href'])).to include(
+          "start_at]=#{step.start_at.strftime('%d/%m/%Y')}",
+          "end_at]=#{step.end_at.strftime('%d/%m/%Y')}"
+        )
+        expect(by_step_print_item['class']).to be_blank
+      end
+    end
+
+    context 'when the frequency date does not belong to any step of the classroom calendar' do
+      render_views
+
+      before do
+        stub_view_assets
+        record_frequency_on('2017-02-28')
+
+        # A etapa foi redefinida depois do lançamento e deixou de cobrir a data gravada
+        classroom_steps.update_all(
+          start_at: Date.new(classroom.year, 7, 10),
+          end_at: Date.new(classroom.year, 9, 20)
+        )
+      end
+
+      it 'renders the page with the by-step print disabled' do
+        get :edit_multiple, params: params
+
+        expect(response).to have_http_status(200)
+        expect(by_step_print_item.text.strip).to eq(
+          'Por etapa (a data não pertence a nenhuma etapa do calendário)'
+        )
+        expect(by_step_print_item['class']).to eq('disabled')
+        expect(by_step_print_item.at_css('a')['href']).to be_blank
+      end
+    end
+
+    context 'when the classroom unity has no school calendar for the year' do
+      render_views
+
+      before do
+        stub_view_assets
+        record_frequency_on('2017-02-28')
+
+        # A turma ficou sem calendário no ano: nenhuma data da chamada resolve etapa
+        school_calendar.update_column(:year, classroom.year + 1)
+      end
+
+      it 'renders the page with the by-step print disabled' do
+        get :edit_multiple, params: params
+
+        expect(response).to have_http_status(200)
+        expect(by_step_print_item.text.strip).to eq(
+          'Por etapa (a data não pertence a nenhuma etapa do calendário)'
+        )
+        expect(by_step_print_item['class']).to eq('disabled')
       end
     end
   end

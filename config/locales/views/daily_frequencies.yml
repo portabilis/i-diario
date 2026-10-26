@@ -13,6 +13,7 @@ pt-BR:
       print: "Imprimir"
       by_month: "Por mês"
       by_step: "Por etapa"
+      by_step_without_step: "Por etapa (a data não pertence a nenhuma etapa do calendário)"
       back: "Voltar"
       save: "Salvar"
     create_or_update_multiple:

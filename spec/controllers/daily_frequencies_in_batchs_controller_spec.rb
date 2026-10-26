@@ -1077,4 +1077,119 @@ RSpec.describe DailyFrequenciesInBatchsController, type: :controller do
       )
     end
   end
+
+  # A tela da chamada em lote só mostra o menu Imprimir quando todas as frequências do período
+  # já estão gravadas, e a entrada nela exige horário do professor no quadro de aulas da turma
+  describe 'GET #create_or_update_multiple' do
+    render_views
+
+    let(:frequency_date) { Date.parse('2017-02-28') }
+    let(:teacher_discipline_classroom) do
+      TeacherDisciplineClassroom.find_by(
+        classroom: classroom,
+        teacher: current_teacher,
+        discipline: discipline
+      )
+    end
+    let(:classroom_steps) do
+      SchoolCalendarClassroom.find_by(classroom: classroom, school_calendar: school_calendar).classroom_steps
+    end
+
+    def stub_view_assets
+      allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+      allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+    end
+
+    def by_step_print_item
+      Nokogiri::HTML(response.body).css('.dropdown-menu li').find do |item|
+        item.text.strip.start_with?('Por etapa')
+      end
+    end
+
+    def print_params
+      {
+        locale: 'pt-BR',
+        start_date: frequency_date.to_s,
+        end_date: frequency_date.to_s,
+        classroom_id: classroom.id,
+        discipline_id: discipline.id
+      }
+    end
+
+    before do
+      stub_view_assets
+      allow(controller).to receive(:set_number_of_classes).and_call_original
+
+      # Turma, horário e chamada no mesmo período: é o período que casa a data com o quadro de aulas
+      classroom.update!(period: Periods::MATUTINAL)
+      teacher_discipline_classroom.update!(period: Periods::MATUTINAL)
+      lessons_board = create(:lessons_board, classrooms_grade: classrooms_grade, period: Periods::MATUTINAL)
+      lesson = create(:lessons_board_lesson, lessons_board: lessons_board, lesson_number: 1)
+      create(
+        :lessons_board_lesson_weekday,
+        lessons_board_lesson: lesson,
+        teacher_discipline_classroom: teacher_discipline_classroom,
+        weekday: frequency_date.strftime('%A').downcase
+      )
+
+      # O evento com frequência mantém o dia como lançável mesmo quando a data sai das etapas
+      create(
+        :school_calendar_event,
+        school_calendar: school_calendar,
+        coverage: EventCoverageType::BY_CLASSROOM,
+        event_type: EventTypes::EXTRA_SCHOOL,
+        grade: classroom.classrooms_grades.first.grade,
+        course: classroom.classrooms_grades.first.grade.course,
+        classroom: classroom,
+        discipline: nil,
+        start_date: frequency_date,
+        end_date: frequency_date
+      )
+
+      create(
+        :daily_frequency,
+        classroom: classroom,
+        unity: unity,
+        school_calendar: school_calendar,
+        discipline: discipline,
+        frequency_date: frequency_date,
+        class_number: 1,
+        period: Periods::MATUTINAL,
+        owner_teacher_id: current_teacher.id
+      )
+    end
+
+    it 'renders the by-step print link with the period of the step' do
+      get :create_or_update_multiple, params: print_params
+
+      expect(response).to have_http_status(200)
+
+      step = StepsFetcher.new(classroom).step_by_date(frequency_date)
+      by_step_link = by_step_print_item.at_css('a')
+
+      expect(by_step_link).to be_present
+      expect(URI.decode_www_form_component(by_step_link['href'])).to include(
+        "start_at]=#{step.start_at.strftime('%d/%m/%Y')}",
+        "end_at]=#{step.end_at.strftime('%d/%m/%Y')}"
+      )
+      expect(by_step_print_item['class']).to be_blank
+    end
+
+    it 'renders the page with the by-step print disabled when the date has no step' do
+      # A etapa foi redefinida depois do lançamento e deixou de cobrir a data gravada
+      classroom_steps.update_all(
+        start_at: Date.new(classroom.year, 7, 10),
+        end_at: Date.new(classroom.year, 9, 20)
+      )
+
+      get :create_or_update_multiple, params: print_params
+
+      expect(response).to have_http_status(200)
+      expect(by_step_print_item.text.strip).to eq(
+        'Por etapa (a data não pertence a nenhuma etapa do calendário)'
+      )
+      expect(by_step_print_item['class']).to eq('disabled')
+      expect(by_step_print_item.at_css('a')['href']).to be_blank
+    end
+  end
 end
