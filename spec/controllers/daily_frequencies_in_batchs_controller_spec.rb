@@ -190,9 +190,9 @@ RSpec.describe DailyFrequenciesInBatchsController, type: :controller do
   end
 
   # O período chega pela URL (link direto, favorito, link do e-mail de confirmação) e pode vir
-  # ausente. Sem ele a tela não pode ser montada, e o erro genérico jogava o professor na home
-  # com alerta, mesmo quando a frequência já tinha sido gravada.
-  describe 'GET #create_or_update_multiple' do
+  # ausente ou com data inexistente. Sem período a tela da frequência em lote não pode ser montada,
+  # e a resposta é o formulário com o aviso do período.
+  describe 'GET #create_or_update_multiple without a valid period' do
     def get_multiple(**dates)
       base_params = { locale: 'pt-BR', classroom_id: classroom.id, discipline_id: discipline.id }
       get :create_or_update_multiple, params: base_params.merge(dates)
