@@ -128,7 +128,8 @@ RSpec.describe IeducarStudentTransferPostingWorker, type: :worker do
                                'Não é preciso refazer a transferência: esses lançamentos continuam disponíveis ' \
                                'no i-Diário.' &&
             body['student_enrollment_api_code'] == student_enrollment_classroom.student_enrollment.api_code &&
-            !body.key?('error')
+            !body.key?('error') &&
+            req.headers['Token'] == ieducar_api_configuration.api_security_token
         }
       end
     end
