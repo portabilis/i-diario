@@ -4,8 +4,44 @@ class PartialScoreRecordReport < BaseReport
   include ActionView::Helpers::NumberHelper
   include StudentSituationMarkers
 
+  DISCIPLINE_COLUMN_WIDTH = 156
+  ABSENCES_COLUMN_WIDTH = 49
+  # padding horizontal das células de nota ([4, 4, 4, 4]) e do cabeçalho "Nota" ([2, 2, 4, 4])
+  SCORE_CELL_HORIZONTAL_PADDING = 8
+  SCORE_HEADER_HORIZONTAL_PADDING = 6
+  # sem test setting na etapa, a largura da nota é medida pela escala de 0 a 10
+  FALLBACK_MAXIMUM_SCORE = 10
+
   def self.build(entity_configuration, year, school_calendar_step, students, unity, classroom, test_setting)
-    new.build(entity_configuration, year, school_calendar_step, students, unity, classroom, test_setting)
+    report = new
+    if score_columns_count(unity, classroom, school_calendar_step) > report.score_columns_per_table(test_setting)
+      report = new(:landscape)
+    end
+
+    report.build(entity_configuration, year, school_calendar_step, students, unity, classroom, test_setting)
+  end
+
+  # Maior quantidade de notas de uma disciplina na etapa: é a quantidade de colunas de nota da tabela.
+  def self.score_columns_count(unity, classroom, school_calendar_step)
+    discipline_ids = Discipline.by_classroom(classroom.id).select(:id)
+    start_at = school_calendar_step.start_at
+    end_at = school_calendar_step.end_at
+
+    avaliations_count = Avaliation.by_unity_id(unity.id)
+                                  .by_classroom_id(classroom.id)
+                                  .by_discipline_id(discipline_ids)
+                                  .by_test_date_between(start_at, end_at)
+                                  .group('avaliations.discipline_id')
+                                  .count
+    complementary_exams_count = ComplementaryExam.by_unity_id(unity.id)
+                                                 .by_classroom_id(classroom.id)
+                                                 .by_discipline_id(discipline_ids)
+                                                 .by_date_range(start_at, end_at)
+                                                 .group(:discipline_id)
+                                                 .count
+
+    avaliations_count.merge(complementary_exams_count) { |_discipline_id, avaliations, exams| avaliations + exams }
+                     .values.max.to_i
   end
 
   def build(entity_configuration, year, school_calendar_step, students, unity, classroom, test_setting)
@@ -26,6 +62,13 @@ class PartialScoreRecordReport < BaseReport
     footer
 
     self
+  end
+
+  # Quantas colunas de nota cabem na tabela do documento atual.
+  def score_columns_per_table(test_setting)
+    available_width = bounds.width - DISCIPLINE_COLUMN_WIDTH - ABSENCES_COLUMN_WIDTH
+
+    [(available_width / score_column_width(test_setting)).floor, 1].max
   end
 
   private
@@ -95,123 +138,235 @@ class PartialScoreRecordReport < BaseReport
   end
 
   def disciplines_table(student)
-    disciplines = {}
-    subheader_cells = []
+    scores_by_discipline = scores_by_discipline(student)
+    number_of_scores = [scores_by_discipline.values.map(&:size).max.to_i, 1].max
+    rows = discipline_rows(student, scores_by_discipline, number_of_scores)
+    score_blocks = score_blocks(number_of_scores)
 
-    Discipline.by_classroom(@classroom.id).ordered.each do |discipline|
-      avaliations = Avaliation.by_unity_id(@unity.id)
-                              .by_classroom_id(@classroom.id)
-                              .by_discipline_id(discipline.id)
-                              .by_test_date_between(@school_calendar_step.start_at, @school_calendar_step.end_at)
-                              .order(:test_date)
-      discipline_scores = []
-      avaliations.each do |avaliation|
-        student_note = nil
-
-        if exempted_avaliation?(student.id, avaliation.id)
-          student_note = EXEMPTED
-          @show_subtitles = true
-        elsif in_active_search?(student.id, avaliation.test_date)
-          student_note = ACTIVE_SEARCH
-          @show_subtitles = true
-          @active_search = true
-        else
-          daily_note = get_daily_note(avaliation, student.id)
-          recovery_diary_record = get_recovery_diary_record(avaliation)
-          recovery_diary_record_note = recovery_diary_record&.students
-                                                            &.by_student_id(student.id)
-                                                            &.first
-                                                            &.score
-
-          student_note = [daily_note, recovery_diary_record_note].compact.max ||
-                         empty_note_mark(student, avaliation, recovery_diary_record)
-
-          @show_subtitles = true if student_note == NOT_ENROLLED
-
-          student_note = localize_score(student_note)
-        end
-        discipline_scores << student_note if student_note
-      end
-
-      complementary_exams = fetch_complementary_exams(discipline.id)
-      complementary_exams.each do |complementary_exam|
-        if in_active_search?(student.id, complementary_exam.recorded_at)
-          @show_subtitles = true
-          @active_search = true
-          discipline_scores << ACTIVE_SEARCH
-          next
-        end
-
-        student_score = complementary_exam.students.by_student_id(student.id).first.try(:score)
-
-        student_score ||= enrolled_in_date?(complementary_exam.recorded_at, student.id) ? WITHOUT_NOTE : NOT_ENROLLED
-        @show_subtitles = true if student_score == NOT_ENROLLED
-
-        discipline_scores << localize_score(student_score)
-      end
-
-      disciplines[discipline.id] = discipline_scores
-    end
-    number_of_scores = disciplines.map { |_key, hash| hash.length }.max
-    number_of_scores = 1 if number_of_scores.nil? || number_of_scores.zero?
-    header_cell = make_cell(content: 'Informações gerais', size: 12, font_style: :bold, height: 20, padding: [2, 2, 4, 4], align: :center, colspan: 2 + number_of_scores)
-    subheader_cells << make_cell(content: 'Disciplina', align: :left, size: 8, font_style: :bold, width: 156, borders: [:top, :left, :right, :bottom], padding: [2, 2, 4, 4])
-    number_of_scores.times do
-      subheader_cells << make_cell(content: 'Nota', align: :center, size: 8, font_style: :bold, borders: [:top, :right, :bottom], padding: [2, 2, 4, 4])
-    end
-    subheader_cells << make_cell(content: 'Faltas', align: :center, size: 8, font_style: :bold, width: 49, borders: [:top, :right, :bottom], padding: [2, 2, 4, 4])
-
-    data = [subheader_cells]
-
-    disciplines.each do |discipline_id, scores|
-      exempted_from_discipline = exempted_from_discipline?(student.id, discipline_id)
-      @show_subtitles = true if exempted_from_discipline
-      in_dependence = student_in_dependence?(student.id, discipline_id)
-      row = []
-      discipline = Discipline.find(discipline_id)
-      row << make_cell(content: discipline.to_s, align: :left, size: 10, width: 156, borders: [:left, :right, :bottom], padding: [4, 4, 4, 4])
-
-      number_of_scores.times do |i|
-        score = exempted_from_discipline ? EXEMPTED : scores[i] || WITHOUT_NOTE
-
-        # Aluno em dependência: exibe DEPENDENCE ("DP") nas avaliações sem nota lançada,
-        # preservando a nota real onde houver.
-        if in_dependence && score_without_note?(score)
-          score = DEPENDENCE
-          @show_subtitles = true
-          @any_dependence = true
-        end
-
-        row << make_cell(content: score, align: :left, size: 10, borders: [:right, :bottom], padding: [4, 4, 4, 4])
-      end
-      row << make_cell(content: absences_count(student.id, discipline.id).to_s, align: :center, size: 10, font_style: :bold, width: 49, borders: [:right, :bottom], padding: [2, 2, 4, 4])
-
-      data << row
-    end
-
-    table([[header_cell]], row_colors: ['DEDEDE'], width: bounds.width) do |t|
-      t.cells.border_width = 0.25
-      t.before_rendering_page do |page|
-        page.row(0).border_top_width = 0.25
-        page.row(-1).border_bottom_width = 0.25
-        page.column(0).border_left_width = 0.25
-        page.column(-1).border_right_width = 0.25
-      end
-    end
-
-    table(data, row_colors: ['FFFFFF', 'DEDEDE'], width: bounds.width) do |t|
-      t.cells.border_width = 0.25
-      t.before_rendering_page do |page|
-        page.row(0).border_top_width = 0.25
-        page.row(-1).border_bottom_width = 0.25
-        page.column(0).border_left_width = 0.25
-        page.column(-1).border_right_width = 0.25
-      end
+    score_blocks.each_with_index do |score_indexes, index|
+      last_block = index == score_blocks.size - 1
+      title = disciplines_block_title(score_indexes, score_blocks.size)
+      disciplines_block(title, rows, score_indexes, with_absences: last_block)
+      move_down GAP unless last_block
     end
 
     move_down 50
     text('____________________________', size: 8, align: :center)
     text('Secretário(a) escolar', size: 10, align: :center)
+  end
+
+  # Divide as notas em blocos de tamanho igual, com diferença de no máximo uma coluna entre eles:
+  # um último bloco com a sobra da divisão fica menor que os demais e, como a tabela ocupa a
+  # largura da folha, estica as colunas de nota.
+  def score_blocks(number_of_scores)
+    blocks_count = (number_of_scores.to_f / score_columns_per_table(@test_setting)).ceil
+    block_size, blocks_with_extra_score = number_of_scores.divmod(blocks_count)
+    offset = 0
+
+    Array.new(blocks_count) do |index|
+      size = block_size + (index < blocks_with_extra_score ? 1 : 0)
+      block = (offset...(offset + size)).to_a
+      offset += size
+      block
+    end
+  end
+
+  def discipline_rows(student, scores_by_discipline, number_of_scores)
+    scores_by_discipline.map do |discipline_id, scores|
+      exempted_from_discipline = exempted_from_discipline?(student.id, discipline_id)
+      @show_subtitles = true if exempted_from_discipline
+      in_dependence = student_in_dependence?(student.id, discipline_id)
+      row_scores = []
+
+      number_of_scores.times do |index|
+        score = exempted_from_discipline ? EXEMPTED : scores[index] || WITHOUT_NOTE
+
+        # Aluno em dependência: exibe DEPENDENCE ("DP") nas avaliações sem nota lançada,
+        # preservando a nota real onde houver.
+        if in_dependence && score_without_note?(score)
+          @show_subtitles = true
+          @any_dependence = true
+          score = DEPENDENCE
+        end
+
+        row_scores << score
+      end
+
+      {
+        discipline: Discipline.find(discipline_id),
+        scores: row_scores,
+        absences: absences_count(student.id, discipline_id).to_s
+      }
+    end
+  end
+
+  def disciplines_block(title, rows, score_indexes, with_absences:)
+    header_cell = make_cell(
+      content: title, size: 12, font_style: :bold, height: 20, padding: [2, 2, 4, 4], align: :center
+    )
+
+    disciplines_table_block([[header_cell]], 'DEDEDE')
+    # header: true repete a linha Disciplina/Nota/Faltas quando o bloco continua em outra página
+    disciplines_table_block(disciplines_block_data(rows, score_indexes, with_absences), 'FFFFFF', repeat_header: true)
+  end
+
+  def disciplines_table_block(data, first_row_color, repeat_header: false)
+    # com o cabeçalho repetido, o prawn-table conta a zebra a partir da primeira linha de dados
+    body_row_colors = repeat_header ? ['DEDEDE', first_row_color] : [first_row_color, 'DEDEDE']
+
+    table(data, row_colors: body_row_colors, width: bounds.width, header: repeat_header) do |t|
+      t.cells.border_width = 0.25
+      t.before_rendering_page do |page|
+        page.row(0).border_top_width = 0.25
+        page.row(-1).border_bottom_width = 0.25
+        page.column(0).border_left_width = 0.25
+        page.column(-1).border_right_width = 0.25
+      end
+    end
+  end
+
+  def disciplines_block_data(rows, score_indexes, with_absences)
+    [disciplines_block_header(score_indexes.size, with_absences)] +
+      rows.map { |row| disciplines_block_row(row, score_indexes, with_absences) }
+  end
+
+  def disciplines_block_header(score_count, with_absences)
+    cells = [
+      make_cell(
+        content: 'Disciplina', align: :left, size: 8, font_style: :bold, width: DISCIPLINE_COLUMN_WIDTH,
+        borders: [:top, :left, :right, :bottom], padding: [2, 2, 4, 4]
+      )
+    ]
+
+    score_count.times do
+      cells << make_cell(
+        content: 'Nota', align: :center, size: 8, font_style: :bold, borders: [:top, :right, :bottom],
+        padding: [2, 2, 4, 4]
+      )
+    end
+
+    if with_absences
+      cells << make_cell(
+        content: 'Faltas', align: :center, size: 8, font_style: :bold, width: ABSENCES_COLUMN_WIDTH,
+        borders: [:top, :right, :bottom], padding: [2, 2, 4, 4]
+      )
+    end
+
+    cells
+  end
+
+  def disciplines_block_row(row, score_indexes, with_absences)
+    cells = [
+      make_cell(
+        content: row[:discipline].to_s, align: :left, size: 10, width: DISCIPLINE_COLUMN_WIDTH,
+        borders: [:left, :right, :bottom], padding: [4, 4, 4, 4]
+      )
+    ]
+
+    row[:scores].values_at(*score_indexes).each do |score|
+      cells << make_cell(content: score, align: :left, size: 10, borders: [:right, :bottom], padding: [4, 4, 4, 4])
+    end
+
+    if with_absences
+      cells << make_cell(
+        content: row[:absences], align: :center, size: 10, font_style: :bold, width: ABSENCES_COLUMN_WIDTH,
+        borders: [:right, :bottom], padding: [2, 2, 4, 4]
+      )
+    end
+
+    cells
+  end
+
+  def disciplines_block_title(score_indexes, blocks_count)
+    return 'Informações gerais' if blocks_count == 1
+
+    "Informações gerais - notas #{score_indexes.first + 1} a #{score_indexes.last + 1}"
+  end
+
+  def score_column_width(test_setting)
+    widest_score = [formatted_maximum_score(test_setting), ACTIVE_SEARCH, DEPENDENCE].map do |text|
+      width_of(text, size: 10)
+    end.max
+    header_width = width_of('Nota', size: 8, style: :bold)
+
+    [widest_score.ceil + SCORE_CELL_HORIZONTAL_PADDING, header_width.ceil + SCORE_HEADER_HORIZONTAL_PADDING].max
+  end
+
+  def formatted_maximum_score(test_setting)
+    number_with_precision(
+      test_setting&.maximum_score || FALLBACK_MAXIMUM_SCORE,
+      precision: test_setting&.number_of_decimal_places || 1
+    )
+  end
+
+  def scores_by_discipline(student)
+    disciplines = {}
+
+    Discipline.by_classroom(@classroom.id).ordered.each do |discipline|
+      discipline_scores = avaliation_scores(student, discipline)
+      discipline_scores.concat(complementary_exam_scores(student, discipline))
+
+      disciplines[discipline.id] = discipline_scores
+    end
+
+    disciplines
+  end
+
+  def avaliation_scores(student, discipline)
+    avaliations = Avaliation.by_unity_id(@unity.id)
+                            .by_classroom_id(@classroom.id)
+                            .by_discipline_id(discipline.id)
+                            .by_test_date_between(@school_calendar_step.start_at, @school_calendar_step.end_at)
+                            .order(:test_date)
+
+    avaliations.map { |avaliation| avaliation_score(student, avaliation) }.compact
+  end
+
+  def avaliation_score(student, avaliation)
+    if exempted_avaliation?(student.id, avaliation.id)
+      @show_subtitles = true
+      return EXEMPTED
+    end
+
+    if in_active_search?(student.id, avaliation.test_date)
+      @show_subtitles = true
+      @active_search = true
+      return ACTIVE_SEARCH
+    end
+
+    daily_note = get_daily_note(avaliation, student.id)
+    recovery_diary_record = get_recovery_diary_record(avaliation)
+    recovery_diary_record_note = recovery_diary_record&.students
+                                                  &.by_student_id(student.id)
+                                                  &.first
+                                                  &.score
+
+    score = [daily_note, recovery_diary_record_note].compact.max ||
+            empty_note_mark(student, avaliation, recovery_diary_record)
+
+    @show_subtitles = true if score == NOT_ENROLLED
+
+    localize_score(score)
+  end
+
+  def complementary_exam_scores(student, discipline)
+    fetch_complementary_exams(discipline.id).map do |complementary_exam|
+      complementary_exam_score(student, complementary_exam)
+    end
+  end
+
+  def complementary_exam_score(student, complementary_exam)
+    if in_active_search?(student.id, complementary_exam.recorded_at)
+      @show_subtitles = true
+      @active_search = true
+      return ACTIVE_SEARCH
+    end
+
+    score = complementary_exam.students.by_student_id(student.id).first.try(:score)
+    score ||= enrolled_in_date?(complementary_exam.recorded_at, student.id) ? WITHOUT_NOTE : NOT_ENROLLED
+    @show_subtitles = true if score == NOT_ENROLLED
+
+    localize_score(score)
   end
 
   def body
