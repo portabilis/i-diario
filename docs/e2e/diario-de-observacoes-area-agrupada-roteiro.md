@@ -6,15 +6,13 @@ O Diário de observações lista os lançamentos recortados pela turma e pela di
 Numa área de conhecimento que agrupa descritores, cada disciplina da área é gravada como descritora e a
 área ganha uma disciplina agrupadora; a agrupadora e as descritoras aparecem na tela com o nome da área,
 e o lançamento pode estar gravado em qualquer uma delas.
-A listagem filtrava pelo id exato da disciplina escolhida, então quem estava na agrupadora não via o
-lançamento gravado na descritora, e quem estava na descritora não via o da agrupadora.
-A listagem passa a consultar por todas as disciplinas da área agrupada a que a disciplina do filtro
-pertence, mantendo no filtro a disciplina que o usuário escolheu.
+A listagem consulta por todas as disciplinas da área agrupada a que a disciplina do filtro pertence,
+mantendo no filtro a disciplina que o usuário escolheu.
 O relatório Registro de observações consulta pela mesma expansão: a disciplina escolhida no formulário
-responde pela área inteira, do mesmo jeito que na listagem, para o PDF não imprimir menos lançamentos
-do que a tela mostra.
-Fora de área agrupada nada muda, e o dropdown de disciplinas e as demais telas que filtram pela
-disciplina do perfil continuam como estavam.
+responde pela área inteira, e a opção de todas as disciplinas das áreas do professor também, do mesmo
+jeito que na listagem, então o PDF imprime os lançamentos que a tela mostra.
+Fora de área agrupada a expansão devolve a própria disciplina, e o dropdown de disciplinas e as demais
+telas que filtram pela disciplina do perfil seguem a disciplina exata.
 
 ## Pré-requisitos
 
