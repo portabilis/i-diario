@@ -38,7 +38,7 @@ function loadDecimalMasks() {
   $('.nested-fields input.decimal').inputmask('customDecimal', { digits: numberOfDecimalPlaces });
 }
 
-function handleFetchStudentsInRecoveryError() {
+function handleFetchStudentsInRecoveryError(xhr) {
   $loadingClone.addClass('hidden');
-  flashMessages.error('Ocorreu um erro ao buscar os alunos.');
+  flashMessages.error((xhr.responseJSON && xhr.responseJSON.error) || 'Ocorreu um erro ao buscar os alunos.');
 }

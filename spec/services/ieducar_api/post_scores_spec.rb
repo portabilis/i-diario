@@ -184,18 +184,18 @@ RSpec.describe IeducarApi::PostScores, type: :service do
     end
 
     context 'when the i-Educar fails to save the score (500)' do
-      it 'keeps the rest-client text the worker uses to retry' do
+      it 'raises NetworkException keeping the remote message, without paging' do
         allow(RestClient::Request).to receive(:execute).and_raise(
           http_error(
             RestClient::InternalServerError, 500,
             '{"message":"Não foi possível salvar as notas para o aluno e turma informados. (erro)"}'
           )
         )
-        allow(Honeybadger).to receive(:notify)
+        expect(Honeybadger).not_to receive(:notify)
 
         expect {
           service.send_post(params)
-        }.to raise_error(IeducarApi::Base::GenericError, /\A500 Internal Server Error - /)
+        }.to raise_error(IeducarApi::Base::NetworkException, /\A500 Internal Server Error - /)
       end
     end
   end

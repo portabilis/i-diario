@@ -90,12 +90,11 @@ RSpec.describe User, type: :model do
 
   describe '#update_tracked_fields!' do
     it 'for every login it will log the user ip' do
-      ip = '127.0.0.1'
-      request = double(remote_ip: ip).as_null_object
+      user = create(:user)
+      request = double(remote_ip: '10.0.0.7').as_null_object
 
-      expect(subject.logins).to receive(:create!).with(sign_in_ip: ip)
-
-      subject.update_tracked_fields!(request)
+      expect { user.update_tracked_fields!(request) }.to change { user.logins.count }.by(1)
+      expect(user.logins.last.sign_in_ip).to eq('10.0.0.7')
     end
   end
 

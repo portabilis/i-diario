@@ -11,7 +11,7 @@ module Ieducar
       %(duplicate key value violates unique constraint "nota_componente_curricular_pkey"),
       %(duplicate key value violates unique constraint "parecer_geral_pkey")
     ].freeze
-    IEDUCAR_ERRORS = ['Exception: SQLSTATE', '500 Internal Server Error'].freeze
+    IEDUCAR_ERRORS = ['Exception: SQLSTATE'].freeze
     MAX_RETRY_COUNT = 10
     SCORE_POSTING_TYPES = [
       ApiPostingTypes::NUMERICAL_EXAM,
@@ -30,17 +30,21 @@ module Ieducar
       args = msg['args'][0..-3]
 
       performer(*args) do |posting, _, _|
-        Honeybadger.notify(ex)
-
-        if !posting.error_message?
-          custom_error = "args: #{msg['args'].inspect}, error: #{ex.message}"
-
-          posting.add_error!(
-            I18n.t('ieducar_api.error.messages.post_error'),
-            custom_error
-          )
-        end
+        register_post_failure(posting, msg['args'], ex)
       end
+    end
+
+    # Envio que esgotou as tentativas avisa o tracker uma vez e grava o motivo no próprio envio, que
+    # é o que faz o lançamento mostrar o aviso em vez de sumir em silêncio.
+    def self.register_post_failure(posting, args, error)
+      Honeybadger.notify(error, context: { args: args })
+
+      return if posting.error_message?
+
+      posting.add_error!(
+        I18n.t('ieducar_api.error.messages.post_error'),
+        "args: #{args.inspect}, error: #{error.message}"
+      )
     end
 
     def perform(entity_id, posting_id, params, info, queue, retry_count)
@@ -72,13 +76,17 @@ module Ieducar
             retry
           end
 
-          if IEDUCAR_ERRORS.any? { |ieducar_error| error.message.include?(ieducar_error) }
+          if error.is_a?(IeducarApi::Base::NetworkException)
+            return if delayed_retry(error, entity_id, posting_id, params, info, queue, retry_count)
+
+            self.class.register_post_failure(
+              posting, [entity_id, posting_id, params, info, queue, retry_count], error
+            )
+          elsif IEDUCAR_ERRORS.any? { |ieducar_error| error.message.include?(ieducar_error) }
             raise IeducarException, "#{information} Erro: #{error.message}"
+          else
+            raise StandardError, "#{information} Erro: #{error.message}"
           end
-
-          return if delayed_retry(error, entity_id, posting_id, params, info, queue, retry_count)
-
-          raise StandardError, "#{information} Erro: #{error.message}"
         end
       end
     end

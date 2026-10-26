@@ -136,7 +136,7 @@ class IeducarSynchronizerWorker
   include Sidekiq::Worker
   
   sidekiq_options queue: :synchronizer,
-                  unique: :until_and_while_executing
+                  lock: :until_and_while_executing
   
   def perform(entity_id, synchronization_id, full_synchronization, current_years, period)
     # Inicia a cadeia de sincronização

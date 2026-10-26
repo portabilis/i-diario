@@ -15,8 +15,7 @@ class AutomaticAbsencePostingWorker
   sidekiq_options queue: QUEUE,
                   retry: 2,
                   dead: false,
-                  unique: :until_executing,
-                  unique_args: ->(args) { args },
+                  lock: :until_executing,
                   on_conflict: :log
 
   # Sem dead set, uma falha aqui não deixa nem o registro de envio para trás: o Honeybadger é o

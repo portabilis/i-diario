@@ -56,6 +56,13 @@ RSpec.describe LearningObjectivesAndSkillsController, type: :controller do
     expect(filter_input('filter_by_grade')['value']).to eq('first_year')
   end
 
+  it 'opens the list without filter when the filter is a scalar value' do
+    get :index, params: { locale: 'pt-BR', filter: 'abc' }
+
+    expect(response).to have_http_status(:ok)
+    expect(assigns(:filter).to_h).to eq({})
+  end
+
   it 'renders the filter inputs empty without filter' do
     get :index, params: { locale: 'pt-BR' }
 

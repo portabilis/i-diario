@@ -144,6 +144,17 @@ RSpec.describe DisciplineTeachingPlansController, type: :controller do
       end
     end
 
+    context 'when the filter is a scalar value' do
+      before do
+        get :index, params: { locale: 'pt-BR', filter: 'abc' }
+      end
+
+      it 'lists the current teacher plans, as without filter' do
+        expect(response).to have_http_status(:ok)
+        expect(assigns(:discipline_teaching_plans)).to eq([current_teacher_discipline_teaching_plan])
+      end
+    end
+
     context 'with author filter' do
       context 'when the author is the current teacher' do
         before do
