@@ -3,13 +3,22 @@
 class IeducarStudentTransferDataFetcher
   class StudentNotEnrolledError < StandardError; end
 
-  attr_reader :all_postings_sent
-
   def initialize(student:, classroom:, transfer_date: nil)
     @student = student
     @classroom = classroom
     @transfer_date = Date.iso8601(transfer_date.to_s) if transfer_date.present?
-    @all_postings_sent = true
+    @postings_failed = false
+    @grouper_postings_skipped = false
+  end
+
+  def all_postings_sent
+    !@postings_failed && !@grouper_postings_skipped
+  end
+
+  # Verdadeiro quando o único lançamento de fora é o do agrupador, que o i-Educar não recebe: refazer a
+  # transferência dá o mesmo resultado. Com outra falha junto, vale a orientação da falha parcial.
+  def only_grouper_postings_skipped?
+    @grouper_postings_skipped && !@postings_failed
   end
 
   def post_to_ieducar!
@@ -17,7 +26,7 @@ class IeducarStudentTransferDataFetcher
       Rails.logger.warn(
         "IeducarStudentTransferDataFetcher: classroom #{classroom.id} sem exam_rule - notas e pareceres serão ignorados"
       )
-      @all_postings_sent = false
+      @postings_failed = true
     end
 
     steps.each do |step|
@@ -403,7 +412,7 @@ class IeducarStudentTransferDataFetcher
       "sem configuração de avaliação para o ano #{year} (etapa #{step.to_number}) - " \
       "#{ignored_postings} não serão enviadas"
     )
-    @all_postings_sent = false
+    @postings_failed = true
   end
 
   def exempted_discipline?(discipline, step)
@@ -414,7 +423,9 @@ class IeducarStudentTransferDataFetcher
   # de nota e de parecer por componente do i-Educar exigem um componente real e não aceitam a área:
   # o que foi lançado no agrupador não tem para onde ir.
   def warn_grouper_not_posted(description, step_number)
-    warn_not_posted(description, step_number, 'componente agrupador da área do conhecimento não existe no i-Educar')
+    log_not_posted(description, step_number, 'componente agrupador da área do conhecimento não existe no i-Educar')
+
+    @grouper_postings_skipped = true
   end
 
   def send_general_absences_to_ieducar(params)
@@ -443,11 +454,15 @@ class IeducarStudentTransferDataFetcher
   end
 
   def warn_not_posted(description, step_number, reason)
+    log_not_posted(description, step_number, reason)
+
+    @postings_failed = true
+  end
+
+  def log_not_posted(description, step_number, reason)
     Rails.logger.warn(
       "[transferência] #{description} não enviada - aluno: #{student.id}, turma: #{classroom.id}, " \
       "etapa: #{step_number}: #{reason}"
     )
-
-    @all_postings_sent = false
   end
 end

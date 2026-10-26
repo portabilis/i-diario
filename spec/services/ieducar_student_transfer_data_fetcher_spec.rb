@@ -836,6 +836,7 @@ RSpec.describe IeducarStudentTransferDataFetcher, type: :service do
         subject.post_to_ieducar!
 
         expect(subject.all_postings_sent).to eq(false)
+        expect(subject.only_grouper_postings_skipped?).to eq(false)
         expect(Rails.logger).to have_received(:warn)
           .with(/\[transferência\] avaliação descritiva da etapa \(componente: #{discipline.api_code}\) não enviada/)
       end
@@ -933,10 +934,26 @@ RSpec.describe IeducarStudentTransferDataFetcher, type: :service do
         subject.post_to_ieducar!
 
         expect(subject.all_postings_sent).to eq(false)
+        expect(subject.only_grouper_postings_skipped?).to eq(true)
         expect(Rails.logger).to have_received(:warn).with(
           /\[transferência\] avaliação descritiva da etapa \(componente: #{Regexp.escape(grouper.api_code)}\) /o
         )
         expect(Rails.logger).to have_received(:warn).with(/agrupador da área do conhecimento não existe no i-Educar/)
+      end
+
+      it 'does not report only the grouper as skipped when the i-Educar also refuses another posting' do
+        stub_request(:post, 'http://test.ieducar.com.br/api/v2/pareceres-por-etapa-e-componente')
+          .to_return(
+            status: 422,
+            body: { message: 'A regra da turma não permite lançamento de pareceres por etapa e componente.' }.to_json,
+            headers: { 'Content-Type' => 'application/json' }
+          )
+        allow(Rails.logger).to receive(:warn)
+
+        subject.post_to_ieducar!
+
+        expect(subject.all_postings_sent).to eq(false)
+        expect(subject.only_grouper_postings_skipped?).to eq(false)
       end
     end
 
@@ -994,6 +1011,7 @@ RSpec.describe IeducarStudentTransferDataFetcher, type: :service do
         expect(a_request(:post, 'http://test.ieducar.com.br/api/v2/pareceres-por-etapa-e-componente'))
           .to have_been_made.once
         expect(subject.all_postings_sent).to eq(true)
+        expect(subject.only_grouper_postings_skipped?).to eq(false)
         expect(Rails.logger).not_to have_received(:warn).with(/agrupador da área do conhecimento/)
       end
     end
@@ -1042,6 +1060,7 @@ RSpec.describe IeducarStudentTransferDataFetcher, type: :service do
 
         expect(a_request(:post, 'http://test.ieducar.com.br/api/v2/notas')).not_to have_been_made
         expect(subject.all_postings_sent).to eq(false)
+        expect(subject.only_grouper_postings_skipped?).to eq(true)
         expect(Rails.logger).to have_received(:warn).with(
           /nota \(componente: #{Regexp.escape(grouper.api_code)}\) não enviada/o
         )
@@ -1119,6 +1138,7 @@ RSpec.describe IeducarStudentTransferDataFetcher, type: :service do
         expect(a_request(:post, 'http://test.ieducar.com.br/api/v2/pareceres-anual-por-componente'))
           .to have_been_made.once
         expect(subject.all_postings_sent).to eq(false)
+        expect(subject.only_grouper_postings_skipped?).to eq(true)
         expect(Rails.logger).to have_received(:warn).with(
           /avaliação descritiva anual \(componente: #{Regexp.escape(grouper.api_code)}\)/o
         )

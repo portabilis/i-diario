@@ -37,6 +37,7 @@ RSpec.describe IeducarStudentTransferPostingWorker, type: :worker do
       allow(IeducarStudentTransferDataFetcher).to receive(:new).and_return(fetcher_double)
       allow(fetcher_double).to receive(:post_to_ieducar!)
       allow(fetcher_double).to receive(:all_postings_sent).and_return(true)
+      allow(fetcher_double).to receive(:only_grouper_postings_skipped?).and_return(false)
       allow(IeducarApiConfiguration).to receive(:current).and_return(ieducar_api_configuration)
     end
 
@@ -103,6 +104,31 @@ RSpec.describe IeducarStudentTransferPostingWorker, type: :worker do
             body['student_enrollment_api_code'] == student_enrollment_classroom.student_enrollment.api_code &&
             !body.key?('error') &&
             req.headers['Token'] == ieducar_api_configuration.api_security_token
+        }
+      end
+    end
+
+    context 'when the only postings left out were on the knowledge area grouper' do
+      before do
+        allow(fetcher_double).to receive(:all_postings_sent).and_return(false)
+        allow(fetcher_double).to receive(:only_grouper_postings_skipped?).and_return(true)
+      end
+
+      it 'sends webhook with status: error and the grouper message instead of asking to redo the transfer' do
+        webhook_stub = stub_request(:post, callback_url).to_return(status: 200)
+
+        described_class.new.perform(entity.id, student.id, classroom.id, callback_url)
+
+        expect(webhook_stub).to have_been_requested.once
+        expect(WebMock).to have_requested(:post, callback_url).with { |req|
+          body = JSON.parse(req.body)
+          body['status'] == 'error' &&
+            body['message'] == "Lançamentos do(a) aluno(a) #{student.name} foram enviados ao i-Educar, exceto " \
+                               'os do componente agrupador da área do conhecimento, que o i-Educar não recebe. ' \
+                               'Não é preciso refazer a transferência: esses lançamentos continuam disponíveis ' \
+                               'no i-Diário.' &&
+            body['student_enrollment_api_code'] == student_enrollment_classroom.student_enrollment.api_code &&
+            !body.key?('error')
         }
       end
     end
