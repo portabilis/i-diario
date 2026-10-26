@@ -35,7 +35,9 @@ class ObservationRecordReportQuery
       teacher_discipline_ids = Discipline.by_teacher_id(user.teacher_id, year).pluck(:id)
       relation = relation.by_discipline(teacher_discipline_ids)
     elsif !@discipline_id.eql?('all')
-      relation = relation.by_discipline(@discipline_id)
+      # A disciplina que representa a área de conhecimento agrupada responde pela área inteira,
+      # como na listagem do Diário de observações
+      relation = relation.by_discipline(Discipline.ids_with_grouped_area(@discipline_id))
     end
 
     relation = relation.by_teacher(@teacher_id) if @teacher_id.present?
