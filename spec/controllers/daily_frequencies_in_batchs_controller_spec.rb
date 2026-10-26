@@ -189,6 +189,39 @@ RSpec.describe DailyFrequenciesInBatchsController, type: :controller do
     end
   end
 
+  # O período chega pela URL (link direto, favorito, link do e-mail de confirmação) e pode vir
+  # ausente. Sem ele a tela não pode ser montada, e o erro genérico jogava o professor na home
+  # com alerta, mesmo quando a frequência já tinha sido gravada.
+  describe 'GET #create_or_update_multiple' do
+    def get_multiple(**dates)
+      base_params = { locale: 'pt-BR', classroom_id: classroom.id, discipline_id: discipline.id }
+      get :create_or_update_multiple, params: base_params.merge(dates)
+    end
+
+    def expect_period_warning
+      expect(response).to redirect_to(new_daily_frequencies_in_batch_path)
+      expect(flash[:error]).to eq(I18n.t('daily_frequencies_in_batchs.create_or_update_multiple.invalid_period'))
+    end
+
+    it 'warns about the period when both dates are missing' do
+      expect(Honeybadger).not_to receive(:notify)
+      get_multiple
+      expect_period_warning
+    end
+
+    it 'warns about the period when only the start date is given' do
+      expect(Honeybadger).not_to receive(:notify)
+      get_multiple(start_date: '01/06/2026')
+      expect_period_warning
+    end
+
+    it 'warns about the period when a date does not exist' do
+      expect(Honeybadger).not_to receive(:notify)
+      get_multiple(start_date: '01/06/2026', end_date: '31/06/2026')
+      expect_period_warning
+    end
+  end
+
   describe 'POST #create_or_update_multiple' do
     let(:frequency_date) { school_calendar.steps.first.start_at }
     let(:form_params) do
@@ -222,6 +255,26 @@ RSpec.describe DailyFrequenciesInBatchsController, type: :controller do
         }
       }
     end
+    context 'with form-data request without the period dates' do
+      before do
+        # Sem frequências a gravar, o caminho chega ao fim sem erro e é a remontagem da tela
+        # que depende do período.
+        allow(controller).to receive(:daily_frequencies_in_batch_params)
+          .and_return({ daily_frequencies: {} }.with_indifferent_access)
+      end
+
+      it 'redirects to the batch frequency form keeping the success message' do
+        expect(Honeybadger).not_to receive(:notify)
+
+        post :create_or_update_multiple, params: { locale: 'pt-BR', classroom_id: classroom.id, unity_id: unity.id }
+
+        expect(response).to redirect_to(new_daily_frequencies_in_batch_path)
+        expect(flash[:success]).to eq(
+          I18n.t('daily_frequencies_in_batchs.create_or_update_multiple.daily_frequency_success')
+        )
+      end
+    end
+
     context 'with form-data request' do
       it 'processes form submission successfully' do
           post :create_or_update_multiple, params: form_params
