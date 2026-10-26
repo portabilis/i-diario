@@ -202,7 +202,7 @@ de agrupadora e de descritora.
 
 | Cenário | Motivo |
 |---|---|
-| Editar e excluir um lançamento que aparece na lista por vir de outra disciplina da área | A policy e o vínculo do professor com a turma e a disciplina continuam barrando como hoje; não é o que a mudança toca, e a validação fica com o QA humano |
+| Editar e excluir um lançamento que aparece na lista por vir de outra disciplina da área | A autorização de editar e excluir confere só a permissão da feature, sem olhar autor, turma nem disciplina do lançamento: o lançamento de outra disciplina da área que aparece na lista pode ser editado e excluído. A trava por vínculo é uma correção de autorização própria, fora desta mudança |
 | Relatório Registro de observações com área de conhecimento agrupada (CT-09) | O recorte do relatório é coberto pelos CT-07 e CT-08 na base de demonstração; a expansão da área só tem prova no spec de query, porque a base não tem o dado |
 | Dropdown de disciplinas e as demais telas que filtram pela disciplina do perfil | Fora do escopo desta mudança, seguem filtrando pela disciplina exata |
 | Lançamento gravado em disciplina que não existe mais | O id que não resolve para nenhuma disciplina devolve listagem vazia; coberto pelo spec de controller, sem cenário de tela próprio |
