@@ -141,7 +141,7 @@ Achados e decisões:
 | Achado | Decisão | Evidência |
 |---|---|---|
 | O critério fala em "erro 500" e a tela de demonstração roda em desenvolvimento, onde o Rails mostra a página de exceção em vez do redirecionamento que a produção faz | O cenário mede o status da resposta, que é 500 nos dois ambientes; a diferença é só a tela que o Rails desenha | `app/controllers/application_controller.rb:528-534`; captura antes com a página `NoMethodError in Roles#create` |
-| A aba "Usuários" existe também para papéis de nível Pais e Aluno, que nunca a mostram, nem gravados | Os cenários usam os três níveis que têm a aba, que são os do defeito | `app/views/roles/_form.html.erb:5` |
+| A aba "Usuários" não aparece para papéis de nível Pais e Aluno, nem depois de gravados | Os cenários usam os três níveis que têm a aba, que são os do defeito | `app/views/roles/_form.html.erb:5` |
 | O formulário de papel novo não tem campo de vínculo de usuário, então nada é gravado nos cenários de erro | CT-03 roda uma validação que reprova antes de qualquer escrita | `app/models/role.rb:21` |
 
 Contadores: 5 cenários, 5 cobertos, 5 verificados na tela, 0 não verificados, 0 critérios sem
