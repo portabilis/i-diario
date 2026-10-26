@@ -10,8 +10,11 @@ A listagem filtrava pelo id exato da disciplina escolhida, então quem estava na
 lançamento gravado na descritora, e quem estava na descritora não via o da agrupadora.
 A listagem passa a consultar por todas as disciplinas da área agrupada a que a disciplina do filtro
 pertence, mantendo no filtro a disciplina que o usuário escolheu.
-Fora de área agrupada nada muda, e o relatório Registro de observações, o dropdown de disciplinas e as
-demais telas que filtram pela disciplina do perfil continuam como estavam.
+O relatório Registro de observações consulta pela mesma expansão: a disciplina escolhida no formulário
+responde pela área inteira, do mesmo jeito que na listagem, para o PDF não imprimir menos lançamentos
+do que a tela mostra.
+Fora de área agrupada nada muda, e o dropdown de disciplinas e as demais telas que filtram pela
+disciplina do perfil continuam como estavam.
 
 ## Pré-requisitos
 
@@ -23,8 +26,11 @@ demais telas que filtram pela disciplina do perfil continuam como estavam.
   uma descritora da mesma área, na turma do perfil.
   **A base de demonstração não tem essa configuração**: nenhuma das áreas de conhecimento está marcada para
   agrupar descritores e nenhuma disciplina está gravada como descritora ou agrupadora.
-  É por isso que os cenários CT-04 a CT-06 existem no roteiro e não na automação: sem esse dado, a tela
-  renderiza exatamente o mesmo antes e depois da mudança.
+  É por isso que os cenários CT-04 a CT-06 e o CT-09 existem no roteiro e não na automação: sem esse dado,
+  a tela e o relatório renderizam exatamente o mesmo antes e depois da mudança.
+- Para o CT-07, a turma do perfil precisa ter lançamento na data que a listagem mostra. A base de
+  demonstração não tem lançamento no ano corrente do perfil, e o cenário pula com motivo quando a
+  listagem abre vazia.
 
 ## Cenários
 
@@ -119,15 +125,70 @@ Oráculo: o mesmo do CT-04, com o perfil na agrupadora.
 Oráculo: nenhuma linha com a disciplina da outra área, e o total da listagem igual ao dos lançamentos da
 área agrupada.
 
+### Relatório Registro de observações
+
+#### CT-07: o relatório entrega os lançamentos que a listagem mostra no mesmo recorte
+
+- **Dado que** a listagem do Diário de observações mostra lançamento na turma e na disciplina do perfil
+- **Quando** abre o relatório Registro de observações e pede a mesma turma, a mesma disciplina e o período
+  que cobre as datas da listagem
+- **Então** o PDF sai com cada uma dessas datas, a turma e a disciplina, e não imprime menos lançamentos
+  do que a listagem mostra
+
+Oráculo: o texto extraído do PDF (as células de data, aluno e observação) contra as células de aluno e
+data de `#resources-tbody` e o resumo de `#page_entries_info`. É a comparação que a divergência entre a
+lista e o relatório quebra: quando o relatório corta lançamento que a tela mostra, falta data no PDF.
+
+**Detalhes Técnicos:**
+- URLs: `/diario-de-observacoes` e `/relatorios/registro-de-observacoes`
+- Seletores: `#resources-tbody tr` (colunas 1 e 4), `#page_entries_info`,
+  `#s2id_filter_by_classroom .select2-chosen`, `#s2id_filter_by_discipline .select2-chosen`;
+  no formulário, `#observation_record_report_form_classroom_id`, `_discipline_id`, `_start_at`,
+  `_end_at` e `#btn-submit`
+- Espera: a resposta de `/turmas/by_unity` antes de abrir o select de turma, e a de
+  `/reports/observation_record/disciplines` antes do select de disciplina
+- Asserção: cada data da listagem presente no texto do PDF, e o número de células de data do PDF maior ou
+  igual ao número de linhas da listagem
+- Sem lançamento na turma do perfil o cenário fica pulado: sem PDF não há o que comparar com a listagem
+
+#### CT-08: sem lançamento no recorte, o relatório devolve o formulário com o aviso
+
+- **Dado que** a listagem da turma e da disciplina do perfil abre vazia
+- **Quando** pede o relatório da mesma turma e disciplina no período do ano corrente
+- **Então** o formulário volta com o aviso de nenhum resultado e nenhum PDF é gerado
+
+Oráculo: o texto do aviso de `alert-danger` na aba do relatório e a ausência do download do PDF. É o
+mesmo recorte da listagem vazia, do outro lado: o relatório não imprime lançamento que a tela não mostra.
+
+**Detalhes Técnicos:**
+- URL: `/relatorios/registro-de-observacoes`
+- Seletores: os mesmos do CT-07, mais `.alert-danger` na aba aberta pelo envio
+- Espera: o download do PDF ou o formulário renderizado na aba nova, o que chegar primeiro
+- Asserção: nenhum download, e o aviso `Nenhum resultado foi encontrado`
+- Com lançamento na turma do perfil o cenário fica pulado, e quem cobre o recorte é o CT-07
+
+#### CT-09: o relatório da disciplina de área agrupada imprime os lançamentos das descritoras
+
+- **Dado que** a disciplina escolhida no formulário pertence a uma área que agrupa descritores
+- **E que** a turma tem lançamento gravado na agrupadora e numa descritora da mesma área
+- **Quando** pede o relatório da turma, dessa disciplina e do período dos lançamentos
+- **Então** o PDF traz os lançamentos das duas disciplinas da área
+
+Oráculo: o mesmo texto de PDF do CT-07, com lançamentos de mais de uma disciplina da área.
+
+**Não verificável nesta base:** depende do dado de área agrupada que a base de demonstração não tem. A
+prova da expansão no relatório é `spec/queries/observation_record_report_query_spec.rb`, com registro real
+de agrupadora e de descritora.
+
 ## Autovalidação do roteiro
 
-- Critérios cobertos: 2 de 2 (o registro da área agrupada aparece para quem está em qualquer disciplina da
-  área, e nada muda fora de área agrupada).
-- Critérios com cenário automatizado: 1 de 2 (o "nada muda fora de área agrupada" fica nos CT-01 a CT-03,
-  que rodam na base de demonstração).
-- Critérios sem cenário executável aqui: 1 de 2 (a expansão da área agrupada, nos CT-04 a CT-06, depende de
-  um dado que a base não tem).
-- Cenários não verificáveis na base do run: 3 de 6 (CT-04, CT-05 e CT-06).
+- Critérios cobertos: 3 de 3 (o registro da área agrupada aparece para quem está em qualquer disciplina da
+  área, nada muda fora de área agrupada, e o relatório imprime o mesmo recorte da listagem).
+- Critérios com cenário automatizado: 2 de 3 (o "nada muda fora de área agrupada" fica nos CT-01 a CT-03, e
+  o recorte do relatório fica nos CT-07 e CT-08, que rodam na base de demonstração).
+- Critérios sem cenário executável aqui: 1 de 3 (a expansão da área agrupada, nos CT-04 a CT-06 e no CT-09,
+  depende de um dado que a base não tem).
+- Cenários não verificáveis na base do run: 4 de 9 (CT-04, CT-05, CT-06 e CT-09).
 
 | Achado | Decisão | Evidência |
 |---|---|---|
@@ -136,12 +197,14 @@ Oráculo: nenhuma linha com a disciplina da outra área, e o total da listagem i
 | Sem o conserto, a listagem renderiza exatamente o mesmo que com ele nesta base (mesmos registros, mesmo resumo, mesmo filtro) | Os cenários automatizados são guarda de não regressão, não prova da correção: a prova da correção é o spec de controller com registro real de agrupadora e descritora | Listagem capturada com o controller da base e com o do card, com o mesmo resultado |
 | O filtro de disciplina do administrador tem uma opção só, a própria disciplina do perfil | O CT-01 não consegue comparar duas disciplinas na mesma tela: ele afirma que nenhuma linha mostra disciplina diferente da do filtro | `data-elements` de `#filter_by_discipline` com a opção em branco e a disciplina do perfil |
 | A coluna Disciplina mostra o nome da área, e não o da disciplina, quando a área agrupa descritores | O CT-01 compara o rótulo do filtro com o da coluna, que são o mesmo nome | `app/models/discipline.rb` (`description` da área quando a área agrupa descritores) |
+| A turma do perfil da sessão não tem lançamento no ano corrente, e os lançamentos da base estão em turmas de anos anteriores | O CT-07 roda com o perfil apontado para uma turma que tem lançamento (verificado nas duas pontas, e o perfil volta ao estado original) e pula com motivo na base do run | `#page_entries_info` com `0 no total` no perfil do ano corrente e com 4 lançamentos na turma de 2025 |
+| Sem área agrupada, a expansão devolve a própria disciplina | O par antes e depois do relatório e da listagem não existe nesta base: os dois lados ficam iguais, e a declaração de dispensa do antes acompanha a captura | `Discipline.ids_with_grouped_area(6) == [6]` com `KnowledgeArea.where(group_descriptors: true).count` zero |
 
 ## Fora de escopo (não automatizado)
 
 | Cenário | Motivo |
 |---|---|
 | Editar e excluir um lançamento que aparece na lista por vir de outra disciplina da área | A policy e o vínculo do professor com a turma e a disciplina continuam barrando como hoje; não é o que a mudança toca, e a validação fica com o QA humano |
-| Relatório Registro de observações | Não muda: o escopo de consulta do model não foi alterado |
+| Relatório Registro de observações com área de conhecimento agrupada (CT-09) | O recorte do relatório é coberto pelos CT-07 e CT-08 na base de demonstração; a expansão da área só tem prova no spec de query, porque a base não tem o dado |
 | Dropdown de disciplinas e as demais telas que filtram pela disciplina do perfil | Fora do escopo desta mudança, seguem filtrando pela disciplina exata |
 | Lançamento gravado em disciplina que não existe mais | O id que não resolve para nenhuma disciplina devolve listagem vazia; coberto pelo spec de controller, sem cenário de tela próprio |
