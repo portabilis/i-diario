@@ -57,6 +57,16 @@ $(function () {
     return true;
   };
 
+  const validateClassroom = () => {
+    if (!$classroom.val()) {
+      flashMessages.error(
+        "É necessário preenchimento da turma para realizar a cópia."
+      );
+      return false;
+    }
+    return true;
+  };
+
   const validateDateInputs = () => {
     if (!startAtInput.value || !endAtInput.value) {
       flashMessages.error(
@@ -69,7 +79,10 @@ $(function () {
 
   const performAllValidations = () => {
     return (
-      validateDateFields() && validateKnowledgeAreas() && validateDateInputs()
+      validateDateFields() &&
+      validateClassroom() &&
+      validateKnowledgeAreas() &&
+      validateDateInputs()
     );
   };
 
@@ -159,9 +172,14 @@ $(function () {
           end_date: endAtInput.value,
         };
 
-        $.getJSON(config.url, params).done((data) =>
-          fillDataList(data, config)
-        );
+        $.getJSON(config.url, params)
+          .done((data) => fillDataList(data, config))
+          .fail((xhr) =>
+            flashMessages.error(
+              (xhr.responseJSON && xhr.responseJSON.error) ||
+                "Ocorreu um erro ao copiar do plano de ensino."
+            )
+          );
         return false;
       });
     }
