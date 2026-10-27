@@ -315,6 +315,30 @@ RSpec.describe ObservationDiaryRecordsController, type: :controller do
       end
     end
 
+    # Regra de negócio: o lançamento antigo pode não ter disciplina (o model só exige no create),
+    # e aí o alcance é o vínculo com a turma
+    context 'when the record has no discipline' do
+      let(:classroom_teacher) { create(:teacher) }
+
+      before do
+        observation_diary_record.current_user = user
+        observation_diary_record.update!(discipline_id: nil)
+        create(
+          :teacher_discipline_classroom,
+          classroom: classroom,
+          discipline: discipline,
+          teacher: classroom_teacher
+        )
+        sign_in_as(teacher_user(classroom_teacher), teacher: classroom_teacher)
+      end
+
+      it 'allows edit through the classroom link' do
+        get :edit, params: { locale: 'pt-BR', id: observation_diary_record.id }
+
+        expect(response).to have_http_status(:ok)
+      end
+    end
+
     context 'when the user is an employee of another unity' do
       before do
         observation_diary_record
