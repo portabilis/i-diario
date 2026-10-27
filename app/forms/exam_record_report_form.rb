@@ -11,10 +11,9 @@ class ExamRecordReportForm
   validates :unity_id,      presence: true
   validates :classroom_id,  presence: true
   validates :discipline_id, presence: true
-  validates :school_calendar_step_id, presence: true, unless: :school_calendar_classroom_step_id
-  validates :school_calendar_classroom_step_id, presence: true, unless: :school_calendar_step_id
 
   validate :discipline_must_be_taught_by_teacher
+  validate :step_must_belong_to_classroom_calendar
   validate :must_have_daily_notes
 
   # O cabeçalho do relatório imprime o professor do perfil, então só entram as
@@ -128,11 +127,48 @@ class ExamRecordReportForm
       .order(recorded_at: :asc)
   end
 
+  # Turma com calendário próprio usa as etapas da turma; as demais, as etapas da escola.
+  def classroom_steps?
+    return @classroom_steps if defined?(@classroom_steps)
+
+    @classroom_steps = steps_fetcher.step_type == StepTypes::CLASSROOM
+  end
+
   def classroom
-    @classroom ||= Classroom.find(classroom_id)
+    @classroom ||= Classroom.find_by(id: classroom_id)
   end
 
   private
+
+  def steps_fetcher
+    @steps_fetcher ||= StepsFetcher.new(classroom)
+  end
+
+  def step_attribute
+    classroom_steps? ? :school_calendar_classroom_step_id : :school_calendar_step_id
+  end
+
+  def other_step_attribute
+    classroom_steps? ? :school_calendar_step_id : :school_calendar_classroom_step_id
+  end
+
+  # Os ids de etapa da escola e de etapa da turma não se misturam: a etapa precisa ser
+  # do calendário que a turma escolhida segue.
+  def step_must_belong_to_classroom_calendar
+    return if classroom.blank?
+
+    step_id = public_send(step_attribute)
+
+    if step_id.blank? && public_send(other_step_attribute).blank?
+      errors.add(step_attribute, :blank)
+    elsif !step_belongs_to_classroom_calendar?(step_id)
+      errors.add(step_attribute, :not_belongs_to_classroom_calendar)
+    end
+  end
+
+  def step_belongs_to_classroom_calendar?(step_id)
+    public_send(other_step_attribute).blank? && steps_fetcher.step_by_id(step_id).present?
+  end
 
   def discipline_must_be_taught_by_teacher
     return if classroom_id.blank? || discipline_id.blank?
@@ -144,7 +180,7 @@ class ExamRecordReportForm
   def must_have_daily_notes
     return if errors.present?
 
-    notes = daily_notes_classroom_steps || daily_notes
+    notes = classroom_steps? ? daily_notes_classroom_steps : daily_notes
 
     if notes.count == 0
       errors.add(:daily_notes, :must_have_daily_notes)

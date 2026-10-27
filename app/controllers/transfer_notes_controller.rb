@@ -1,4 +1,6 @@
 class TransferNotesController < ApplicationController
+  include ClassroomReach
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -89,6 +91,9 @@ class TransferNotesController < ApplicationController
 
   def current_notes
     return unless params[:step_id].present? && params[:student_id].present? && params[:recorded_at].present?
+
+    authorize(TransferNote, :index?)
+    authorize_classroom_reach(params[:classroom_id])
 
     step = step_from_params
 

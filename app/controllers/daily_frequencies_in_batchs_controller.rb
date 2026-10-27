@@ -1,5 +1,6 @@
 class DailyFrequenciesInBatchsController < ApplicationController
   include DateValidation
+  include MissingAbsenceJustificationHandling
 
   before_action :require_current_classroom
   before_action :require_teacher
@@ -91,6 +92,7 @@ class DailyFrequenciesInBatchsController < ApplicationController
                                  end
     dates = []
     worker_calls = []
+    students_without_absence_justification = []
 
     ActiveRecord::Base.transaction do
       daily_frequency_students_to_save = []
@@ -199,6 +201,10 @@ class DailyFrequenciesInBatchsController < ApplicationController
       # Verifica se existem justificativas lançadas durante o registro de frequência
       check_and_preserve_existing_justifications_batch(daily_frequency_students_to_save)
 
+      students_without_absence_justification = remove_missing_absence_justifications_batch(
+        daily_frequency_students_to_save
+      )
+
       daily_frequency_students_to_save.each do |dfs|
         if dfs.absence_justification_student_id == -1
           Rails.logger.warn("DailyFrequencyStudent não salvo por absence_justification_student_id inválido: #{dfs.inspect}")
@@ -234,6 +240,11 @@ class DailyFrequenciesInBatchsController < ApplicationController
     end
 
     flash[:success] = t('.daily_frequency_success')
+
+    warn_students_without_absence_justification(
+      students_without_absence_justification,
+      daily_frequency_attributes[:classroom_id]
+    )
 
     if request.content_type == 'application/json'
       render json: {
@@ -1005,5 +1016,19 @@ current_school_year)
         end
       end
     end
+  end
+
+  def remove_missing_absence_justifications_batch(daily_frequency_students)
+    missing_ids = missing_absence_justification_student_ids(
+      daily_frequency_students.map(&:absence_justification_student_id).compact
+    )
+    return [] if missing_ids.empty?
+
+    affected_students = daily_frequency_students.select do |daily_frequency_student|
+      missing_ids.include?(daily_frequency_student.absence_justification_student_id)
+    end
+    affected_students.each { |daily_frequency_student| daily_frequency_student.absence_justification_student_id = nil }
+
+    affected_students.map(&:student_id).uniq
   end
 end
