@@ -44,7 +44,7 @@ A escolha da avaliação não é indiferente: a `update` recusa o salvamento qua
 - O formulário viaja como `POST` com `_method=patch` no campo oculto: o browser não emite `PATCH`, e quem converte o método é o Rails
 - A grade de pareceres é `tbody#students tr`, uma linha por aluno matriculado; o parecer é o `textarea#descriptive_exam_students_attributes_<N>_value`, escondido pelo Summernote, que edita o `.note-editor .note-editable` da mesma célula e sincroniza o `textarea` no `change` e no envio
 - O texto digitado termina com um complemento único por execução: sem ele, um novo salvamento com o mesmo texto não muda o registro e não gera auditoria
-- Depois do salvamento a tela não fica no registro: a `update` redireciona para o cadastro novo, que redireciona para a página inicial, porque a regra de avaliação da turma do perfil não permite descritiva (`app/controllers/descriptive_exams_controller.rb:69`).
+- Depois do salvamento a tela não fica no registro: a `update` redireciona para o cadastro novo, que redireciona para a página inicial, porque a regra de avaliação da turma do perfil não permite descritiva (`app/controllers/descriptive_exams_controller.rb:63`, `:338`).
   O spec navega para o histórico pelo endereço dele, sem depender do destino do redirecionamento
 - Oráculo: o status da resposta do salvamento e a tabela `#history` renderizada.
   O salvamento respondido com `302` significa que a avaliação foi gravada; `200` é a tela de registro re-renderizada com erro de validação.
