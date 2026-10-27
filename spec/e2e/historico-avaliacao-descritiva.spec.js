@@ -8,7 +8,11 @@ const { test, expect } = require('@playwright/test');
 // Oráculo: a resposta do salvamento e o documento renderizado do histórico.
 // O salvamento respondido com 302 é a avaliação gravada (200 é a tela de registro re-renderizada
 // com erro de validação), e a tabela `#history` precisa listar a alteração com o nome do aluno e o
-// texto gravado. Sem o conserto, a mesma tabela responde com a tela de erro.
+// texto gravado.
+//
+// O caso é o de aluno ativo, que é o único que a base do run tem: ele guarda a tela do histórico
+// contra uma quebra de render, e não o defeito do aluno descartado, que só o spec de view monta
+// (`spec/views/descriptive_exams/history/_update.html.erb_spec.rb`).
 //
 // A avaliação descritiva da turma `1° Ano 1 - V` da base demo é a que atende aos pré-requisitos do
 // roteiro: o professor do perfil leciona nela, a etapa tem janela de lançamento aberta e há
@@ -106,6 +110,6 @@ test.describe('Histórico da avaliação descritiva', () => {
   // `spec/views/descriptive_exams/history/_update.html.erb_spec.rb`, que monta o cenário no banco
   // de teste.
   test.describe('CT-02: o histórico mostra o nome do aluno descartado em vez de derrubar a tela', () => {
-    test.fixme('abre o histórico com o nome do aluno descartado', async ({ page }) => {});
+    test.fixme('abre o histórico com o nome do aluno descartado', async () => {});
   });
 });
