@@ -9,8 +9,8 @@ Cada auditoria de parecer é renderizada por `app/views/descriptive_exams/histor
 (`app/models/descriptive_exam_student.rb:11`) devolve `nil` quando o aluno foi descartado depois do lançamento.
 O nome impresso em cima de `nil` levanta `NoMethodError`, que vira `ActionView::Template::Error` e derruba o histórico inteiro em vez de mostrar a lista.
 
-A leitura do aluno passou a ser feita por um caminho que ignora o descarte
-(`DescriptiveExamStudent#student_including_discarded`), e o histórico abre com o nome do aluno descartado.
+O histórico lê o aluno por `DescriptiveExamStudent#student_including_discarded`, que ignora o descarte,
+e abre com o nome do aluno descartado.
 
 Telas envolvidas:
 
