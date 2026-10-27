@@ -6,13 +6,10 @@ O formulário de plano de aula por áreas de conhecimento (`/planos-de-aula-por-
 Cada link chama uma rota JSON da collection (`teaching_plan_contents` e `teaching_plan_objectives`, `config/routes.rb`) com `classroom_id`, `knowledge_area_ids`, `start_date` e `end_date`.
 
 As duas rotas montam o resultado a partir da turma: `KnowledgeAreaTeachingPlanContentsFetcher#base_query` e o equivalente de objetivos chamam `@classroom.unity_id`, e o `StepsFetcher` lê o calendário pela turma.
-Quando o pedido chega sem `classroom_id`, ou com um id que não existe, `@classroom` fica nulo e o fetcher estoura `NoMethodError: undefined method 'unity_id' for nil:NilClass`.
-O formulário também não validava a turma antes de pedir a cópia: validava datas e áreas de conhecimento (`performAllValidations` em `app/assets/javascripts/views/knowledge_area_lesson_plans/form.js`), e o `$.getJSON` só tinha `.done`, então a recusa do servidor não chegava a aparecer na tela.
+Sem turma o fetcher não tem de onde ler a unidade, e por isso a recusa acontece antes dele, em duas pontas:
 
-O comportamento corrigido tem duas metades:
-
-- o servidor recusa o pedido sem turma válida com `422` e o corpo `{ "error": "É necessário preenchimento da turma para realizar a cópia." }`, sem chamar o fetcher;
-- o formulário valida a turma antes de pedir a cópia (mensagem na faixa `#flash-messages`) e mostra a mensagem da recusa do servidor quando ela acontece.
+- o servidor recusa o pedido sem `classroom_id`, ou com um id que não existe, com `422` e o corpo `{ "error": "É necessário preenchimento da turma para realizar a cópia." }`, sem chamar o fetcher;
+- o formulário valida a turma junto das datas e das áreas de conhecimento antes de pedir a cópia (`performAllValidations` em `app/assets/javascripts/views/knowledge_area_lesson_plans/form.js`, mensagem na faixa `#flash-messages`) e mostra a mensagem da recusa do servidor quando ela acontece.
 
 **Oráculo:** a resposta das duas rotas JSON (status e corpo) e o texto que a tela mostra depois do clique (`#flash-messages` e `#lesson_plan_copy_from_teaching_plan_alert`), mais a ausência de requisição à rota de cópia quando o formulário recusa antes de sair.
 
@@ -20,7 +17,7 @@ O comportamento corrigido tem duas metades:
 
 - Aplicação acessível na `E2E_BASE_URL` do run e sessão autenticada em `spec/e2e/.auth/user.json` (não recriar o login).
 - O usuário do `.env.e2e` da base demo é administrador com turma no perfil (6º Ano 1 - M, 2026), e a tela de novo plano de aula por áreas de conhecimento abre com a turma já escolhida.
-  Como a turma do perfil existe, o campo Turma sai desabilitado (`select2-container-disabled`): o estado "sem turma" do relato não é alcançável por clique nesta sessão.
+  Como a turma do perfil existe, o campo Turma sai desabilitado (`select2-container-disabled`): o estado "sem turma" não é alcançável por clique nesta sessão.
   Os cenários de tela que precisam dele esvaziam o campo escondido que o formulário envia (`#knowledge_area_lesson_plan_lesson_plan_attributes_classroom_id`), que é exatamente o valor que o `$.getJSON` mandaria: é o estado que o pedido do Honeybadger tinha.
 - As datas do formulário vêm preenchidas com o dia corrente, e a área de conhecimento oferecida é a do ano/turma do perfil (Ciências da Natureza).
 
@@ -36,7 +33,7 @@ O comportamento corrigido tem duas metades:
 **Detalhes Técnicos:**
 - URL: `/planos-de-aula-por-areas-de-conhecimento/teaching_plan_contents?knowledge_area_ids=1&start_date=<hoje>&end_date=<hoje>`
 - Asserção: `response.status()` igual a `422` e `(await response.json()).error` igual à mensagem
-- Sem o conserto a resposta é a página de exceção do Rails (`500`), que é o defeito do relato
+- A página de exceção do Rails (`500`) reprova o cenário
 
 #### CT-02: pedido de objetivos sem turma é recusado com mensagem
 - **Dado que** existe sessão autenticada
@@ -67,7 +64,7 @@ O comportamento corrigido tem duas metades:
 - Seletores: `#knowledge_area_lesson_plan_lesson_plan_attributes_classroom_id` (campo escondido), `#copy-from-teaching-plan-link`, `#flash-messages`
 - Requisições: coletadas com `page.on('request')` filtrando a URL `teaching_plan_contents`
 - Asserção: `#flash-messages .alert-danger` com o texto da turma e a lista de requisições vazia
-- Sem o conserto o clique dispara o pedido, a resposta é `500` e a tela não mostra nada
+- Um pedido à rota de cópia, ou a faixa de avisos vazia, reprova o cenário
 
 #### CT-05: com a turma vazia, o link de objetivos avisa e não chama o servidor
 - **Dado que** o formulário abre com a turma do perfil
@@ -108,4 +105,4 @@ Contadores: 4 critérios, 6 cenários, 0 lacunas declaradas, 0 cenários sem cri
 | --- | --- | --- |
 | O estado "turma vazia" não é alcançável por clique: a turma do perfil existe, e o `Select2ClassroomInput` marca o campo como `readonly` quando `user.current_classroom` está preenchido | O cenário esvazia o campo escondido que o formulário envia, que é o valor que o pedido de cópia usa (`$classroom.val()` em `createCopyEventListener`) | `app/inputs/select2_classroom_input.rb:6-11`, `app/assets/javascripts/views/knowledge_area_lesson_plans/form.js` (`validateClassroom` e `createCopyEventListener`) |
 | A tela com turma vazia ainda mostra "6º Ano 1 - M" no select2 desabilitado, porque só o campo escondido é esvaziado | Aceito: o oráculo é a mensagem na faixa de avisos e a ausência de requisição, não o rótulo do select2 | mesma evidência acima |
-| A cópia com turma válida na base demo devolve lista vazia (não existe plano de ensino da série 1 do 6º ano em 2026 com conteúdos) | O CT-06 aceita os dois desfechos do caminho de sucesso (lista preenchida ou aviso de "não existem registros"), e o oráculo que separa o defeito do conserto é o status `200` da requisição | consulta em `knowledge_area_teaching_plans` do tenant demo do run: nenhum registro com `unity_id=1`, `grade_id=1`, `year=2026` |
+| A cópia com turma válida na base demo devolve lista vazia (não existe plano de ensino da série 1 do 6º ano em 2026 com conteúdos) | O CT-06 aceita os dois desfechos do caminho de sucesso (lista preenchida ou aviso de "não existem registros"), e o oráculo é o status `200` da requisição | consulta em `knowledge_area_teaching_plans` do tenant demo do run: nenhum registro com `unity_id=1`, `grade_id=1`, `year=2026` |

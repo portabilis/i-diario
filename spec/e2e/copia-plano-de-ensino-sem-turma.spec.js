@@ -2,14 +2,12 @@ const { test, expect } = require('@playwright/test');
 
 // Oráculo: a resposta das duas rotas de cópia do plano de ensino (status e corpo JSON) e o texto
 // que a tela mostra depois do clique. A cópia monta o resultado a partir da turma
-// (`KnowledgeAreaTeachingPlanContentsFetcher#base_query` chama `@classroom.unity_id`), então sem
-// turma o pedido estourava NoMethodError e a resposta era a página de exceção do Rails (500), com
-// a tela sem nenhuma mensagem: o `$.getJSON` do formulário só tinha `.done`.
-// Com o conserto o servidor recusa com 422 e a mensagem da turma, e o formulário recusa o clique
-// antes de sair.
+// (`KnowledgeAreaTeachingPlanContentsFetcher#base_query` chama `@classroom.unity_id`), então o
+// servidor recusa o pedido sem turma válida com 422 e a mensagem da turma, e o formulário recusa o
+// clique antes de pedir a cópia.
 //
 // A turma do perfil do `.env.e2e` é fixa e o campo Turma sai desabilitado quando ela existe
-// (`Select2ClassroomInput`), então o estado "sem turma" do relato não é alcançável por clique: os
+// (`Select2ClassroomInput`), então o estado "sem turma" não é alcançável por clique: os
 // cenários de tela esvaziam o campo escondido que o formulário envia, que é o valor que o pedido
 // de cópia lê.
 
@@ -61,8 +59,8 @@ async function abrirFormulario(page) {
   await expect(page.locator(LINK_CONTEUDOS)).toBeVisible();
 }
 
-// O estado do relato: o formulário é montado com a turma no campo escondido, e o clique usa o que
-// está nele. Esvaziar o campo é o que a sessão sem turma corrente mandava no pedido.
+// O formulário é montado com a turma no campo escondido, e o clique usa o que está nele: esvaziar
+// o campo reproduz o pedido de uma sessão sem turma corrente.
 async function esvaziarTurma(page) {
   await page.evaluate((seletor) => {
     document.querySelector(seletor).value = '';
