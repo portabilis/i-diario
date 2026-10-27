@@ -199,7 +199,7 @@ class KnowledgeAreaLessonPlansController < ApplicationController
   private
 
   # As duas cópias do plano de ensino leem a unidade e as etapas pela turma; sem turma o fetcher
-  # estoura NoMethodError. A recusa fica aqui porque todo caminho da cópia passa por esta action.
+  # estoura NoMethodError. A recusa fica aqui porque todo caminho da cópia passa por este filtro.
   def require_teaching_plan_classroom
     @classroom = Classroom.find_by(id: params[:classroom_id]) if params[:classroom_id].present?
     return if @classroom
