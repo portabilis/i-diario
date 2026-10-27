@@ -130,7 +130,7 @@ RSpec.describe User, type: :model do
       # A outra requisição grava a permissão depois que esta já leu a associação: a consulta do
       # find_or_create_by não enxerga a linha e o INSERT esbarra no índice único (user_id, feature).
       user.permissions.to_a
-      UserPermission.create!(user_id: user.id, feature: feature, permission: Permissions::DENIED)
+      UserPermission.create!(user_id: user.id, feature: feature, permission: Permissions::CHANGE)
 
       allow(user.permissions).to receive(:find_by).and_wrap_original do |original, *args|
         args.first == { feature: feature } ? nil : original.call(*args)
@@ -141,10 +141,13 @@ RSpec.describe User, type: :model do
       expect { user.build_permissions! }.not_to raise_error
     end
 
-    it 'keeps a single permission for the feature' do
+    it 'keeps the permission created by the other request' do
       user.build_permissions!
 
-      expect(UserPermission.where(user_id: user.id, feature: feature).count).to eq(1)
+      permissions = UserPermission.where(user_id: user.id, feature: feature)
+
+      expect(permissions.count).to eq(1)
+      expect(permissions.first.permission).to eq(Permissions::CHANGE)
     end
 
     it 'loads every feature, including the one created by the other request' do
