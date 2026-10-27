@@ -98,14 +98,14 @@ class User < ApplicationRecord
 
   def build_permissions!
     existing_features = permissions.to_a.pluck(:feature).to_set
+    missing_features = Features.list.reject { |feature| existing_features.include?(feature) }
 
-    Features.list.each do |feature|
-      next if existing_features.include?(feature)
+    return if missing_features.empty?
 
-      permissions.find_or_create_by(feature: feature) do |p|
-        p.permission = Permissions::DENIED
-      end
-    end
+    missing_features.each { |feature| create_missing_permission(feature) }
+
+    # A permissão gravada por outra requisição não entra no alvo já carregado da associação
+    permissions.reset
   end
 
   def self.current=(user)
@@ -529,5 +529,18 @@ class User < ApplicationRecord
 
   def validate_student_presence
     errors.add(:student, :blank) if student.blank?
+  end
+
+  # Duas requisições para o mesmo usuário podem não achar a permissão e tentar criá-la ao mesmo tempo:
+  # a segunda esbarra no índice único (user_id, feature) e a permissão que a primeira gravou é a que vale.
+  # O savepoint impede que a violação aborte uma transação externa à requisição.
+  def create_missing_permission(feature)
+    UserPermission.transaction(requires_new: true) do
+      permissions.find_or_create_by(feature: feature) do |permission|
+        permission.permission = Permissions::DENIED
+      end
+    end
+  rescue ActiveRecord::RecordNotUnique
+    nil
   end
 end
