@@ -345,7 +345,10 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def require_specific_teacher
-    return unless current_teacher_discipline_classroom.allow_absence_by_discipline.zero?
+    # Administrador pode ter a turma no perfil sem vínculo de professor com ela, e o vínculo
+    # sincronizado aceita NULL em allow_absence_by_discipline: os dois casos contam como 0
+    allow_absence_by_discipline = current_teacher_discipline_classroom.try(:allow_absence_by_discipline)
+    return unless allow_absence_by_discipline.to_i.zero?
 
     flash[:alert] = t('errors.general.require_specific_teacher')
 
