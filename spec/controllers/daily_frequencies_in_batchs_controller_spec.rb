@@ -215,6 +215,12 @@ RSpec.describe DailyFrequenciesInBatchsController, type: :controller do
       expect_period_warning
     end
 
+    it 'warns about the period when only the end date is given' do
+      expect(Honeybadger).not_to receive(:notify)
+      get_multiple(end_date: '05/06/2026')
+      expect_period_warning
+    end
+
     it 'warns about the period when a date does not exist' do
       expect(Honeybadger).not_to receive(:notify)
       get_multiple(start_date: '01/06/2026', end_date: '31/06/2026')
