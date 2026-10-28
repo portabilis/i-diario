@@ -140,7 +140,11 @@ class ConceptualExamsInBatchsController < ApplicationController
   def destroy_multiple
     conceptual_exams_destroyer = ConceptualExamsInBatchs::DestroyMultiple.new(params)
 
-    if conceptual_exams_destroyer.call!
+    destroyed = conceptual_exams_destroyer.call!
+
+    if destroyed && conceptual_exams_destroyer.nothing_destroyed?
+      flash[:warning] = t('conceptual_exams_in_batchs.messages.destroy_nothing')
+    elsif destroyed
       flash[:success] = t('conceptual_exams_in_batchs.messages.destroy_success')
     else
       flash[:error] = t('conceptual_exams_in_batchs.messages.destroy_error')

@@ -7,6 +7,8 @@ module ConceptualExamsInBatchs
     end
 
     def call!
+      @nothing_destroyed = true
+
       conceptual_exams = ConceptualExam.where(step_number: conceptual_exam_params[:step_number],
                                               classroom_id: conceptual_exam_params[:classroom_id])
 
@@ -21,6 +23,10 @@ module ConceptualExamsInBatchs
       true
     end
 
+    def nothing_destroyed?
+      @nothing_destroyed
+    end
+
     private
 
     def destroy_discipline_values(conceptual_exam)
@@ -30,6 +36,7 @@ module ConceptualExamsInBatchs
       return if conceptual_exam_value.nil?
 
       conceptual_exam_value.destroy!
+      @nothing_destroyed = false
 
       return if ConceptualExamValue.by_conceptual_exam_id(conceptual_exam.id).exists?
 

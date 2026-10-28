@@ -103,6 +103,40 @@ RSpec.describe ConceptualExamsInBatchs::DestroyMultiple, type: :service do
 
         expect(ConceptualExam.exists?(exam_both_disciplines.id)).to be(true)
       end
+
+      it 'reports that values were destroyed' do
+        service.call!
+
+        expect(service.nothing_destroyed?).to be(false)
+      end
+    end
+
+    context 'when the discipline has no values left in the step' do
+      before do
+        described_class.new(service.params).call!
+      end
+
+      it 'reports that nothing was destroyed' do
+        service.call!
+
+        expect(service.nothing_destroyed?).to be(true)
+      end
+
+      it 'keeps the values of the other discipline' do
+        expect { service.call! }.not_to change(ConceptualExamValue, :count)
+      end
+    end
+
+    context 'when the step has no records' do
+      before do
+        ConceptualExam.where(classroom_id: classroom.id).destroy_all
+      end
+
+      it 'reports that nothing was destroyed' do
+        service.call!
+
+        expect(service.nothing_destroyed?).to be(true)
+      end
     end
   end
 end
