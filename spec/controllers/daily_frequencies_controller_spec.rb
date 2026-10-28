@@ -193,6 +193,81 @@ RSpec.describe DailyFrequenciesController, type: :controller do
     end
   end
 
+  describe 'POST #create_or_update_multiple' do
+    let(:student) { create(:student) }
+    let!(:student_enrollment_classroom) do
+      create(:student_enrollment_classroom, classrooms_grade: classrooms_grade, student_enrollment: create(:student_enrollment, student: student))
+    end
+
+    def multiple_params(target_classroom)
+      {
+        locale: 'pt-BR',
+        daily_frequency: {
+          classroom_id: target_classroom.id,
+          unity_id: unity.id,
+          discipline_id: discipline.id,
+          frequency_date: Date.current.to_s,
+          period: 1,
+          daily_frequencies: {
+            '0' => {
+              class_number: '1',
+              students_attributes: {
+                '0' => { student_id: student.id, present: '1' }
+              }
+            }
+          }
+        }
+      }
+    end
+
+    before do
+      allow(UniqueDailyFrequencyStudentsCreator).to receive(:call_worker)
+      allow(AutomaticAbsencePostingEnqueuer).to receive(:call)
+      # O stub de `authorize` do arquivo deixaria a policy da tela de fora deste describe
+      allow(controller).to receive(:authorize).and_call_original
+      create(:role_permission, role: user_role.role, feature: 'daily_frequencies', permission: Permissions::CHANGE)
+    end
+
+    context 'when the current teacher is linked to the classroom' do
+      it 'writes the daily frequency and redirects to the edit page' do
+        expect do
+          post :create_or_update_multiple, params: multiple_params(classroom)
+        end.to change { DailyFrequency.where(classroom_id: classroom.id).count }.by(1)
+
+        expect(response).to redirect_to /#{edit_multiple_daily_frequencies_path}/
+      end
+    end
+
+    # A turma vem da requisição: sem o alcance, o professor grava frequência em qualquer turma
+    context 'when the current teacher has no link to the classroom' do
+      let(:other_classroom) do
+        create(:classroom, :with_classroom_trimester_steps, unity: unity, school_calendar: school_calendar)
+      end
+
+      it 'denies the write and redirects to the home page' do
+        expect do
+          post :create_or_update_multiple, params: multiple_params(other_classroom)
+        end.not_to change { DailyFrequency.where(classroom_id: other_classroom.id).count }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+      end
+    end
+    # A policy da tela é conferida de verdade aqui: alcançar a turma não basta sem a permissão
+    context 'when the role has no permission on daily frequencies' do
+      it 'denies the write and redirects to the home page' do
+        user_role.role.permissions.where(feature: 'daily_frequencies').delete_all
+
+        expect do
+          post :create_or_update_multiple, params: multiple_params(classroom)
+        end.not_to change { DailyFrequency.where(classroom_id: classroom.id).count }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.default'))
+      end
+    end
+  end
+
   describe 'GET #edit_multiple' do
     before do
       allow(controller).to receive(:discipline_classroom_grade_ids).and_return([1, 2, classrooms_grade.grade_id])

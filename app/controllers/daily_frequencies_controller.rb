@@ -1,4 +1,5 @@
 class DailyFrequenciesController < ApplicationController
+  include ClassroomReach
   include MissingAbsenceJustificationHandling
 
   before_action :require_current_classroom
@@ -186,6 +187,8 @@ class DailyFrequenciesController < ApplicationController
   end
 
   def create_or_update_multiple
+    authorize DailyFrequency
+    authorize_classroom_reach(daily_frequency_params[:classroom_id])
     students_without_absence_justification = []
 
     begin
