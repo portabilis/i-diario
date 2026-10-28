@@ -1,5 +1,6 @@
 pt-BR:
   daily_frequencies:
+    students_without_absence_justification: "A justificativa de falta dos alunos a seguir foi excluída antes do salvamento, e a falta foi registrada como não justificada: %{students}."
     edit_multiple:
       destroy: "Excluir"
       confirm: "Essa operação irá excluir este registro do diário de frequência. Você tem certeza?"
@@ -12,6 +13,7 @@ pt-BR:
       print: "Imprimir"
       by_month: "Por mês"
       by_step: "Por etapa"
+      by_step_without_step: "Por etapa (a data não pertence a nenhuma etapa do calendário)"
       back: "Voltar"
       save: "Salvar"
     create_or_update_multiple:

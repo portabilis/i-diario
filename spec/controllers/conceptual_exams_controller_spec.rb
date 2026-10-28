@@ -262,9 +262,9 @@ RSpec.describe ConceptualExamsController, type: :controller do
         end
       end
 
-      def expect_denied
+      def expect_denied(message = I18n.t('pundit.default'))
         expect(response).to redirect_to(root_path)
-        expect(flash[:error]).to eq(I18n.t('pundit.default'))
+        expect(flash[:error]).to eq(message)
       end
 
       context 'when the current teacher has no link to the classroom' do
@@ -281,32 +281,32 @@ RSpec.describe ConceptualExamsController, type: :controller do
         it 'denies edit' do
           get :edit, params: { locale: 'pt-BR', id: conceptual_exam.id }
 
-          expect_denied
+          expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
         end
 
         it 'denies show' do
           get :show, params: { locale: 'pt-BR', id: conceptual_exam.id }
 
-          expect_denied
+          expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
         end
 
         it 'denies history' do
           get :history, params: { locale: 'pt-BR', id: conceptual_exam.id }
 
-          expect_denied
+          expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
         end
 
         it 'denies update and keeps the values' do
           update_values('0' => { id: owner_value.id, discipline_id: owner_discipline.id, value: '3' })
 
-          expect_denied
+          expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
           expect(owner_value.reload.value).to eq(8)
         end
 
         it 'denies destroy and keeps the values' do
           delete :destroy, params: { locale: 'pt-BR', id: conceptual_exam.id }
 
-          expect_denied
+          expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
           expect(owner_value.reload).to be_persisted
         end
       end

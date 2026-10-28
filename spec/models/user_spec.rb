@@ -90,12 +90,70 @@ RSpec.describe User, type: :model do
 
   describe '#update_tracked_fields!' do
     it 'for every login it will log the user ip' do
-      ip = '127.0.0.1'
-      request = double(remote_ip: ip).as_null_object
+      user = create(:user)
+      request = double(remote_ip: '10.0.0.7').as_null_object
 
-      expect(subject.logins).to receive(:create!).with(sign_in_ip: ip)
+      expect { user.update_tracked_fields!(request) }.to change { user.logins.count }.by(1)
+      expect(user.logins.last.sign_in_ip).to eq('10.0.0.7')
+    end
+  end
 
-      subject.update_tracked_fields!(request)
+  describe '#build_permissions!' do
+    let(:user) { create(:user) }
+    let(:feature) { Features.list.first }
+
+    it 'creates a denied permission for each missing feature' do
+      user.build_permissions!
+
+      expect(user.permissions.map(&:feature)).to match_array(Features.list)
+      expect(user.permissions.map(&:permission).uniq).to eq([Permissions::DENIED])
+    end
+
+    it 'does not duplicate an existing permission' do
+      UserPermission.create!(user_id: user.id, feature: feature, permission: Permissions::CHANGE)
+
+      user.build_permissions!
+      user.build_permissions!
+
+      permissions = UserPermission.where(user_id: user.id, feature: feature)
+
+      expect(permissions.count).to eq(1)
+      expect(permissions.first.permission).to eq(Permissions::CHANGE)
+    end
+  end
+
+  describe '#build_permissions! when another request creates the same permission first' do
+    let(:user) { create(:user) }
+    let(:feature) { Features.list.first }
+
+    before do
+      # A outra requisição grava a permissão depois que esta já leu a associação: a consulta do
+      # find_or_create_by não enxerga a linha e o INSERT esbarra no índice único (user_id, feature).
+      user.permissions.to_a
+      UserPermission.create!(user_id: user.id, feature: feature, permission: Permissions::CHANGE)
+
+      allow(user.permissions).to receive(:find_by).and_wrap_original do |original, *args|
+        args.first == { feature: feature } ? nil : original.call(*args)
+      end
+    end
+
+    it 'does not raise' do
+      expect { user.build_permissions! }.not_to raise_error
+    end
+
+    it 'keeps the permission created by the other request' do
+      user.build_permissions!
+
+      permissions = UserPermission.where(user_id: user.id, feature: feature)
+
+      expect(permissions.count).to eq(1)
+      expect(permissions.first.permission).to eq(Permissions::CHANGE)
+    end
+
+    it 'loads every feature, including the one created by the other request' do
+      user.build_permissions!
+
+      expect(user.permissions.map(&:feature)).to match_array(Features.list)
     end
   end
 

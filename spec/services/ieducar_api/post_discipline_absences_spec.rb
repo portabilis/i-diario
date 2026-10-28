@@ -161,7 +161,7 @@ RSpec.describe IeducarApi::PostDisciplineAbsences, type: :service do
     end
 
     context 'when the i-Educar fails to save the absences (500)' do
-      it 'preserves the database message so the worker can retry a duplicate key' do
+      it 'raises NetworkException keeping the remote message, without paging' do
         allow(RestClient::Request).to receive(:execute).and_raise(
           http_error(
             RestClient::InternalServerError, 500,
@@ -170,11 +170,11 @@ RSpec.describe IeducarApi::PostDisciplineAbsences, type: :service do
             'constraint \\"falta_componente_curricular_pkey\\")"}'
           )
         )
-        allow(Honeybadger).to receive(:notify)
+        expect(Honeybadger).not_to receive(:notify)
 
         expect {
           service.send_post(params)
-        }.to raise_error(IeducarApi::Base::GenericError) { |error|
+        }.to raise_error(IeducarApi::Base::NetworkException) { |error|
           expect(
             Ieducar::SendPostWorker::RETRY_ERRORS.any? { |retry_error| error.message.include?(retry_error) }
           ).to eq(true)

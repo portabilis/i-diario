@@ -12,7 +12,7 @@ class DisciplineContentRecordsController < ApplicationController
   before_action :allow_class_number, only: [:index, :new, :edit, :show]
 
   def index
-    params[:filter] ||= {}
+    normalize_filter_param
     author_type = PlansAuthors::MY_PLANS if params[:filter].empty?
     author_type ||= (params[:filter] || []).delete(:by_author)
 

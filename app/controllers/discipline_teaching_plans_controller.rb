@@ -12,7 +12,7 @@ class DisciplineTeachingPlansController < ApplicationController
   before_action :require_allows_copy_experience_fields_in_lesson_plans, only: [:new, :edit]
 
   def index
-    params[:filter] ||= {}
+    normalize_filter_param
     author_type = PlansAuthors::MY_PLANS if params[:filter].blank?
     author_type ||= (params[:filter] || []).delete(:by_author)
 

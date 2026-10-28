@@ -108,7 +108,7 @@ RSpec.describe StudentEnrollmentClassroomSynchronizer, type: :service do
       call_count = 0
       allow_any_instance_of(StudentEnrollmentClassroom).to receive(:save!) do
         call_count += 1
-        raise ActiveRecord::RecordNotUnique, 'index_student_enrollment_classrooms_on_multiple_columns'
+        raise ActiveRecord::RecordNotUnique, 'index_student_enrollment_classrooms_on_api_code_unique'
       end
 
       expect { synchronizer.synchronize! }.not_to raise_error
@@ -139,26 +139,11 @@ RSpec.describe StudentEnrollmentClassroomSynchronizer, type: :service do
     end
   end
 
-  describe 'batch with a stale copy of an enrollment' do
+  describe 'batch with an enrollment that keeps colliding' do
     let(:classroom) { create(:classroom) }
     let(:grade) { create(:grade) }
     let!(:classrooms_grade) { create(:classrooms_grade, classroom: classroom, grade: grade) }
     let(:student_enrollment) { create(:student_enrollment) }
-    let(:copy_attributes) do
-      {
-        api_code: '245671',
-        student_enrollment: student_enrollment,
-        classrooms_grade: classrooms_grade,
-        joined_at: '2025-03-20',
-        changed_at: '2025-01-01'
-      }
-    end
-    # As duas cópias da mesma enturmação: a busca por api_code devolve a de saída vazia, e dar a
-    # ela a saída que a outra já tem colide em index_student_enrollment_classrooms_on_multiple_columns.
-    let!(:stale_copy) { create(:student_enrollment_classroom, copy_attributes.merge(left_at: '')) }
-    let!(:current_copy) do
-      create(:student_enrollment_classroom, copy_attributes.merge(left_at: '2025-03-24', changed_at: '2025-12-01'))
-    end
 
     let(:synchronizer) do
       StudentEnrollmentClassroomSynchronizer.new(
@@ -194,6 +179,13 @@ RSpec.describe StudentEnrollmentClassroomSynchronizer, type: :service do
         'enturmacoes' => [enrollment_record(245_671, '2025-03-24'), enrollment_record(245_699, '')]
       )
       allow(Honeybadger).to receive(:notify)
+      allow_any_instance_of(StudentEnrollmentClassroom).to receive(:save!).and_wrap_original do |original, *args|
+        if original.receiver.api_code.to_s == '245671'
+          raise ActiveRecord::RecordNotUnique, 'index_student_enrollment_classrooms_on_api_code_unique'
+        end
+
+        original.call(*args)
+      end
       RemoveDailyNoteStudentsWorker.jobs.clear
     end
 
@@ -204,9 +196,8 @@ RSpec.describe StudentEnrollmentClassroomSynchronizer, type: :service do
         an_instance_of(ActiveRecord::RecordNotUnique),
         context: hash_including(api_code: 245_671, entity_id: 7)
       )
+      expect(StudentEnrollmentClassroom.with_discarded.where(api_code: '245671')).to be_empty
       expect(StudentEnrollmentClassroom.with_discarded.where(api_code: '245699').count).to eq(1)
-      expect(stale_copy.reload.left_at).to eq('')
-      expect(current_copy.reload.left_at).to eq('2025-03-24')
     end
 
     it 'enqueues the note cleanup only for the enrollment that was saved' do

@@ -13,8 +13,7 @@ RSpec.describe IeducarApi::PostGeneralAbsences, type: :service do
   let(:params) { { etapa: 1, turma_id: '4502', aluno_id: '1234', faltas: 7 } }
 
   # Usa as subclasses concretas do rest-client: a classe pai devolveria "ExceptionWithResponse" em
-  # `message`, enquanto produção levanta "500 Internal Server Error" — texto do qual o
-  # Ieducar::SendPostWorker depende para classificar o erro.
+  # `message`, enquanto produção levanta "500 Internal Server Error".
   def http_error(error_class, status, body)
     error_class.new(double(code: status, body: body), status)
   end
@@ -292,13 +291,13 @@ RSpec.describe IeducarApi::PostGeneralAbsences, type: :service do
             'constraint \\"falta_geral_pkey\\")"}'
           )
         )
-        expect(Honeybadger).to receive(:notify)
+        expect(Honeybadger).not_to receive(:notify)
 
         raised = nil
 
         begin
           service.send_post(params)
-        rescue IeducarApi::Base::GenericError => error
+        rescue IeducarApi::Base::NetworkException => error
           raised = error
         end
 
@@ -312,11 +311,11 @@ RSpec.describe IeducarApi::PostGeneralAbsences, type: :service do
         allow(RestClient::Request).to receive(:execute).and_raise(
           http_error(RestClient::InternalServerError, 500, '<html>Server Error</html>')
         )
-        expect(Honeybadger).to receive(:notify)
+        expect(Honeybadger).not_to receive(:notify)
 
         expect {
           service.send_post(params)
-        }.to raise_error(IeducarApi::Base::GenericError, '500 Internal Server Error')
+        }.to raise_error(IeducarApi::Base::NetworkException, '500 Internal Server Error')
       end
     end
 

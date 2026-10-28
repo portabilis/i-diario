@@ -149,6 +149,18 @@ class Discipline < ApplicationRecord
       end.flatten
   end
 
+  # Na área de conhecimento que agrupa descritores, a agrupadora e os descritores aparecem na tela
+  # como uma disciplina só (o nome da área), e o registro pode estar gravado em qualquer uma delas
+  def self.ids_with_grouped_area(discipline_ids)
+    grouped_knowledge_area_ids = joins(:knowledge_area)
+                                 .where(id: discipline_ids, knowledge_areas: { group_descriptors: true })
+                                 .select(:knowledge_area_id)
+
+    where(id: discipline_ids)
+      .or(where(knowledge_area_id: grouped_knowledge_area_ids))
+      .pluck(:id)
+  end
+
   private
 
   def self.by_unity_year(unity_id, year)

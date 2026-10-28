@@ -52,7 +52,7 @@
 </template>
 
 <script>
-import axios from 'axios'
+import http from '../lib/http'
 import { EventBus  } from "../packs/event-bus.js"
 
 export default {
@@ -111,7 +111,7 @@ export default {
       this.teacherProfileHasBeenSelected()
 
       if (schoolYear) {
-        await axios
+        await http
           .get(this.route(schoolYear))
           .then(({ data }) => {
             this.options = data.teacher_profiles

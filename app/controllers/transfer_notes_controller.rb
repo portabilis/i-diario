@@ -1,4 +1,6 @@
 class TransferNotesController < ApplicationController
+  include ClassroomReach
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -59,7 +61,7 @@ class TransferNotesController < ApplicationController
 
   def edit
     @transfer_note = TransferNote.find(params[:id]).localized
-    @transfer_note.step_id = steps_fetcher.step(@transfer_note.step_number).try(:id)
+    @transfer_note.step_id = @transfer_note.step.try(:id)
     @transfer_note_students = @transfer_note.daily_note_students.ordered
 
     set_options_by_user
@@ -71,7 +73,7 @@ class TransferNotesController < ApplicationController
   def update
     @transfer_note = TransferNote.find(params[:id]).localized
     @transfer_note.current_user = current_user
-    @transfer_note.step_id = steps_fetcher.step(@transfer_note.step_number).try(:id)
+    @transfer_note.step_id = @transfer_note.step.try(:id)
     @transfer_note.assign_attributes(resource_params.to_unsafe_h.slice(:daily_note_students_attributes))
 
     authorize @transfer_note
@@ -90,7 +92,14 @@ class TransferNotesController < ApplicationController
   def current_notes
     return unless params[:step_id].present? && params[:student_id].present? && params[:recorded_at].present?
 
+    authorize(TransferNote, :index?)
+    authorize_classroom_reach(params[:classroom_id])
+
     step = step_from_params
+
+    return render(json: { error: t('errors.general.step_not_in_classroom_calendar') },
+                  status: :unprocessable_entity) if step.blank?
+
     end_date = step.end_at > params[:recorded_at].to_date ? params[:recorded_at].to_date : step.end_at
     avaliations = Avaliation.by_classroom_id(params[:classroom_id])
                             .by_discipline_id(params[:discipline_id])
@@ -201,10 +210,6 @@ class TransferNotesController < ApplicationController
         :active
       ]
     )
-  end
-
-  def steps_fetcher
-    @steps_fetcher ||= StepsFetcher.new(current_user_classroom)
   end
 
   def students

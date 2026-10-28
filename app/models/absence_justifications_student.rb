@@ -11,6 +11,10 @@ class AbsenceJustificationsStudent < ApplicationRecord
 
   default_scope -> { kept }
 
+  # Vigente é o vínculo não descartado (default_scope do próprio model) cuja justificativa também
+  # não foi descartada. A subquery passa pelo default_scope kept de AbsenceJustification.
+  scope :with_kept_absence_justification, -> { where(absence_justification_id: AbsenceJustification.select(:id)) }
+
   private
 
   def justify_old_absences

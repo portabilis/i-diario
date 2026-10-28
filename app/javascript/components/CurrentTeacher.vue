@@ -28,7 +28,7 @@
 </template>
 
 <script>
-import axios from 'axios'
+import http from '../lib/http'
 import _ from 'lodash'
 import { EventBus  } from "../packs/event-bus.js"
 
@@ -114,7 +114,7 @@ export default {
       this.teacherHasBeenSelected(this.selected)
 
       if (classroom) {
-        await axios.get(this.route(classroom))
+        await http.get(this.route(classroom))
           .then(({ data }) => {
             this.options = data.teachers
 

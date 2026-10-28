@@ -3,6 +3,5 @@ FactoryGirl.define do
     association :system_notification
     association :user
     read false
-    read_at nil
   end
 end

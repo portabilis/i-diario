@@ -9,7 +9,7 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
   before_action :require_current_classroom, only: [:index, :new, :create, :edit, :update]
 
   def index
-    params[:filter] ||= {}
+    normalize_filter_param
     author_type = PlansAuthors::MY_PLANS if params[:filter].empty?
     author_type ||= (params[:filter] || []).delete(:by_author)
 
