@@ -2,13 +2,13 @@ const { test, expect } = require('@playwright/test');
 
 // Oráculo: a resposta e a tela que o navegador recebe. O período da frequência em lote chega pela
 // URL, e quem abre a tela por link direto, favorito, recarregamento ou pelo link do e-mail de
-// confirmação pode chegar sem ele, ou com uma data que não existe no calendário. Com o defeito a
-// conversão da data estoura na montagem da tela e a resposta é a página de exceção do Rails, sem
-// formulário; com o conserto a navegação termina no formulário da frequência em lote, com o aviso
-// de que o período precisa ser informado.
+// confirmação pode chegar sem ele. Com o defeito a conversão da data estoura na montagem da tela e a
+// resposta é a página de exceção do Rails, sem formulário; com o conserto a navegação termina no
+// formulário da frequência em lote, com o aviso de que o período precisa ser informado.
 //
 // O cenário não passa pelo formulário de escolha: navega direto para a rota que monta a tabela,
-// que é por onde o link sem o período chega.
+// que é por onde o link sem o período chega. As variantes do período (só uma das datas, data
+// inexistente) são ramos do controller e ficam no spec do controller.
 
 const TELA_DO_FORMULARIO = '/frequencia-em-lote/novo';
 const TELA_DO_PERIODO = '/frequencia-em-lote/create_or_update_multiple';
@@ -17,9 +17,6 @@ const AVISO_DO_PERIODO = 'Informe uma data inicial e uma data final válidas par
 // Dia letivo da turma do perfil na base de demonstração: segunda-feira, dentro da terceira etapa
 // do calendário do ano letivo e com frequência já gravada.
 const DIA_LETIVO = '17/08/2026';
-
-// Data que não existe no calendário: junho não tem dia 31.
-const DIA_INEXISTENTE = '31/06/2026';
 
 // A turma e a disciplina saem do próprio formulário, que abre com o perfil da sessão nos campos
 // ocultos do select2: o cenário não depende de id fixo da base de demonstração. A leitura é feita
@@ -70,22 +67,10 @@ test.describe('frequência em lote aberta sem o período', () => {
 
     await esperarFormularioComAviso(page);
   });
-
-  test('CT-02: só com a data inicial volta ao formulário com o aviso do período', async ({ page }) => {
-    await abrirComPeriodo(page, { start_date: DIA_LETIVO });
-
-    await esperarFormularioComAviso(page);
-  });
-
-  test('CT-03: com data inexistente volta ao formulário com o aviso do período', async ({ page }) => {
-    await abrirComPeriodo(page, { start_date: DIA_LETIVO, end_date: DIA_INEXISTENTE });
-
-    await esperarFormularioComAviso(page);
-  });
 });
 
 test.describe('frequência em lote com período válido', () => {
-  test('CT-04: a tela de lançamento abre com a tabela da turma e sem aviso do período', async ({ page }) => {
+  test('CT-02: a tela de lançamento abre com a tabela da turma e sem aviso do período', async ({ page }) => {
     await abrirComPeriodo(page, { start_date: DIA_LETIVO, end_date: DIA_LETIVO });
 
     await expect(page).toHaveURL(new RegExp(`${TELA_DO_PERIODO}\\?`));
