@@ -142,4 +142,53 @@ RSpec.describe ConceptualExamHelper, type: :helper do
       expect(second_call.object_id).to eq(first_call.object_id)
     end
   end
+
+  describe '#first_conceptual_exam_by_params' do
+    let(:entity) { Entity.find_by(domain: 'test.host') }
+    let(:classroom) { create(:classroom, :with_classroom_trimester_steps) }
+    let(:student) { create(:student) }
+    let(:teacher) { create(:teacher) }
+    let(:current_discipline) { create(:discipline) }
+    let(:other_discipline) { create(:discipline) }
+
+    around(:each) { |example| entity.using_connection { example.run } }
+
+    before do
+      create(:teacher_discipline_classroom, classroom: classroom, teacher: teacher, discipline: current_discipline)
+      create(:teacher_discipline_classroom, classroom: classroom, teacher: teacher, discipline: other_discipline)
+    end
+
+    def create_conceptual_exam(discipline, exam_student: student)
+      exam = build(:conceptual_exam, :with_student_enrollment_classroom, classroom: classroom, student: exam_student,
+                                                                         teacher_id: teacher.id)
+      exam.conceptual_exam_values.build(discipline: discipline, value: 8)
+      exam.save!
+      exam
+    end
+
+    context 'when the classroom has a record in the step with the given discipline' do
+      it 'returns the record of the given discipline' do
+        exam = create_conceptual_exam(current_discipline)
+
+        expect(helper.first_conceptual_exam_by_params(exam, current_discipline.id)).to eq(exam)
+      end
+
+      it 'prefers it over an earlier record of the classroom in the step' do
+        earlier_exam = create_conceptual_exam(other_discipline)
+        exam = create_conceptual_exam(current_discipline, exam_student: create(:student))
+
+        expect(helper.first_conceptual_exam_by_params(earlier_exam, current_discipline.id)).to eq(exam)
+      end
+    end
+
+    # O lançamento é um registro por aluno, turma e etapa, compartilhado pelos professores da turma:
+    # a turma pode ter lançamento na etapa sem nenhum valor na disciplina que o professor leciona.
+    context 'when no record in the step has the given discipline' do
+      it 'returns a record of the classroom in the step' do
+        exam = create_conceptual_exam(other_discipline)
+
+        expect(helper.first_conceptual_exam_by_params(exam, current_discipline.id)).to eq(exam)
+      end
+    end
+  end
 end
