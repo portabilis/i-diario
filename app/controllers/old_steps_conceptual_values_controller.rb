@@ -1,5 +1,5 @@
 class OldStepsConceptualValuesController < ApplicationController
-  include ConceptualExamClassroomReach
+  include ClassroomReach
 
   respond_to :json
 
@@ -19,7 +19,7 @@ class OldStepsConceptualValuesController < ApplicationController
 
   def authorize_conceptual_values_reading
     authorize(ConceptualExam)
-    authorize_conceptual_exam_classroom(params[:classroom_id])
+    authorize_classroom_reach(params[:classroom_id])
   end
 
   def log_unreachable_step(classroom, student)

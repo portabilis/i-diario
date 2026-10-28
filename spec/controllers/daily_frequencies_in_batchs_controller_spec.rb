@@ -364,6 +364,97 @@ RSpec.describe DailyFrequenciesInBatchsController, type: :controller do
       end
     end
 
+    context 'when an absence justification was deleted before saving' do
+      # O nome com metaractere HTML é o que dá poder de falhar à asserção de escape do aviso
+      # (o BootstrapFlashHelper injeta a mensagem com raw).
+      let(:student) { create(:student, name: 'Ana & <Bia>') }
+      let(:other_student) { create(:student) }
+      let(:missing_absence_justification_student_id) do
+        AbsenceJustificationsStudent.unscoped.maximum(:id).to_i + 1
+      end
+      let(:valid_frequency_date) do
+        step_start = StepsFetcher.new(classroom).steps.first.start_at.to_date
+        step_start += 1 until (1..5).cover?(step_start.wday)
+        step_start
+      end
+
+      before do
+        request.headers['Content-Type'] = 'application/json'
+        allow(UniqueDailyFrequencyStudentsCreator).to receive(:call_worker)
+        allow(AutomaticAbsencePostingEnqueuer).to receive(:call)
+      end
+
+      def post_batch(absence_justification_student_id)
+        payload = {
+          start_date: valid_frequency_date.strftime('%d/%m/%Y'),
+          end_date: valid_frequency_date.strftime('%d/%m/%Y'),
+          unity_id: unity.id,
+          classroom_id: classroom.id,
+          discipline_id: discipline.id,
+          frequency_type: FrequencyTypes::BY_DISCIPLINE,
+          period: Periods::MATUTINAL,
+          receive_email_confirmation: false,
+          daily_frequencies: {
+            '0' => {
+              date: valid_frequency_date.strftime('%d/%m/%Y'),
+              class_number: '1',
+              students_attributes: {
+                '0' => {
+                  id: '', daily_frequency_id: '', student_id: student.id,
+                  type_of_teaching: TypesOfTeaching::PRESENTIAL, active: true, dependence: false,
+                  absence_justification_student_id: absence_justification_student_id
+                },
+                '1' => {
+                  id: '', daily_frequency_id: '', student_id: other_student.id,
+                  present: '1', type_of_teaching: TypesOfTeaching::PRESENTIAL, active: true, dependence: false,
+                  absence_justification_student_id: ''
+                }
+              }
+            }
+          }
+        }
+
+        post :create_or_update_multiple, params: { locale: 'pt-BR' }, body: payload.to_json
+      end
+
+      it 'saves the frequency of the whole classroom when no absence justification is sent' do
+        post_batch('')
+
+        expect(JSON.parse(response.body)['success']).to be true
+        expect(DailyFrequencyStudent.where(student_id: [student.id, other_student.id]).count).to eq(2)
+      end
+
+      it 'saves the frequency of the whole classroom' do
+        expect(Honeybadger).not_to receive(:notify)
+
+        post_batch(missing_absence_justification_student_id)
+
+        expect(JSON.parse(response.body)['success']).to be true
+      end
+
+      it 'stores the affected student as an unjustified absence' do
+        post_batch(missing_absence_justification_student_id)
+
+        daily_frequency_student = DailyFrequencyStudent.find_by(student_id: student.id)
+        expect(daily_frequency_student.absence_justification_student_id).to be_nil
+        expect(daily_frequency_student.present).to be false
+      end
+
+      it 'keeps the other students as sent' do
+        post_batch(missing_absence_justification_student_id)
+
+        expect(DailyFrequencyStudent.find_by(student_id: other_student.id).present).to be true
+      end
+
+      it 'warns which students lost the justification' do
+        post_batch(missing_absence_justification_student_id)
+
+        expect(flash[:warning]).to include(ERB::Util.html_escape(student.to_s))
+        expect(flash[:warning]).not_to include(student.to_s)
+        expect(flash[:warning]).not_to include(ERB::Util.html_escape(other_student.to_s))
+      end
+    end
+
     context 'with bulk operations optimization' do
       it 'can process multiple requests efficiently' do
         # Primeira requisição
@@ -689,6 +780,48 @@ RSpec.describe DailyFrequenciesInBatchsController, type: :controller do
         expect(result['0'][:present]).to eq('1')
         expect(result['0'][:active]).to be true
         expect(result['0'][:type_of_teaching]).to eq(1)
+      end
+    end
+
+    describe '#remove_missing_absence_justifications_batch' do
+      it 'keeps the link of a kept absence justification' do
+        justification_id = create(:absence_justifications_student).id
+        daily_frequency_student = build(
+          :daily_frequency_student,
+          student: student,
+          absence_justification_student_id: justification_id
+        )
+
+        result = controller.send(:remove_missing_absence_justifications_batch, [daily_frequency_student])
+
+        expect(result).to eq([])
+        expect(daily_frequency_student.absence_justification_student_id).to eq(justification_id)
+      end
+
+      it 'nullifies the missing link and returns the affected student' do
+        daily_frequency_student = build(
+          :daily_frequency_student,
+          student: student,
+          absence_justification_student_id: AbsenceJustificationsStudent.unscoped.maximum(:id).to_i + 1
+        )
+
+        result = controller.send(:remove_missing_absence_justifications_batch, [daily_frequency_student])
+
+        expect(result).to eq([student.id])
+        expect(daily_frequency_student.absence_justification_student_id).to be_nil
+      end
+
+      it 'ignores the -1 marker' do
+        daily_frequency_student = build(
+          :daily_frequency_student,
+          student: student,
+          absence_justification_student_id: -1
+        )
+
+        result = controller.send(:remove_missing_absence_justifications_batch, [daily_frequency_student])
+
+        expect(result).to eq([])
+        expect(daily_frequency_student.absence_justification_student_id).to eq(-1)
       end
     end
   end
@@ -1017,6 +1150,121 @@ RSpec.describe DailyFrequenciesInBatchsController, type: :controller do
         :check_and_preserve_existing_justifications_batch,
         students_to_save
       )
+    end
+  end
+
+  # A tela da chamada em lote só mostra o menu Imprimir quando todas as frequências do período
+  # já estão gravadas, e a entrada nela exige horário do professor no quadro de aulas da turma
+  describe 'GET #create_or_update_multiple' do
+    render_views
+
+    let(:frequency_date) { Date.parse('2017-02-28') }
+    let(:teacher_discipline_classroom) do
+      TeacherDisciplineClassroom.find_by(
+        classroom: classroom,
+        teacher: current_teacher,
+        discipline: discipline
+      )
+    end
+    let(:classroom_steps) do
+      SchoolCalendarClassroom.find_by(classroom: classroom, school_calendar: school_calendar).classroom_steps
+    end
+
+    def stub_view_assets
+      allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+      allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+    end
+
+    def by_step_print_item
+      Nokogiri::HTML(response.body).css('.dropdown-menu li').find do |item|
+        item.text.strip.start_with?('Por etapa')
+      end
+    end
+
+    def print_params
+      {
+        locale: 'pt-BR',
+        start_date: frequency_date.to_s,
+        end_date: frequency_date.to_s,
+        classroom_id: classroom.id,
+        discipline_id: discipline.id
+      }
+    end
+
+    before do
+      stub_view_assets
+      allow(controller).to receive(:set_number_of_classes).and_call_original
+
+      # Turma, horário e chamada no mesmo período: é o período que casa a data com o quadro de aulas
+      classroom.update!(period: Periods::MATUTINAL)
+      teacher_discipline_classroom.update!(period: Periods::MATUTINAL)
+      lessons_board = create(:lessons_board, classrooms_grade: classrooms_grade, period: Periods::MATUTINAL)
+      lesson = create(:lessons_board_lesson, lessons_board: lessons_board, lesson_number: 1)
+      create(
+        :lessons_board_lesson_weekday,
+        lessons_board_lesson: lesson,
+        teacher_discipline_classroom: teacher_discipline_classroom,
+        weekday: frequency_date.strftime('%A').downcase
+      )
+
+      # O evento com frequência mantém o dia como lançável mesmo quando a data sai das etapas
+      create(
+        :school_calendar_event,
+        school_calendar: school_calendar,
+        coverage: EventCoverageType::BY_CLASSROOM,
+        event_type: EventTypes::EXTRA_SCHOOL,
+        grade: classroom.classrooms_grades.first.grade,
+        course: classroom.classrooms_grades.first.grade.course,
+        classroom: classroom,
+        discipline: nil,
+        start_date: frequency_date,
+        end_date: frequency_date
+      )
+
+      create(
+        :daily_frequency,
+        classroom: classroom,
+        unity: unity,
+        school_calendar: school_calendar,
+        discipline: discipline,
+        frequency_date: frequency_date,
+        class_number: 1,
+        period: Periods::MATUTINAL,
+        owner_teacher_id: current_teacher.id
+      )
+    end
+
+    it 'renders the by-step print link with the period of the step' do
+      get :create_or_update_multiple, params: print_params
+
+      expect(response).to have_http_status(200)
+
+      step = StepsFetcher.new(classroom).step_by_date(frequency_date)
+      by_step_link = by_step_print_item.at_css('a')
+
+      expect(by_step_link).to be_present
+      expect(URI.decode_www_form_component(by_step_link['href'])).to include(
+        "start_at]=#{step.start_at.strftime('%d/%m/%Y')}",
+        "end_at]=#{step.end_at.strftime('%d/%m/%Y')}"
+      )
+      expect(by_step_print_item['class']).to be_blank
+    end
+
+    it 'renders the page with the by-step print disabled when the date has no step' do
+      # A etapa foi redefinida depois do lançamento e deixou de cobrir a data gravada
+      classroom_steps.update_all(
+        start_at: Date.new(classroom.year, 7, 10),
+        end_at: Date.new(classroom.year, 9, 20)
+      )
+
+      get :create_or_update_multiple, params: print_params
+
+      expect(response).to have_http_status(200)
+      expect(by_step_print_item.text.strip).to eq(
+        'Por etapa (a data não pertence a nenhuma etapa do calendário)'
+      )
+      expect(by_step_print_item['class']).to eq('disabled')
+      expect(by_step_print_item.at_css('a')['href']).to be_blank
     end
   end
 end

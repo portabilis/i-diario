@@ -63,6 +63,58 @@ RSpec.describe ContentsController, type: :controller do
     end
   end
 
+  describe '#index format negotiation' do
+    it 'refuses a request that does not accept JSON with not acceptable' do
+      allow(Honeybadger).to receive(:notify)
+
+      get :index, params: { locale: 'pt-BR' }
+
+      expect(response).to have_http_status(:not_acceptable)
+      expect(response.body).to be_empty
+      expect(Honeybadger).not_to have_received(:notify)
+    end
+
+    # A recusa tem de acontecer antes do corpo da action: sem isso o pedido HTML
+    # executa as consultas e so estoura no template ausente.
+    it 'refuses before running the content fetchers' do
+      allow(Honeybadger).to receive(:notify)
+
+      get :index, params: {
+        locale: 'pt-BR',
+        fetch_for_discipline_records: true,
+        classroom_id: 0,
+        discipline_id: 0,
+        date: '2026-01-01'
+      }
+
+      expect(response).to have_http_status(:not_acceptable)
+      expect(Honeybadger).not_to have_received(:notify)
+    end
+
+    # O autocomplete de conteudos pede a URL sem extensao e negocia JSON pelo cabecalho Accept.
+    it 'lists the contents for an ajax request that accepts JSON without the extension' do
+      request.accept = 'application/json, text/javascript, */*; q=0.01'
+
+      get :index, params: { locale: 'pt-BR', filter: { by_description: content.description } }, xhr: true
+
+      expect(response).to have_http_status(:ok)
+      expect(listed_descriptions).to eq([content.description])
+    end
+  end
+
+  describe '#index for a generic client' do
+    # O cliente generico (curl, fetch sem header) manda Accept curinga: como o controller so
+    # declara JSON, a negociacao resolve para JSON e a lista continua sendo entregue.
+    it 'lists the contents for a request that accepts any format' do
+      request.accept = '*/*'
+
+      get :index, params: { locale: 'pt-BR' }
+
+      expect(response).to have_http_status(:ok)
+      expect(listed_descriptions).to eq([content.description])
+    end
+  end
+
   def listed_descriptions
     JSON.parse(response.body)['contents'].map { |listed| listed['description'] }
   end
