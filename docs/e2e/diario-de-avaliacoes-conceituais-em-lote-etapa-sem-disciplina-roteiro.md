@@ -34,7 +34,7 @@ linhas.
 - O vínculo do professor com a turma precisa permitir lançar faltas por componente
   (`teacher_discipline_classrooms.allow_absence_by_discipline` diferente de zero).
   O `require_specific_teacher` devolve para a tela inicial com "Este recurso foi desenvolvido apenas para professores
-  de áreas especificas" quando esse valor é zero (`app/controllers/conceptual_exams_in_batchs_controller.rb:345-350`).
+  de áreas especificas" quando esse valor é zero (`app/controllers/conceptual_exams_in_batchs_controller.rb:347-353`).
 - Uma etapa da turma do perfil com lançamento em pelo menos uma disciplina que **não** seja a disciplina do perfil.
   É esse lançamento que coloca a linha na lista sem dar valor na disciplina corrente.
 
@@ -72,7 +72,7 @@ o link "Editar".
 
 Oráculo: a tela de edição em lote (`form.smart-form.conceptual_exam` e `#conceptual_exam_values_table`) com o campo
 `recorded_at` preenchido. O link carrega a data em `conceptual_exam[recorded_at]`, e o `create` revalida essa data
-(`step_belongs_to_date?` e `school_day?`, `app/controllers/conceptual_exams_in_batchs_controller.rb:65-78`): data
+(`step_belongs_to_date?` e `school_day?`, `app/controllers/conceptual_exams_in_batchs_controller.rb:67-79`): data
 vazia ou fora da etapa volta para a tela de novo lançamento com erro, em vez de abrir a etapa.
 
 **Detalhes Técnicos:**
@@ -126,10 +126,10 @@ e ficam em `test.skip` enquanto o perfil não atender as duas restrições acima
 
 | Achado | Decisão | Evidência |
 |---|---|---|
-| A tela redireciona para `/` antes de renderizar, com o aviso de professor de área específica | CT-01 e CT-02 ficam em `test.skip` enquanto o vínculo do perfil tiver `allow_absence_by_discipline` zero | `app/controllers/conceptual_exams_in_batchs_controller.rb:345-350` e redirect de `/diario-de-avaliacoes-conceituais-em-lote` para `/` |
+| A tela redireciona para `/` antes de renderizar, com o aviso de professor de área específica | CT-01 e CT-02 ficam em `test.skip` enquanto o vínculo do perfil tiver `allow_absence_by_discipline` zero | `app/controllers/conceptual_exams_in_batchs_controller.rb:347-353` e redirect de `/diario-de-avaliacoes-conceituais-em-lote` para `/` |
 | A base de demonstração não tem etapa com lançamento fora da disciplina do perfil | Sem esse dado, a linha do defeito não existe e o `antes` não se reproduz; a correção fica coberta por `spec/helpers/conceptual_exam_helper_spec.rb` e `spec/views/conceptual_exams_in_batchs/_resources.html.erb_spec.rb` | Os lançamentos da base têm valor em todas as disciplinas que o professor leciona na turma |
 | A listagem não mostra a data do link, então "a data veio do lançamento da disciplina" não é observável nela | CT-03 compara o `href` do link com o campo `recorded_at` da tela de destino e fica fora da automação pela falta de dois lançamentos com datas diferentes na mesma etapa | `app/views/conceptual_exams_in_batchs/_resources.html.erb:27` e `app/views/conceptual_exams_in_batchs/edit_multiple.html.erb:31-33` |
-| O status da linha já trata a etapa sem valor na disciplina, e marca "Incompleto" | CT-01 confere o rótulo de status na linha, que é o que o usuário vê junto com o botão | `app/controllers/conceptual_exams_in_batchs_controller.rb:295-340` |
+| O status da linha já trata a etapa sem valor na disciplina, e marca "Incompleto" | CT-01 confere o rótulo de status na linha, que é o que o usuário vê junto com o botão | `app/controllers/conceptual_exams_in_batchs_controller.rb:298-345` |
 
 ## Fora de escopo (não automatizado)
 

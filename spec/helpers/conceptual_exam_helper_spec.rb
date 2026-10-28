@@ -158,8 +158,8 @@ RSpec.describe ConceptualExamHelper, type: :helper do
       create(:teacher_discipline_classroom, classroom: classroom, teacher: teacher, discipline: other_discipline)
     end
 
-    def create_conceptual_exam(discipline)
-      exam = build(:conceptual_exam, :with_student_enrollment_classroom, classroom: classroom, student: student,
+    def create_conceptual_exam(discipline, exam_student: student)
+      exam = build(:conceptual_exam, :with_student_enrollment_classroom, classroom: classroom, student: exam_student,
                                                                          teacher_id: teacher.id)
       exam.conceptual_exam_values.build(discipline: discipline, value: 8)
       exam.save!
@@ -171,6 +171,13 @@ RSpec.describe ConceptualExamHelper, type: :helper do
         exam = create_conceptual_exam(current_discipline)
 
         expect(helper.first_conceptual_exam_by_params(exam, current_discipline.id)).to eq(exam)
+      end
+
+      it 'prefers it over an earlier record of the classroom in the step' do
+        earlier_exam = create_conceptual_exam(other_discipline)
+        exam = create_conceptual_exam(current_discipline, exam_student: create(:student))
+
+        expect(helper.first_conceptual_exam_by_params(earlier_exam, current_discipline.id)).to eq(exam)
       end
     end
 
