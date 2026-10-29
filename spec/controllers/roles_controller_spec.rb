@@ -231,6 +231,35 @@ RSpec.describe RolesController, :type => :controller do
         expect(UserRole.find(other_user_role_id).role_id).to eq(other_role_id)
       end
     end
+
+    context 'when the user roles are sent as a single hash without index' do
+      include_context 'with rendered views'
+
+      let(:other_user_role) { create(:user_role) }
+      let(:single_user_role_params) do
+        {
+          locale: 'pt-BR',
+          role: {
+            name: '',
+            access_level: 'administrator',
+            user_roles_attributes: {
+              id: other_user_role.id.to_s,
+              user_id: other_user_role.user_id.to_s,
+              unity_id: other_user_role.unity_id.to_s
+            }
+          }
+        }
+      end
+
+      before do
+        post :create, params: single_user_role_params
+      end
+
+      it 'renders the new template instead of the generic error page' do
+        expect(response).to have_http_status(:ok)
+        expect(response).to render_template(:new)
+      end
+    end
   end
 
   describe 'GET #edit' do
@@ -287,6 +316,27 @@ RSpec.describe RolesController, :type => :controller do
       it 'updates the role and keeps the user role' do
         put :update, params: indexed_role_params
 
+        expect(response).to have_http_status(302)
+        expect(Role.find(role_id).name).to eq('test')
+        expect(UserRole.find(user_role_id).role_id).to eq(role_id)
+      end
+    end
+
+    context 'when the user role id does not match the record it points to' do
+      let(:role_id) { user_role.role.id }
+      let(:user_role_id) { user_role.id }
+
+      before do
+        allow(controller).to receive(:error_generic) { |exception| raise exception }
+
+        put :update, params: {
+          locale: 'pt-BR',
+          id: role_id,
+          role: { name: 'test', user_roles_attributes: { '0' => { id: "#{user_role_id}abc" } } }
+        }
+      end
+
+      it 'updates the role instead of raising' do
         expect(response).to have_http_status(302)
         expect(Role.find(role_id).name).to eq('test')
         expect(UserRole.find(user_role_id).role_id).to eq(role_id)
