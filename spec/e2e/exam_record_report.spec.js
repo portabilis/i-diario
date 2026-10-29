@@ -24,11 +24,17 @@ async function listOptions(page, id) {
   return options;
 }
 
+// A troca de turma busca a etapa e as disciplinas em paralelo, e cada campo é preenchido pela
+// resposta da sua busca: a espera é pelas duas, senão o campo que responde depois chega vazio
 async function selectClassroom(page, description) {
-  const disciplinesLoaded = page.waitForResponse((response) => response.url().includes('disciplin'));
+  const loaded = [
+    page.waitForResponse((response) => response.url().includes('disciplin')),
+    page.waitForResponse((response) => response.url().includes('fetch_step'))
+  ];
+
   await page.locator(`#s2id_${CLASSROOM} a.select2-choice`).click();
   await page.locator('#select2-drop .select2-results li', { hasText: description }).first().click();
-  await disciplinesLoaded;
+  await Promise.all(loaded);
 }
 
 // Oráculo dos cenários de etapa: o formulário renderizado na aba que o Imprimir abre, com a
@@ -184,6 +190,75 @@ test.describe('Registro de avaliações numéricas', () => {
 
     await expect(chosen(page, stepId)).toHaveText('');
     expect((await listOptions(page, stepId)).length).toBeGreaterThan(0);
+  });
+
+  // Oráculo da falha da busca de etapa: a resposta de disciplinas que o servidor devolveu,
+  // comparada com o que o campo Disciplina mostra, a etapa em branco e a mensagem em
+  // #flash-messages. Com a troca travada, não sai requisição de disciplinas, a etapa antiga fica
+  // na tela e nenhuma mensagem aparece.
+  const STEP_ERROR = 'Ocorreu um erro ao buscar a etapa da turma.';
+
+  test.describe('falha da busca de etapa na troca de turma', () => {
+    let otherClassroom;
+
+    test.beforeEach(async ({ page }) => {
+      const initialClassroom = (await chosen(page, CLASSROOM).textContent()).trim();
+      otherClassroom = (await listOptions(page, CLASSROOM)).filter((name) => name !== initialClassroom)[0];
+
+      test.skip(!otherClassroom, 'o professor do perfil tem uma turma só nesta escola');
+
+      // A etapa escolhida antes da troca é o que o cenário prova que sai da tela
+      const steps = await listOptions(page, STEP);
+      await selectOption(page, STEP, steps[0]);
+    });
+
+    // A falha de produção: o XHR segue o redirect da página de erro e recebe HTML com status 200
+    const respondWithErrorPage = (page) => page.route('**/relatorios/fetch_step*', (route) => route.fulfill({
+      status: 200,
+      contentType: 'text/html; charset=utf-8',
+      body: '<!DOCTYPE html><html><body><div id="left-panel"></div></body></html>'
+    }));
+
+    async function changeClassroomWithBrokenStep(page) {
+      const disciplinesResponse = page
+        .waitForResponse((response) => response.url().includes('disciplin'), { timeout: 20000 })
+        .catch(() => null);
+
+      await page.locator(`#s2id_${CLASSROOM} a.select2-choice`).click();
+      await page.locator('#select2-drop .select2-results li', { hasText: otherClassroom }).first().click();
+
+      return disciplinesResponse;
+    }
+
+    async function expectDisciplinesLoadedAndStepCleared(page) {
+      const disciplinesResponse = await changeClassroomWithBrokenStep(page);
+
+      expect(disciplinesResponse, 'a troca de turma não buscou as disciplinas').not.toBeNull();
+
+      const { disciplines } = await disciplinesResponse.json();
+      const loaded = (await listOptions(page, DISCIPLINE)).sort();
+
+      expect(loaded).toEqual(disciplines.map((discipline) => discipline.text).sort());
+      await expect(chosen(page, STEP)).toHaveText('');
+      await expect(chosen(page, CLASSROOM_STEP)).toHaveText('');
+      await expect(page.locator('#flash-messages')).toContainText(STEP_ERROR);
+    }
+
+    test('CT-09: resposta de etapa que não é JSON mostra a mensagem e carrega as disciplinas', async ({ page }) => {
+      await respondWithErrorPage(page);
+
+      await expectDisciplinesLoadedAndStepCleared(page);
+    });
+
+    test('CT-10: resposta de etapa no formato de lista é tratada como falha da busca', async ({ page }) => {
+      await page.route('**/relatorios/fetch_step*', (route) => route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify([{ id: 1, description: '1º Bimestre' }])
+      }));
+
+      await expectDisciplinesLoadedAndStepCleared(page);
+    });
   });
 
   test.describe('etapa conforme o calendário da turma escolhida', () => {
