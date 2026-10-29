@@ -208,8 +208,9 @@ test.describe('Registro de avaliações numéricas', () => {
       test.skip(!otherClassroom, 'o professor do perfil tem uma turma só nesta escola');
 
       // A etapa escolhida antes da troca é o que o cenário prova que sai da tela
-      const steps = await listOptions(page, STEP);
-      await selectOption(page, STEP, steps[0]);
+      const stepId = (await page.locator('[classroom-step-container]').isHidden()) ? STEP : CLASSROOM_STEP;
+      const steps = await listOptions(page, stepId);
+      await selectOption(page, stepId, steps[0]);
     });
 
     // A falha de produção: o XHR segue o redirect da página de erro e recebe HTML com status 200
