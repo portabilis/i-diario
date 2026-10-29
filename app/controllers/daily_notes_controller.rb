@@ -115,8 +115,12 @@ class DailyNotesController < ApplicationController
 
     authorize(DailyNote, :search?)
     # O filtro pode omitir a turma: com ela no parâmetro, a recusa diz por que não veio nota;
-    # sem ela, o resultado já sai recortado pelo alcance do usuário
-    authorize_classroom_reach(params[:filter][:by_classroom_id]) if params[:filter][:by_classroom_id].present?
+    # sem ela, o resultado já sai recortado pelo alcance do usuário. A opção em branco do select2
+    # equivale a não filtrar, como no filtro genérico das listagens
+    classroom_id = params[:filter][:by_classroom_id]
+    no_classroom_filter = classroom_id.blank? || classroom_id == Select2Input::EMPTY_ELEMENT_ID
+
+    authorize_classroom_reach(classroom_id) unless no_classroom_filter
 
     step_id = params[:filter].delete(:by_step_id)
 
