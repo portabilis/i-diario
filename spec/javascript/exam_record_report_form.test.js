@@ -233,6 +233,18 @@ describe('classroom change when the step request fails', () => {
     expect(flashMessages.error).toHaveBeenCalledWith('Ocorreu um erro ao buscar a etapa da turma.');
   });
 
+  it('logs the step response that does not have the steps list', async () => {
+    const consoleError = jest.spyOn(window.console, 'error').mockImplementation(() => {});
+
+    $('#exam_record_report_form_classroom_id').val('20').trigger('change');
+    respond('fetch_step_exam_record_report', [{ id: 1, description: '1º Bimestre' }]);
+    await flush();
+
+    expect(consoleError).toHaveBeenCalled();
+
+    consoleError.mockRestore();
+  });
+
   it('requests the steps and the disciplines as JSON', () => {
     $('#exam_record_report_form_classroom_id').val('20').trigger('change');
 
