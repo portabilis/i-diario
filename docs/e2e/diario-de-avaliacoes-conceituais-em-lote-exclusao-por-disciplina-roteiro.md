@@ -53,8 +53,8 @@ Oráculo: a mensagem de retorno renderizada em `#flash-messages` e a própria li
 Com o defeito, o clique responde com a página de exceção (`NoMethodError` em
 `app/services/conceptual_exams_in_batchs/destroy_multiple.rb`, transação revertida) e não existe listagem para ler;
 com o conserto, a listagem volta com o aviso e a linha continua lá.
-A linha só continua lá porque o lançamento que tem conceito de outra disciplina não é apagado: com o
-`destroy_all` que a exclusão fazia antes, a linha desaparecia.
+A linha continua lá porque o lançamento que tem conceito de outra disciplina não é apagado; a exclusão só apaga o
+lançamento que fica sem nenhum conceito.
 
 **Detalhes Técnicos:**
 
@@ -64,8 +64,9 @@ A linha só continua lá porque o lançamento que tem conceito de outra discipli
   navegador tem de ser aceito para o clique navegar
 - Mensagem de retorno: `#flash-messages .alert-warning` com o texto de
   `conceptual_exams_in_batchs.messages.destroy_nothing`
-- A listagem não distingue, na tela, a etapa sem conceito da disciplina da etapa com conceito: o status é
-  "Incompleto" nos dois casos, então o cenário só é seguro com o dado do pré-requisito garantido na base
+- A listagem não distingue, na tela, a etapa sem conceito da disciplina da etapa com conceito parcial: o status é
+  "Incompleto" nos dois casos, e só fica "Completo" quando todos os lançamentos da etapa têm o conceito preenchido na
+  disciplina e todos os alunos têm lançamento, então o cenário só é seguro com o dado do pré-requisito garantido na base
 
 #### CT-05: "Excluir" na etapa com conceito da disciplina mantém o lançamento de outra disciplina
 
@@ -75,8 +76,8 @@ A linha só continua lá porque o lançamento que tem conceito de outra discipli
   porque o lançamento que ficou com o conceito da outra disciplina continua existindo
 
 Oráculo: a mensagem de retorno e a linha da etapa na listagem.
-É o cenário em que a mudança de escopo da exclusão aparece: antes, o `destroy_all` apagava todos os lançamentos da
-turma na etapa, com os conceitos de todas as disciplinas, e a linha desaparecia.
+É o cenário em que o escopo da exclusão aparece: a linha continua listada porque o lançamento que guarda o conceito da
+outra disciplina não é apagado.
 
 **Detalhes Técnicos:**
 
@@ -88,7 +89,7 @@ turma na etapa, com os conceitos de todas as disciplinas, e a linha desaparecia.
 
 Os dois cenários estão em
 `spec/e2e/diario-de-avaliacoes-conceituais-em-lote-etapa-sem-disciplina.spec.js`, no mesmo arquivo dos cenários
-CT-01 a CT-03 da listagem, pelos mesmos helpers de abertura da tela e de linha da etapa.
+CT-01 e CT-02 da listagem, pelos mesmos helpers de abertura da tela e de linha da etapa.
 Os dois ficam em `test.fixme`, pelo motivo da seção seguinte.
 
 ## Autovalidação do roteiro
@@ -103,7 +104,7 @@ Os dois ficam em `test.fixme`, pelo motivo da seção seguinte.
 | Achado | Decisão | Evidência |
 |---|---|---|
 | A listagem não abre no app deste run: nenhum dos 738 vínculos de professor com turma da base de demonstração tem `allow_absence_by_discipline` diferente de zero, e `require_specific_teacher` devolve para `/` | CT-04 e CT-05 ficam em `test.fixme`, com o motivo no arquivo | `app/controllers/conceptual_exams_in_batchs_controller.rb:351-357`; consulta `select allow_absence_by_discipline, count(*) from teacher_discipline_classrooms group by 1` devolve `0 / 738`; a navegação para `/diario-de-avaliacoes-conceituais-em-lote` terminou em `/` com o alerta "Este recurso foi desenvolvido apenas para professores de areas especificas" |
-| O clique no "Excluir" é irreversível, e a listagem não distingue a etapa sem conceito da disciplina da etapa com conceito (status "Incompleto" nos dois casos) | O CT-04 não pode decidir em tempo de execução se aquele é o caso em que a exclusão não apaga nada, então não roda em base que não seja descartável e verificada | `app/views/conceptual_exams_in_batchs/_resources.html.erb:11-14` e `app/services/conceptual_exams_in_batchs/destroy_multiple.rb` |
+| O clique no "Excluir" é irreversível, e a listagem não distingue a etapa sem conceito da disciplina da etapa com conceito parcial (status "Incompleto" nos dois casos) | O CT-04 não pode decidir em tempo de execução se aquele é o caso em que a exclusão não apaga nada, então não roda em base que não seja descartável e verificada | `app/views/conceptual_exams_in_batchs/_resources.html.erb:11-14` e `app/services/conceptual_exams_in_batchs/destroy_multiple.rb` |
 | O CT-05 apaga conceito de aluno por definição | Fora da automação em base compartilhada; o roteiro o mantém para o QA, que o executa em ambiente descartável | `app/services/conceptual_exams_in_batchs/destroy_multiple.rb:16-28` |
 
 ## Não verificado nesta fase
