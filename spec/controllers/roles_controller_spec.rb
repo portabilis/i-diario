@@ -126,6 +126,36 @@ RSpec.describe RolesController, :type => :controller do
         expect(Nokogiri::HTML(response.body).css('#li-users')).to be_empty
       end
     end
+
+    context 'when a permission does not belong to the access level' do
+      include_context 'with rendered views'
+
+      let(:incompatible_permission_params) do
+        {
+          locale: 'pt-BR',
+          role: {
+            name: 'test',
+            access_level: 'teacher',
+            permissions_attributes: [{ feature: 'ieducar_api_configurations', permission: 'change' }]
+          }
+        }
+      end
+
+      before do
+        post :create, params: incompatible_permission_params
+      end
+
+      it 'renders the new template' do
+        expect(response).to have_http_status(:ok)
+        expect(response).to render_template(:new)
+      end
+
+      it 'shows the validation message of the permission rule' do
+        expect(Nokogiri::HTML(response.body).text).to include(
+          'Funcionalidade API de integração não pertence ao nível de acesso Professor.'
+        )
+      end
+    end
   end
 
   describe 'GET #edit' do
@@ -148,6 +178,5 @@ RSpec.describe RolesController, :type => :controller do
       put :update, params: params.merge(id: user_role.role.id, role: { permissions_attributes: { feature: 'roles' } })
       expect(response).to have_http_status(302)
     end
-
   end
 end

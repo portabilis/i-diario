@@ -4,7 +4,10 @@
 <%# A aba depende de role_id para filtrar e paginar, e a coleção só é montada em edit e update %>
 <% show_users_tab = @role.persisted? && (@role.teacher? || @role.employee? || @role.administrator?) %>
 <%= simple_form_for @role, html: { class: "smart-form" } do |f| %>
-  <%= f.error_notification %>
+  <%# O error_notification do simple_form mostra só a mensagem genérica; as regras que falham em :base
+      (permissão incompatível com o nível) precisam do bloco próprio para aparecer na tela %>
+  <%= f.error_notification unless f.object.errors[:base].any? %>
+  <%= render 'shared/base_error_alert', f: f %>
 
   <ul class="nav nav-tabs bordered">
     <li id='li-general' class="<%= 'active' if @active_permissions_tab %>">
