@@ -196,19 +196,18 @@ ficar em branco" no campo Nome e o texto "Ops! Ocorreu um erro" ausente. Com o d
 - **Dado que** o usuário abre a edição de um papel gravado com nível Administrador, Servidor ou
   Professor
 - **Quando** o usuário salva o formulário sem alterar nada
-- **Então** o servidor responde 302, a listagem volta com o aviso "Permissão foi alterada com
-  sucesso." e o papel continua na lista
+- **Então** o servidor responde 302, a listagem volta e o papel continua nela
 
-Oráculo: status 302 da resposta do envio da edição, o aviso de sucesso na listagem e o papel ainda na
-lista. O formulário de edição manda os vínculos de usuário indexados por posição; com o defeito o
-envio cai em 500 (`UnknownAttributeError`) e a tela não volta para a listagem.
+Oráculo: status 302 da resposta do envio da edição, o caminho da listagem e o papel ainda na tabela.
+O formulário de edição manda os vínculos de usuário indexados por posição; com o defeito o envio cai
+em 500 (`UnknownAttributeError`) e a tela não volta para a listagem.
 
 **Detalhes Técnicos:**
 - URL: `/permissoes/<id>/editar`, aberta pelo link "Editar" da primeira linha cujo "Nível de
   acesso" seja Administrador, Servidor ou Professor
 - Envio: `form.smart-form button[type=submit]`; a espera é pela resposta do envio
-- Asserções: `resposta.status() === 302`, caminho da página `/permissoes`, o aviso com "foi alterada
-  com sucesso" e a lista de papéis renderizada
+- Asserções: `resposta.status() === 302`, caminho da página `/permissoes` e o link "Editar" do
+  papel enviado na tabela
 
 ## Autovalidação do roteiro
 
@@ -216,7 +215,7 @@ envio cai em 500 (`UnknownAttributeError`) e a tela não volta para a listagem.
 |---|---|---|
 | Papel novo com nível Administrador, Servidor ou Professor volta ao formulário com a mensagem quando a validação reprova | CT-01, CT-03, CT-06 | Coberto; status 200 do envio e mensagem do campo (ou da regra) no formulário devolvido |
 | O formulário devolvido é o mesmo que o papel novo mostra hoje, sem a aba "Usuários" | CT-02, CT-04, CT-06 | Coberto; ausência de `#li-users` e `#users` nos três estados |
-| A edição de papel gravado não muda: a aba "Usuários" continua lá | CT-05, CT-08 | Coberto; aba e tabela de vínculos presentes na edição, e o envio da edição volta para a listagem com o aviso de sucesso |
+| A edição de papel gravado não muda: a aba "Usuários" continua lá | CT-05, CT-08 | Coberto; aba e tabela de vínculos presentes na edição, e o envio da edição volta para a listagem com o papel na tabela |
 | Nome repetido também é um erro de validação que devolve o formulário | CT-03 | Coberto; mensagem "já está em uso" |
 | Permissão incompatível com o nível mostra a mensagem da regra, e não o aviso genérico | CT-06 | Coberto; texto da regra no bloco de erro de base, aviso genérico ausente |
 | Vínculo de usuário de outro papel no envio da criação não derruba a tela | CT-07 | Coberto; resposta 200 com o erro do Nome no formulário |
@@ -229,6 +228,7 @@ Achados e decisões:
 | A aba "Usuários" não aparece para papéis de nível Pais e Aluno, nem depois de gravados | Os cenários usam os três níveis que têm a aba, que são os do defeito | `app/views/roles/_form.html.erb:5` |
 | O formulário de papel novo não tem campo de vínculo de usuário, então nada é gravado nos cenários de erro | CT-03 roda uma validação que reprova antes de qualquer escrita; CT-07 acrescenta os campos de vínculo pelo navegador e também reprova na validação do nome | `app/models/role.rb:21` |
 | O formulário de edição manda os vínculos indexados por posição ("0", "1"...), e não uma lista | O filtro de vínculos do controller converte as duas formas antes de escolher o que é atribuível ao papel; CT-07 cobre a forma da criação e CT-08 a da edição | `app/controllers/roles_controller.rb:117-129`; parâmetros do envio no log de desenvolvimento |
+| O aviso de sucesso do papel não aparece na listagem depois do salvamento | A base de demonstração tem sincronizações do i-Educar não notificadas, e o aviso delas é escrito no mesmo `flash[:notice]` da requisição seguinte, no lugar da mensagem do papel. O cenário confere a listagem em vez do aviso | `app/controllers/application_controller.rb:181-196`; página do envio com o aviso "Integração com i-Educar realizada com sucesso!" no lugar do aviso do papel |
 | O aviso genérico do simple_form e o bloco de erro de base usam a mesma classe `alert-danger` | O cenário distingue pelo pai do bloco (`.col-sm-12` para o erro de base, filho direto do formulário para o aviso genérico) | `app/views/shared/_base_error_alert.erb:2-3` |
 
 Contadores: 8 cenários, 8 cobertos, 8 verificados na tela, 0 não verificados, 0 critérios sem

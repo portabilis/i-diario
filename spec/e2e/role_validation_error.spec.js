@@ -278,16 +278,24 @@ test.describe('Erro de validação ao criar papel', () => {
     });
   });
 
+  // O aviso de sucesso do salvamento não serve de oráculo aqui: a base de demonstração tem
+  // sincronizações do i-Educar não notificadas, e o aviso delas ocupa o mesmo `flash[:notice]` na
+  // requisição seguinte, no lugar da mensagem do papel. O oráculo é a listagem: o envio aceito
+  // redireciona para cá, o recusado volta para a edição, e o papel continua na tabela.
   test.describe('CT-08: papel gravado continua salvando pela edição', () => {
-    test('grava o papel e volta para a listagem com o aviso de sucesso', async ({ page }) => {
+    test('grava o papel e volta para a listagem com o papel na lista', async ({ page }) => {
       await openRoleWithUsersTab(page);
+
+      const editPath = new URL(page.url()).pathname;
 
       const response = await submitEditedRole(page);
 
       expect(response.status()).toBe(302);
       await page.waitForURL((url) => new URL(url).pathname === ROLES_PATH);
       await expect(page.locator(ROLE_ROWS).first()).toBeVisible();
-      await expect(page.getByText('foi alterada com sucesso')).toBeVisible();
+      await expect(
+        page.locator(ROLE_ROWS).filter({ has: page.locator(`a[href="${editPath}"]`) })
+      ).toHaveCount(1);
     });
   });
 });
