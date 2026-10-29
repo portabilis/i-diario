@@ -127,6 +127,38 @@ RSpec.describe ConceptualExamsInBatchs::DestroyMultiple, type: :service do
       end
     end
 
+    context 'when the other discipline is destroyed afterwards' do
+      subject(:other_discipline_service) do
+        described_class.new(
+          ActionController::Parameters.new(
+            conceptual_exam: {
+              classroom_id: classroom.id,
+              step_number: exam_only_discipline.step_number,
+              discipline_id: other_discipline.id
+            }
+          )
+        )
+      end
+
+      before { service.call! }
+
+      it 'destroys the record that had both disciplines' do
+        expect(ConceptualExam).to exist(exam_both_disciplines.id)
+
+        other_discipline_service.call!
+
+        expect(ConceptualExam).not_to exist(exam_both_disciplines.id)
+      end
+
+      it 'destroys the record that only had the other discipline' do
+        expect(ConceptualExam).to exist(exam_other_discipline_only.id)
+
+        other_discipline_service.call!
+
+        expect(ConceptualExam).not_to exist(exam_other_discipline_only.id)
+      end
+    end
+
     context 'when the step has no records' do
       before do
         ConceptualExam.where(classroom_id: classroom.id).destroy_all
