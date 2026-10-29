@@ -19,8 +19,6 @@ RSpec.describe IndividualizedEducationalPlanElaborationDayCheck, type: :service 
   end
 
   it 'returns nil when there is no calendar (does not block)' do
-    allow(CurrentSchoolCalendarFetcher).to receive(:new).and_return(double(fetch: nil))
-
     expect(described_class.error_for(classroom, date)).to be_nil
   end
 
@@ -37,8 +35,6 @@ RSpec.describe IndividualizedEducationalPlanElaborationDayCheck, type: :service 
   end
 
   it 'does not report today as a future date' do
-    allow(CurrentSchoolCalendarFetcher).to receive(:new).and_return(double(fetch: nil))
-
     expect(described_class.error_for(classroom, Date.current)).to be_nil
   end
 
@@ -56,49 +52,31 @@ RSpec.describe IndividualizedEducationalPlanElaborationDayCheck, type: :service 
   end
 
   it 'skips the school year rule when no year is given' do
-    allow(CurrentSchoolCalendarFetcher).to receive(:new).and_return(double(fetch: nil))
-
     expect(described_class.error_for(classroom, Date.new(Date.current.year - 1, 6, 3))).to be_nil
   end
 
+  # Calendário real da unidade, exercitando o CurrentSchoolCalendarFetcher, o day_allows_entry? e a
+  # busca da etapa pela data de lançamento de ponta a ponta.
   context 'with a calendar' do
-    let(:calendar) { double('SchoolCalendar') }
-
-    before do
-      allow(CurrentSchoolCalendarFetcher).to receive(:new).and_return(double(fetch: calendar))
-    end
-
-    it 'returns nil when the date is a school day' do
-      allow(calendar).to receive(:day_allows_entry?).and_return(true)
-
-      expect(described_class.error_for(classroom, date)).to be_nil
-    end
-
-    it 'reports "not a school day" when a step exists but the day is not allowed' do
-      allow(calendar).to receive(:day_allows_entry?).and_return(false)
-      allow(calendar).to receive_message_chain(:steps, :posting_date_after_and_before, :first).and_return(double)
-
-      expect(described_class.error_for(classroom, date))
-        .to eq(I18n.t('errors.messages.not_school_calendar_day'))
-    end
-
-    it 'reports "not between steps" when there is no step for the date' do
-      allow(calendar).to receive(:day_allows_entry?).and_return(false)
-      allow(calendar).to receive_message_chain(:steps, :posting_date_after_and_before, :first).and_return(nil)
-
-      expect(described_class.error_for(classroom, date))
-        .to eq(I18n.t('errors.messages.is_not_between_steps'))
-    end
-  end
-
-  # Integração de verdade: calendário real da unidade + evento não letivo, exercitando o
-  # CurrentSchoolCalendarFetcher e o day_allows_entry? de ponta a ponta (sem stub).
-  context 'with a real calendar' do
     let(:classroom) { create(:classroom) }
     let(:blocked_day) { Date.current - 1 }
     let!(:classroom_grade) { create(:classrooms_grade, classroom: classroom) }
+    let(:calendar_steps) { :with_one_step }
     let!(:calendar) do
-      create(:school_calendar, :with_one_step, unity: classroom.unity, year: Date.current.year)
+      create(:school_calendar, calendar_steps, unity: classroom.unity, year: Date.current.year)
+    end
+
+    it 'returns nil when the date is a school day' do
+      expect(described_class.error_for(classroom, date)).to be_nil
+    end
+
+    context 'when the date is before the first step' do
+      let(:calendar_steps) { :with_trimester_steps }
+
+      it 'reports "not between steps"' do
+        expect(described_class.error_for(classroom, Date.new(Date.current.year, 1, 5)))
+          .to eq(I18n.t('errors.messages.is_not_between_steps'))
+      end
     end
 
     it 'reports the error for a day blocked by a non-school event' do

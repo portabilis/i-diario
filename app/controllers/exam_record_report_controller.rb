@@ -18,7 +18,7 @@ class ExamRecordReportController < ApplicationController
     set_school_calendars
 
     if @exam_record_report_form.valid?
-      exam_record_report = @school_calendar_classroom_steps.any? ? build_by_classroom_steps : build_by_school_steps
+      exam_record_report = @exam_record_report_form.classroom_steps? ? build_by_classroom_steps : build_by_school_steps
       send_pdf(t("routes.exam_record_report"), exam_record_report.render)
     else
       set_options_by_user
@@ -31,11 +31,10 @@ class ExamRecordReportController < ApplicationController
   def fetch_step
     return if params[:classroom_id].blank?
 
-    classroom = Classroom.find(params[:classroom_id])
-    step_numbers = StepsFetcher.new(classroom)&.steps
-    steps = step_numbers.map { |step| { id: step.id, description: step.to_s } }
+    steps_fetcher = StepsFetcher.new(Classroom.find(params[:classroom_id]))
+    steps = steps_fetcher.steps.map { |step| { id: step.id, description: step.to_s } }
 
-    render json: steps.to_json
+    render json: { step_type: steps_fetcher.step_type, steps: steps }
   end
 
   def classrooms

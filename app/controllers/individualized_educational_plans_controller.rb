@@ -658,7 +658,7 @@ class IndividualizedEducationalPlansController < ApplicationController
   # `||=` (não trocar por `=`): preserva o filtro limpo pelo professor (`by_classroom_id: ''`),
   # que o `has_scope` ignora por ser blank, caindo para todas as turmas dele.
   def set_filters
-    params[:filter] ||= {}
+    normalize_filter_param
     params[:filter][:by_classroom_id] ||= current_user_classroom.id
   end
 

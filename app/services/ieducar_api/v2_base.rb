@@ -16,7 +16,7 @@ module IeducarApi
     SAVED_STATUS = 201
     OPEN_TIMEOUT = 10
     READ_TIMEOUT = 240
-    RETRYABLE_STATUSES = [408, 429, 502, 503, 504].freeze
+    RETRYABLE_STATUSES = [408, 429, 500, 502, 503, 504].freeze
     # Erros de transporte: não têm resposta HTTP e valem nova tentativa.
     NETWORK_ERRORS = [
       RestClient::Exceptions::Timeout,
@@ -192,12 +192,13 @@ module IeducarApi
       when *RETRYABLE_STATUSES
         log(:warn, 'recusa temporária do i-Educar', params, status: status, detail: message || error.message)
 
-        raise Base::NetworkException, error.message
+        # Preserva a mensagem remota junto do texto do RestClient: num 500 o i-Educar repassa entre
+        # parênteses o erro do banco, e é por ela que o worker refaz na hora o envio que disputou a
+        # mesma linha (RETRY_ERRORS).
+        raise Base::NetworkException, [error.message, message].reject(&:blank?).join(' - ')
       else
         notify(error, params, status, message)
 
-        # Preserva o texto do RestClient ("500 Internal Server Error") junto da mensagem remota: é
-        # por eles que o worker classifica o erro e decide refazer a requisição sozinho.
         raise Base::GenericError, [error.message, message].reject(&:blank?).join(' - ')
       end
     end

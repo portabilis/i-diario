@@ -7,6 +7,10 @@ class StudentRecoveryAverageCalculator
   end
 
   def recovery_average
+    # A etapa resolve para nil quando o id informado não pertence ao calendário da turma; sem etapa
+    # não há média a calcular.
+    return if step.blank?
+
     return parallel_recovery_average if recovery_type == RecoveryTypes::PARALLEL
 
     specific_recovery_average if recovery_type == RecoveryTypes::SPECIFIC

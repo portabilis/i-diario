@@ -1,4 +1,7 @@
 class DailyFrequenciesController < ApplicationController
+  include ClassroomReach
+  include MissingAbsenceJustificationHandling
+
   before_action :require_current_classroom
   before_action :require_teacher
   before_action :set_number_of_classes, only: [:new, :form, :create, :edit_multiple]
@@ -184,6 +187,10 @@ class DailyFrequenciesController < ApplicationController
   end
 
   def create_or_update_multiple
+    authorize DailyFrequency
+    authorize_classroom_reach(daily_frequency_params[:classroom_id])
+    students_without_absence_justification = []
+
     begin
       daily_frequency_record = nil
       daily_frequency_attributes = daily_frequency_params
@@ -254,6 +261,10 @@ class DailyFrequenciesController < ApplicationController
             daily_frequency_attributes
           )
 
+          students_without_absence_justification |= remove_missing_absence_justifications(
+            daily_frequency_students_params
+          )
+
           daily_frequency_record.assign_attributes(daily_frequency_students_params)
 
           daily_frequency_record.save!
@@ -267,6 +278,11 @@ class DailyFrequenciesController < ApplicationController
     end
 
     flash[:success] = t('.daily_frequency_success')
+
+    warn_students_without_absence_justification(
+      students_without_absence_justification,
+      daily_frequency_record.classroom_id
+    )
 
     UniqueDailyFrequencyStudentsCreator.call_worker(
       current_entity.id,
@@ -628,5 +644,19 @@ class DailyFrequenciesController < ApplicationController
         daily_frequency_student[:absence_justification_student_id] = existing_justifications[student_id]
       end
     end
+  end
+
+  def remove_missing_absence_justifications(daily_frequency_students_params)
+    students_attributes = daily_frequency_students_params[:students_attributes].values
+    missing_ids = missing_absence_justification_student_ids(
+      students_attributes.map { |attributes| attributes[:absence_justification_student_id] }
+    )
+
+    missing_attributes = students_attributes.select do |attributes|
+      missing_ids.include?(attributes[:absence_justification_student_id].to_i)
+    end
+    missing_attributes.each { |attributes| attributes[:absence_justification_student_id] = nil }
+
+    missing_attributes.map { |attributes| attributes[:student_id].to_i }
   end
 end

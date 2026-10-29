@@ -10,10 +10,10 @@ class ObservationDiaryRecordsController < ApplicationController
     set_options_by_user
     set_filters
 
-    @observation_diary_records = apply_scopes(ObservationDiaryRecord)
+    @observation_diary_records = apply_scopes(ObservationDiaryRecord, filter_params_with_grouped_area)
       .includes(:discipline, :students, classroom: :unity)
       .by_classroom(@classrooms.map(&:id))
-      .by_discipline(@disciplines.map(&:id).push(nil))
+      .by_discipline(Discipline.ids_with_grouped_area(@disciplines.map(&:id)).push(nil))
       .ordered
 
     @students = fetch_students_with_observation_diary_records
@@ -185,6 +185,19 @@ class ObservationDiaryRecordsController < ApplicationController
     params[:filter][:by_discipline] ||= current_user_discipline.id
 
     @filter = OpenStruct.new(params[:filter])
+  end
+
+  # O select do filtro mantém a disciplina escolhida; a consulta leva a área agrupada inteira
+  def filter_params_with_grouped_area
+    discipline_id = params[:filter][:by_discipline]
+    return params if discipline_id.blank? || discipline_id == Select2Input::EMPTY_ELEMENT_ID
+
+    discipline_ids = Discipline.ids_with_grouped_area(discipline_id)
+    # Id que não resolve para disciplina nenhuma vai para o escopo como veio: o filtro não casa com
+    # registro nenhum e a listagem sai vazia, em vez de cair no recorte do perfil
+    return params if discipline_ids.empty?
+
+    params.merge(filter: params[:filter].merge(by_discipline: discipline_ids))
   end
 
   def fetch_students_with_observation_diary_records

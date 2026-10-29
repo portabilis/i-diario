@@ -1,19 +1,23 @@
 require 'rails_helper'
 
 RSpec.describe SystemNotificationTarget, :type => :model do
-  let(:unread_notifications) { double('unread_notifications') }
-
   context "Validations" do
     it { should validate_presence_of :system_notification }
     it { should validate_presence_of :user }
   end
 
   describe ".read!" do
-    it "should update all records as readed" do
-      allow(SystemNotificationTarget).to receive(:where).with(read: false).and_return(unread_notifications)
-      expect(unread_notifications).to receive(:update_all).with(read: true)
+    it "marks as read only the unread targets in the current scope" do
+      user = create(:user)
+      unread = create(:system_notification_target, user: user)
+      already_read = create(:system_notification_target, user: user, read: true)
+      other_user_unread = create(:system_notification_target)
 
-      SystemNotificationTarget.read!
+      expect(user.system_notification_targets.read!).to eq(1)
+
+      expect(unread.reload.read).to be(true)
+      expect(already_read.reload.read).to be(true)
+      expect(other_user_unread.reload.read).to be(false)
     end
   end
 end

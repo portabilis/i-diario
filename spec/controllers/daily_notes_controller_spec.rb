@@ -75,6 +75,9 @@ RSpec.describe DailyNotesController, type: :controller do
       allow(controller).to receive(:render)
       allow(controller).to receive(:redirect_to)
       allow(controller).to receive(:resource_params).and_return(resource_params)
+      # A action é chamada sem request: a autorização e o alcance da turma têm request próprio abaixo
+      allow(controller).to receive(:authorize).and_return(true)
+      allow(controller).to receive(:authorize_classroom_reach)
     end
 
     context 'when the avaliation does not exist' do
@@ -95,6 +98,156 @@ RSpec.describe DailyNotesController, type: :controller do
         controller.send(:create)
         expect(controller).to have_received(:redirect_to).with(edit_daily_note_path(daily_note))
         expect(controller).not_to have_received(:render)
+      end
+    end
+  end
+
+  # Nota e turma vêm da requisição: sem o alcance da turma, o id trocado na URL lê e grava
+  # nota de turma de outro professor
+  describe 'authorization' do
+    let(:daily_note) { create(:daily_note) }
+    # A avaliação não tem teacher: o vínculo de lançamento vem da turma e da disciplina
+    let(:teacher) { Teacher.find(daily_note.classroom.teacher_discipline_classrooms.first.teacher_id) }
+
+    before do
+      allow(controller).to receive(:require_current_classroom).and_return(true)
+      allow(controller).to receive(:require_teacher).and_return(true)
+    end
+
+    def teacher_user(teacher_record)
+      create(:user, :with_user_role_teacher, admin: false, teacher: teacher_record).tap do |created_user|
+        create(
+          :role_permission,
+          role: created_user.current_user_role.role,
+          feature: 'daily_notes',
+          permission: Permissions::CHANGE
+        )
+      end
+    end
+
+    # O rescue_from Exception da ApplicationController também redireciona para a raiz, e sem
+    # flash[:error]: os exemplos de negação conferem o flash para não passar quando a action
+    # estoura em vez de negar
+    context 'when the current teacher is linked to the classroom' do
+      before { sign_in(teacher_user(teacher)) }
+
+      it 'creates the daily note and redirects to its edit form' do
+        post :create, params: { locale: 'pt-BR', daily_note: { avaliation_id: daily_note.avaliation_id } }
+
+        expect(response).to redirect_to(edit_daily_note_path(daily_note))
+      end
+    end
+
+    context 'when the current teacher has no link to the classroom' do
+      let(:other_avaliation) { create(:avaliation, :with_teacher_discipline_classroom) }
+
+      before { sign_in(teacher_user(create(:teacher))) }
+
+      it 'denies the creation and writes nothing' do
+        expect(other_avaliation.classroom_id).not_to eq(daily_note.classroom_id)
+
+        expect do
+          post :create, params: { locale: 'pt-BR', daily_note: { avaliation_id: other_avaliation.id } }
+        end.not_to change(DailyNote, :count)
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+      end
+
+      it 'denies reading the note of the classroom' do
+        get :edit, params: { locale: 'pt-BR', id: daily_note.id }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+      end
+
+      it 'denies the history of the note of the classroom' do
+        get :history, params: { locale: 'pt-BR', id: daily_note.id }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+      end
+
+      it 'denies the destruction of the note of the classroom' do
+        note_id = daily_note.id
+
+        expect do
+          delete :destroy, params: { locale: 'pt-BR', id: note_id }
+        end.not_to change(DailyNote, :count)
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+      end
+    end
+
+    # Professor que saiu da turma: a sincronização descarta o vínculo, e a recusa aponta a
+    # escola como quem corrige o lançamento
+    context 'when the link of the current teacher to the classroom was discarded' do
+      let(:teacher_without_link_message) do
+        'Você não tem mais vínculo com esta turma. Para corrigir algum lançamento, procure a secretaria da escola.'
+      end
+
+      before do
+        sign_in(teacher_user(teacher))
+        TeacherDisciplineClassroom.where(teacher_id: teacher.id, classroom_id: daily_note.classroom_id)
+                                  .each(&:discard)
+      end
+
+      it 'denies reading the note with the message about the link' do
+        get :edit, params: { locale: 'pt-BR', id: daily_note.id }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(teacher_without_link_message)
+      end
+
+      it 'denies the update with the message about the link' do
+        put :update, params: {
+          locale: 'pt-BR',
+          id: daily_note.id,
+          daily_note: { avaliation_id: daily_note.avaliation_id }
+        }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(teacher_without_link_message)
+      end
+    end
+
+    context 'when the update sends the avaliation of another classroom' do
+      let(:other_avaliation) { create(:avaliation, :with_teacher_discipline_classroom) }
+
+      before { sign_in(teacher_user(teacher)) }
+
+      it 'keeps the avaliation of the note' do
+        original_avaliation_id = daily_note.avaliation_id
+
+        put :update, params: {
+          locale: 'pt-BR',
+          id: daily_note.id,
+          daily_note: { avaliation_id: other_avaliation.id }
+        }
+
+        expect(daily_note.reload.avaliation_id).to eq(original_avaliation_id)
+      end
+    end
+  end
+
+  describe '#search' do
+    let(:user) { create(:user, :with_user_role_administrator) }
+    let(:classroom) { create(:classroom) }
+
+    before do
+      sign_in(user)
+      allow(controller).to receive(:current_user_classroom).and_return(classroom)
+      allow(controller).to receive(:require_teacher)
+      request.env['REQUEST_PATH'] = ''
+    end
+
+    context 'when the filter is a scalar value' do
+      it 'returns the notes without filter' do
+        get :search, params: { locale: 'pt-BR', filter: 'abc' }, format: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(JSON.parse(response.body)['daily_notes']).to eq([])
       end
     end
   end

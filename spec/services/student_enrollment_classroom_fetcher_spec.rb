@@ -182,6 +182,7 @@ RSpec.describe StudentEnrollmentClassroomFetcher, type: :service do
 
     @student_enrollment_classroom2 = create_student_enrollment_classroom(
       @student_enrollment2,
+      api_code: '3',
       joined_at: joined_at,
       left_at: left_at
     )
@@ -192,6 +193,7 @@ RSpec.describe StudentEnrollmentClassroomFetcher, type: :service do
 
     @student_enrollment_classroom3 = create_student_enrollment_classroom(
       @student_enrollment3,
+      api_code: '4',
       joined_at: joined_at,
       left_at: left_at
     )
