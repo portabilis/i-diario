@@ -1,0 +1,6 @@
+# O timeout do SMTP é falha passageira e o reenvio é do Sidekiq: com o limiar igual ao
+# `retry: 8` dos workers de confirmação de frequência por e-mail, só a última tentativa vira
+# alerta. Os workers com `retry` menor chegam ao limiar pela contagem deles, e alertam na última
+# tentativa que têm.
+sidekiq:
+  attempt_threshold: 8
