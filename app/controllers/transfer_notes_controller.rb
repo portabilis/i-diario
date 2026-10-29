@@ -68,6 +68,7 @@ class TransferNotesController < ApplicationController
     fetch_disciplines_by_classroom
 
     authorize @transfer_note
+    authorize_classroom_reach(@transfer_note.classroom_id)
   end
 
   def update
@@ -77,6 +78,7 @@ class TransferNotesController < ApplicationController
     @transfer_note.assign_attributes(resource_params.to_unsafe_h.slice(:daily_note_students_attributes))
 
     authorize @transfer_note
+    authorize_classroom_reach(@transfer_note.classroom_id)
 
     has_note = any_note_informed?(resource_params[:daily_note_students_attributes])
 
@@ -150,6 +152,7 @@ class TransferNotesController < ApplicationController
     @transfer_note = TransferNote.find(params[:id]).localized
 
     authorize @transfer_note
+    authorize_classroom_reach(@transfer_note.classroom_id)
 
     respond_with @transfer_note
   end
@@ -159,6 +162,7 @@ class TransferNotesController < ApplicationController
     @transfer_note.step_id = @transfer_note.step.try(:id)
 
     authorize @transfer_note
+    authorize_classroom_reach(@transfer_note.classroom_id)
 
     @transfer_note.destroy
 
