@@ -24,8 +24,8 @@ mesmo fluxo:
 
 Oráculo: o status da resposta do envio do formulário, o estado do formulário renderizado (campo com
 o erro, mensagem da regra e valor preservado), a lista de abas do formulário (`ul.nav-tabs` dentro de
-`form.smart-form`) e, na edição, a tabela de vínculos dentro do painel da aba e o aviso de sucesso
-depois de salvar.
+`form.smart-form`) e, na edição, a tabela de vínculos dentro do painel da aba e o papel ainda na
+listagem depois de salvar.
 A tela com o defeito responde 500 (ou leva para o Início com "Ops! Ocorreu um erro") e não tem
 formulário nenhum: qualquer asserção sobre o formulário devolvido separa os dois estados.
 
