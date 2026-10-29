@@ -131,11 +131,7 @@ RSpec.describe ConceptualExamsInBatchs::DestroyMultiple, type: :service do
       subject(:other_discipline_service) do
         described_class.new(
           ActionController::Parameters.new(
-            conceptual_exam: {
-              classroom_id: classroom.id,
-              step_number: exam_only_discipline.step_number,
-              discipline_id: other_discipline.id
-            }
+            conceptual_exam: service.params[:conceptual_exam].merge(discipline_id: other_discipline.id)
           )
         )
       end
