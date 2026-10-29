@@ -93,6 +93,7 @@ $(document).ready(function () {
   function handleFetchStepByClassroomSuccess(data) {
     // Resposta sem a lista de etapas não diz qual campo preencher, então é tratada como falha da busca
     if (!data || !_.isArray(data.steps)) {
+      if (window.console) { console.error('fetch_step: resposta sem a lista de etapas', data); }
       handleFetchStepByClassroomError();
       return;
     }
