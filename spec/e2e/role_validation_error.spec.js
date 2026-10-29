@@ -237,7 +237,7 @@ test.describe('Erro de validação ao criar papel', () => {
   test.describe('CT-06: permissão incompatível com o nível volta com a mensagem da regra', () => {
     test('mostra a mensagem de base, preserva nome e nível e não grava o papel', async ({ page }) => {
       await openNewRoleForm(page);
-      await nameField(page).fill('QA 9431 incompatível');
+      await nameField(page).fill('QA papel incompatível');
       await selectAccessLevel(page, 'Professor', 'teacher');
       await forcePermission(page, INCOMPATIBLE_FEATURE, 'change');
 
@@ -248,14 +248,14 @@ test.describe('Erro de validação ao criar papel', () => {
       await expect(baseErrorAlert(page)).toHaveText(new RegExp(INCOMPATIBLE_FEATURE_MESSAGE));
       // O aviso genérico do simple_form sai de cena quando a mensagem da regra é exibida.
       await expect(genericErrorAlert(page)).toHaveCount(0);
-      await expect(nameField(page)).toHaveValue('QA 9431 incompatível');
+      await expect(nameField(page)).toHaveValue('QA papel incompatível');
       await expect(accessLevelValue(page)).toHaveValue('teacher');
       await expect(usersTab(page)).toHaveCount(0);
 
       // Nada foi gravado: o papel do envio recusado não aparece na listagem.
       await page.goto(ROLES_PATH);
       await expect(page.locator(ROLE_ROWS).first()).toBeVisible();
-      await expect(page.locator(ROLE_ROWS).filter({ hasText: 'QA 9431 incompatível' })).toHaveCount(0);
+      await expect(page.locator(ROLE_ROWS).filter({ hasText: 'QA papel incompatível' })).toHaveCount(0);
     });
   });
 
