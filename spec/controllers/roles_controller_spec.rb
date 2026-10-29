@@ -35,6 +35,17 @@ RSpec.describe RolesController, :type => :controller do
     }
   end
 
+  # As permissões da tela também vão indexadas por posição, com o id da permissão do papel.
+  def indexed_permission_attributes(role_permission)
+    {
+      '0' => {
+        id: role_permission.id.to_s,
+        feature: role_permission.feature,
+        permission: role_permission.permission
+      }
+    }
+  end
+
   before do
     sign_in(user)
     allow(controller).to receive(:authorize).and_return(true)
@@ -255,9 +266,40 @@ RSpec.describe RolesController, :type => :controller do
         post :create, params: single_user_role_params
       end
 
+      it 'renders the new template and keeps the user role in the role it belongs to' do
+        expect(response).to have_http_status(:ok)
+        expect(response).to render_template(:new)
+        expect(UserRole.find(other_user_role.id).role_id).to eq(other_user_role.role_id)
+      end
+    end
+
+    context 'when a permission of another role is sent' do
+      include_context 'with rendered views'
+
+      let(:other_permission) { create(:role_permission, role: create(:role, access_level: AccessLevel::TEACHER)) }
+      let!(:other_permission_role_id) { other_permission.role_id }
+      let(:foreign_permission_params) do
+        {
+          locale: 'pt-BR',
+          role: {
+            name: '',
+            access_level: 'administrator',
+            permissions_attributes: indexed_permission_attributes(other_permission)
+          }
+        }
+      end
+
+      before do
+        post :create, params: foreign_permission_params
+      end
+
       it 'renders the new template instead of the generic error page' do
         expect(response).to have_http_status(:ok)
         expect(response).to render_template(:new)
+      end
+
+      it 'keeps the permission in the role it belongs to' do
+        expect(RolePermission.find(other_permission.id).role_id).to eq(other_permission_role_id)
       end
     end
   end
@@ -299,6 +341,26 @@ RSpec.describe RolesController, :type => :controller do
 
         expect(Role.find(user_role.role.id).name).to eq('test')
         expect(other_user_role.reload.role_id).to eq(other_role_id)
+      end
+    end
+
+    context 'when a permission of another role is sent' do
+      let(:other_permission) { create(:role_permission, role: create(:role, access_level: AccessLevel::TEACHER)) }
+      let!(:other_permission_role_id) { other_permission.role_id }
+
+      before do
+        allow(controller).to receive(:error_generic) { |exception| raise exception }
+      end
+
+      it 'ignores the foreign permission instead of raising' do
+        put :update, params: {
+          locale: 'pt-BR',
+          id: user_role.role.id,
+          role: { name: 'test', permissions_attributes: indexed_permission_attributes(other_permission) }
+        }
+
+        expect(Role.find(user_role.role.id).name).to eq('test')
+        expect(RolePermission.find(other_permission.id).role_id).to eq(other_permission_role_id)
       end
     end
 
