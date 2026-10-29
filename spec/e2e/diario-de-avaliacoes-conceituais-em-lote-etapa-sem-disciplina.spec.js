@@ -120,8 +120,8 @@ test.describe('CT-05: Excluir na etapa com conceito da disciplina mantém o lan�
     await excluirLinha(page, linha);
 
     await expect(page.locator(AVISO).filter({ hasText: SUCESSO_EXCLUSAO })).toBeVisible();
-    // O lançamento que ainda guarda conceito de outra disciplina mantém a etapa listada: a
-    // exclusão anterior apagava todos os lançamentos da turma na etapa e a linha desaparecia.
+    // O lançamento que ainda guarda conceito de outra disciplina mantém a etapa listada depois da
+    // exclusão dos conceitos da disciplina corrente.
     await expect(page.locator(LINHA).filter({ has: page.locator(EDITAR) })).toHaveCount(1);
   });
 });
