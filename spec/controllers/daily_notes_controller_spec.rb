@@ -136,6 +136,31 @@ RSpec.describe DailyNotesController, type: :controller do
 
         expect(response).to redirect_to(edit_daily_note_path(daily_note))
       end
+
+      # A tela manda sempre a avaliação da própria nota: a dispensa não pode gravar fora dela
+      it 'writes the exemption on the avaliation of the note' do
+        # A dispensa deriva a série da turma da avaliação
+        create(:classrooms_grade, classroom: daily_note.classroom)
+
+        student = create(:student)
+        other_avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+
+        post :exempt_students, params: {
+          locale: 'pt-BR',
+          id: daily_note.id,
+          exemption_students_ids: student.id.to_s,
+          exemption_avaliation_id: other_avaliation.id,
+          reason: 'Motivo',
+          format: :js
+        }
+
+        expect(
+          AvaliationExemption.find_by(student_id: student.id, avaliation_id: daily_note.avaliation_id)
+        ).to be_present
+        expect(
+          AvaliationExemption.find_by(student_id: student.id, avaliation_id: other_avaliation.id)
+        ).to be_nil
+      end
     end
 
     context 'when the current teacher has no link to the classroom' do
@@ -267,6 +292,16 @@ RSpec.describe DailyNotesController, type: :controller do
 
       it 'returns only the notes of the classrooms of the teacher' do
         get :search, params: { locale: 'pt-BR' }, format: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(searched_note_ids).to eq([daily_note.id])
+      end
+
+      # A opção em branco do select2 chega com este id: escolhê-la equivale a não filtrar
+      it 'treats the blank option of the filter as no classroom filter' do
+        get :search, params: {
+          locale: 'pt-BR', filter: { by_classroom_id: Select2Input::EMPTY_ELEMENT_ID }
+        }, format: :json
 
         expect(response).to have_http_status(:ok)
         expect(searched_note_ids).to eq([daily_note.id])
