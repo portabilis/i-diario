@@ -234,13 +234,8 @@ class DailyFrequenciesInBatchsController < ApplicationController
           period: daily_frequency_attributes[:period]
         )}",
         dates.uniq,
-        classroom.description,
-        unity,
-        {
-          'entity_id' => current_entity.id,
-          'user_id' => current_user.id,
-          'classroom_id' => classroom.id
-        }
+        classroom,
+        unity
       )
     end
 
