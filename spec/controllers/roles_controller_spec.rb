@@ -23,6 +23,18 @@ RSpec.describe RolesController, :type => :controller do
     end
   end
 
+  # O formulário de papéis manda os vínculos de usuário indexados por posição ("0", "1"...), e não
+  # uma lista: é o formato que a tela envia no create e no update.
+  def indexed_user_role_attributes(user_role)
+    {
+      '0' => {
+        id: user_role.id.to_s,
+        user_id: user_role.user_id.to_s,
+        unity_id: user_role.unity_id.to_s
+      }
+    }
+  end
+
   before do
     sign_in(user)
     allow(controller).to receive(:authorize).and_return(true)
@@ -188,6 +200,37 @@ RSpec.describe RolesController, :type => :controller do
         expect(Nokogiri::HTML(response.body).text).to include('não pode ficar em branco')
       end
     end
+
+    context 'when the form sends a user role of another role indexed by position' do
+      include_context 'with rendered views'
+
+      let(:other_user_role) { create(:user_role) }
+      let(:other_role_id) { other_user_role.role_id }
+      let(:other_user_role_id) { other_user_role.id }
+      let(:indexed_role_params) do
+        {
+          locale: 'pt-BR',
+          role: {
+            name: '',
+            access_level: 'administrator',
+            user_roles_attributes: indexed_user_role_attributes(other_user_role)
+          }
+        }
+      end
+
+      before do
+        post :create, params: indexed_role_params
+      end
+
+      it 'renders the new template instead of the generic error page' do
+        expect(response).to have_http_status(:ok)
+        expect(response).to render_template(:new)
+      end
+
+      it 'keeps the user role in the role it belongs to' do
+        expect(UserRole.find(other_user_role_id).role_id).to eq(other_role_id)
+      end
+    end
   end
 
   describe 'GET #edit' do
@@ -227,6 +270,26 @@ RSpec.describe RolesController, :type => :controller do
 
         expect(Role.find(user_role.role.id).name).to eq('test')
         expect(other_user_role.reload.role_id).to eq(other_role_id)
+      end
+    end
+
+    context 'when the form sends the user roles indexed by position' do
+      let(:role_id) { user_role.role.id }
+      let(:user_role_id) { user_role.id }
+      let(:indexed_role_params) do
+        {
+          locale: 'pt-BR',
+          id: role_id,
+          role: { name: 'test', user_roles_attributes: indexed_user_role_attributes(user_role) }
+        }
+      end
+
+      it 'updates the role and keeps the user role' do
+        put :update, params: indexed_role_params
+
+        expect(response).to have_http_status(302)
+        expect(Role.find(role_id).name).to eq('test')
+        expect(UserRole.find(user_role_id).role_id).to eq(role_id)
       end
     end
   end

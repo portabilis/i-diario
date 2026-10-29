@@ -117,10 +117,15 @@ class RolesController < ApplicationController
   # O accepts_nested_attributes_for procura o vínculo por id dentro da associação do papel e levanta
   # RecordNotFound quando o id é de outro papel, derrubando a tela antes da validação. Só o vínculo
   # que já pertence ao papel é atribuível por id, e papel novo não tem nenhum.
+  #
+  # O formulário manda os vínculos indexados ("0", "1"...) e o accepts_nested_attributes_for aceita
+  # esse formato, mas não um Parameters embrulhado num array: os índices viram nome de atributo e o
+  # UserRole levanta UnknownAttributeError. Por isso a coleção é convertida para array antes do filtro.
   def assignable_user_roles_attributes(user_roles_attributes)
     own_user_role_ids = @role&.user_roles&.pluck(:id) || []
+    collection = user_roles_attributes.respond_to?(:values) ? user_roles_attributes.values : user_roles_attributes
 
-    Array.wrap(user_roles_attributes).select do |attributes|
+    Array.wrap(collection).select do |attributes|
       attributes[:id].blank? || own_user_role_ids.include?(attributes[:id].to_i)
     end
   end
