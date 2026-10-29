@@ -98,6 +98,25 @@ RSpec.describe LearningObjectivesAndSkillsController, type: :controller do
     end
   end
 
+  describe '#index authorization' do
+    # A listagem pagina no apply_scopes: sem a autorização antes dele, a página já foi
+    # consultada no banco antes de a policy recusar
+    it 'denies the request before building the scope when the role has no permission' do
+      teacher = create(:user, :with_user_role_teacher, admin: false)
+
+      allow(controller).to receive(:authorize).and_call_original
+      expect(controller).not_to receive(:apply_scopes)
+
+      sign_out(user)
+      sign_in(teacher)
+
+      get_index(by_discipline: 'computing')
+
+      expect(response).to redirect_to(root_path)
+      expect(flash[:error]).to eq(I18n.t('pundit.default'))
+    end
+  end
+
   describe '#index rendering the discipline/field of experience column' do
     render_views
 

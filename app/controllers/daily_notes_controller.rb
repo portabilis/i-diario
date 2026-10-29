@@ -1,4 +1,6 @@
 class DailyNotesController < ApplicationController
+  include ClassroomReach
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -24,6 +26,11 @@ class DailyNotesController < ApplicationController
 
   def create
     @daily_note = DailyNote.find_or_initialize_by(resource_params)
+
+    authorize @daily_note
+    # Sem avaliação a validação recusa e nada é gravado: só há turma para alcançar quando ela veio
+    authorize_classroom_reach(@daily_note.classroom_id) if @daily_note.avaliation
+
     @daily_note.save if @daily_note.new_record?
 
     if @daily_note.persisted?
@@ -38,6 +45,7 @@ class DailyNotesController < ApplicationController
     @daily_note = DailyNote.find(params[:id])
 
     authorize @daily_note
+    authorize_classroom_reach(@daily_note.classroom_id)
 
     reload_students_list
     check_duplicate_enrolled_students
@@ -45,9 +53,12 @@ class DailyNotesController < ApplicationController
 
   def update
     @daily_note = DailyNote.find(params[:id]).localized
-    @daily_note.assign_attributes(resource_params.to_h)
+    # A avaliação não é enviada pelo formulário de edição (só exibida), e aceitá-la move a nota
+    # para a avaliação de outra turma
+    @daily_note.assign_attributes(resource_params.to_h.except('avaliation_id'))
 
     authorize @daily_note
+    authorize_classroom_reach(@daily_note.classroom_id)
 
     destroy_students_not_found
     check_duplicate_enrolled_students
@@ -83,6 +94,7 @@ class DailyNotesController < ApplicationController
   def destroy
     @daily_note = DailyNote.find(params[:id])
     authorize(@daily_note)
+    authorize_classroom_reach(@daily_note.classroom_id)
 
     @daily_note.destroy
 
@@ -93,6 +105,7 @@ class DailyNotesController < ApplicationController
     @daily_note = DailyNote.find(params[:id])
 
     authorize @daily_note
+    authorize_classroom_reach(@daily_note.classroom_id)
 
     respond_with @daily_note
   end

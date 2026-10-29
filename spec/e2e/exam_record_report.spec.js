@@ -7,6 +7,7 @@ const { test, expect } = require('@playwright/test');
 const CLASSROOM = 'exam_record_report_form_classroom_id';
 const DISCIPLINE = 'exam_record_report_form_discipline_id';
 const STEP = 'exam_record_report_form_school_calendar_step_id';
+const CLASSROOM_STEP = 'exam_record_report_form_school_calendar_classroom_step_id';
 
 // O relatório é renderizado antes da resposta, então o teto do POST é maior que o padrão.
 const REPORT_TIMEOUT = 120000;
@@ -28,6 +29,47 @@ async function selectClassroom(page, description) {
   await page.locator(`#s2id_${CLASSROOM} a.select2-choice`).click();
   await page.locator('#select2-drop .select2-results li', { hasText: description }).first().click();
   await disciplinesLoaded;
+}
+
+// Oráculo dos cenários de etapa: o formulário renderizado na aba que o Imprimir abre, com a
+// mensagem no campo Etapa. Uma página de erro nessa aba não tem o campo nem a mensagem.
+const STEP_REJECTED = 'não pertence ao calendário da turma selecionada';
+const NO_RESULTS = 'Nenhum resultado foi encontrado para os dados informados';
+// Maior id do tipo integer do PostgreSQL: não existe como etapa em nenhuma base
+const MISSING_STEP_ID = '2147483647';
+
+const stepField = (page, id) => page.locator(`#s2id_${id}`)
+  .locator('xpath=ancestor::div[contains(@class, "controls")]');
+
+async function printWithSteps(page, steps) {
+  // A tela só oferece etapas da turma escolhida: a etapa de outro calendário entra direto nos campos
+  // da requisição, e o campo que não estiver na página entra como hidden com o mesmo name
+  await page.evaluate((values) => {
+    const form = document.querySelector('#send-form').form;
+
+    Object.entries(values).forEach(([name, value]) => {
+      let input = form.elements[name];
+      if (!input) {
+        input = Object.assign(document.createElement('input'), { type: 'hidden', name });
+        form.appendChild(input);
+      }
+      input.value = value;
+    });
+  }, {
+    'exam_record_report_form[school_calendar_step_id]': steps.school,
+    'exam_record_report_form[school_calendar_classroom_step_id]': steps.classroom,
+  });
+
+  return printReport(page);
+}
+
+async function printReport(page) {
+  const popupOpened = page.waitForEvent('popup');
+  await page.locator('#send-form').click();
+  const popup = await popupOpened;
+  await popup.waitForLoadState();
+
+  return popup;
 }
 
 async function selectOption(page, id, label) {
@@ -103,7 +145,7 @@ test.describe('Registro de avaliações numéricas', () => {
     await expect(page.locator('#left-panel')).toBeVisible({ timeout: 15000 });
   });
 
-  test('a troca de turma mantém as disciplinas restritas ao professor do perfil', async ({ page }) => {
+  test('CT-01: a troca de turma mantém as disciplinas restritas ao professor do perfil', async ({ page }) => {
     const initialClassroom = (await chosen(page, CLASSROOM).textContent()).trim();
     const initialDisciplines = await listOptions(page, DISCIPLINE);
     const otherClassrooms = (await listOptions(page, CLASSROOM)).filter((name) => name !== initialClassroom);
@@ -116,7 +158,7 @@ test.describe('Registro de avaliações numéricas', () => {
     expect(await listOptions(page, DISCIPLINE)).toEqual(initialDisciplines);
   });
 
-  test('a troca de turma só pré-seleciona a disciplina quando há uma única opção', async ({ page }) => {
+  test('CT-02: a troca de turma só pré-seleciona a disciplina quando há uma única opção', async ({ page }) => {
     const initialClassroom = (await chosen(page, CLASSROOM).textContent()).trim();
     const otherClassrooms = (await listOptions(page, CLASSROOM)).filter((name) => name !== initialClassroom);
 
@@ -129,7 +171,7 @@ test.describe('Registro de avaliações numéricas', () => {
     await expect(chosen(page, DISCIPLINE)).toHaveText(expected);
   });
 
-  test('a troca de turma deixa a etapa em branco', async ({ page }) => {
+  test('CT-03: a troca de turma deixa a etapa em branco', async ({ page }) => {
     const initialClassroom = (await chosen(page, CLASSROOM).textContent()).trim();
     const otherClassrooms = (await listOptions(page, CLASSROOM)).filter((name) => name !== initialClassroom);
 
@@ -137,8 +179,59 @@ test.describe('Registro de avaliações numéricas', () => {
 
     await selectClassroom(page, otherClassrooms[0]);
 
-    await expect(chosen(page, STEP)).toHaveText('');
-    expect((await listOptions(page, STEP)).length).toBeGreaterThan(0);
+    // A tela mostra o campo de etapa da turma quando ela tem calendário próprio
+    const stepId = (await page.locator('[classroom-step-container]').isHidden()) ? STEP : CLASSROOM_STEP;
+
+    await expect(chosen(page, stepId)).toHaveText('');
+    expect((await listOptions(page, stepId)).length).toBeGreaterThan(0);
+  });
+
+  test.describe('etapa conforme o calendário da turma escolhida', () => {
+    test.beforeEach(async ({ page }) => {
+      // Os cenários partem de uma turma que segue as etapas da escola, com disciplina escolhida
+      test.skip(
+        await page.locator('[classroom-step-container]').isVisible(),
+        'a turma do perfil tem calendário próprio'
+      );
+      test.skip((await chosen(page, DISCIPLINE).textContent()).trim() === '', 'o perfil não tem disciplina');
+    });
+
+    test('CT-04: turma que segue a escola mostra só o campo de etapa da escola', async ({ page }) => {
+      await expect(page.locator('[school-step-container]')).toBeVisible();
+      await expect(page.locator('[classroom-step-container]')).toBeHidden();
+      expect((await listOptions(page, STEP)).length).toBeGreaterThan(0);
+    });
+
+    test('CT-05: etapa da turma enviada para turma que segue a escola volta com erro em Etapa', async ({ page }) => {
+      const result = await printWithSteps(page, { school: '', classroom: MISSING_STEP_ID });
+
+      await expect(stepField(result, STEP)).toContainText(STEP_REJECTED);
+      await expect(result.locator('[school-step-container]')).toBeVisible();
+    });
+
+    test('CT-06: etapa da escola inexistente volta com erro em Etapa', async ({ page }) => {
+      const result = await printWithSteps(page, { school: MISSING_STEP_ID, classroom: '' });
+
+      await expect(stepField(result, STEP)).toContainText(STEP_REJECTED);
+    });
+
+    test('CT-07: etapa da escola da própria turma não é recusada', async ({ page }) => {
+      const steps = await listOptions(page, STEP);
+      await page.locator(`#s2id_${STEP} a.select2-choice`).click();
+      await page.locator('#select2-drop .select2-results li', { hasText: steps[0] }).first().click();
+
+      const reportResponse = page.context().waitForEvent('response', (response) => (
+        response.request().method() === 'POST' && response.url().includes('/relatorios/registro-de-avaliacoes')
+      ));
+      await page.locator('#send-form').click();
+      const response = await reportResponse;
+      const body = response.headers()['content-type'].includes('pdf') ? '' : await response.text();
+
+      // Com notas no período sai o PDF; sem notas, o formulário volta com o aviso de sempre
+      expect(response.status()).toBe(200);
+      expect(body).not.toContain(STEP_REJECTED);
+      if (body) expect(body).toContain(NO_RESULTS);
+    });
   });
 });
 
@@ -146,7 +239,7 @@ test.describe('Registro de avaliações numéricas', () => {
 // gerado, e o teste descomprime o PDF e lê o texto impresso, que traz a turma, a disciplina e a
 // etapa enviadas no formulário e cada nota com as casas decimais da configuração de avaliação.
 // O relatório que estoura responde com a página de exceção, e aí não há PDF para ler.
-test.describe('CT-01: o registro de avaliações entrega o PDF da turma do formulário', () => {
+test.describe('CT-08: o registro de avaliações entrega o PDF da turma do formulário', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/relatorios/registro-de-avaliacoes');
     await expect(page.locator('#left-panel')).toBeVisible({ timeout: 15000 });

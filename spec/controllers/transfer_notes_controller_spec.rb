@@ -58,6 +58,85 @@ RSpec.describe TransferNotesController, type: :controller do
     end
   end
 
+  # current_notes cria a nota do aluno na avaliação da turma, a partir da turma e do aluno
+  # enviados na requisição
+  describe '#current_notes authorization' do
+    let(:transfer_note) { create(:transfer_note, :with_teacher_discipline_classroom) }
+    let(:steps) { transfer_note.classroom.calendar.classroom_steps }
+
+    let!(:avaliation) do
+      create(
+        :avaliation,
+        classroom: transfer_note.classroom,
+        discipline: transfer_note.discipline,
+        teacher_id: transfer_note.teacher_id,
+        test_date: Date.current
+      )
+    end
+
+    def teacher_user(teacher_record)
+      create(:user, :with_user_role_teacher, admin: false, teacher: teacher_record).tap do |created_user|
+        create(
+          :role_permission,
+          role: created_user.current_user_role.role,
+          feature: 'transfer_notes',
+          permission: Permissions::READ
+        )
+      end
+    end
+
+    def request_current_notes(teacher_record)
+      allow(controller).to receive(:require_current_classroom).and_return(true)
+      allow(controller).to receive(:require_current_teacher).and_return(true)
+      allow(controller).to receive(:current_teacher).and_return(teacher_record)
+      allow(controller).to receive(:current_teacher_id).and_return(teacher_record.id)
+
+      get :current_notes, params: {
+        locale: 'pt-BR',
+        classroom_id: transfer_note.classroom_id,
+        discipline_id: transfer_note.discipline_id,
+        student_id: transfer_note.student_id,
+        step_id: steps.last.id,
+        recorded_at: Date.current,
+        format: :json
+      }
+    end
+
+    context 'when the current teacher is linked to the classroom' do
+      it 'returns the notes of the student' do
+        sign_in(teacher_user(transfer_note.teacher))
+
+        request_current_notes(transfer_note.teacher)
+
+        expect(response).to have_http_status(:ok)
+        expect(DailyNote.count).to eq(1)
+      end
+    end
+
+    context 'when the current teacher has no link to the classroom' do
+      it 'denies the request and writes nothing' do
+        other_teacher = create(:teacher)
+        sign_in(teacher_user(other_teacher))
+
+        expect { request_current_notes(other_teacher) }.not_to change(DailyNote, :count)
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+      end
+    end
+
+    context 'when the role has no permission on transfer notes' do
+      it 'denies the request even for a teacher linked to the classroom' do
+        sign_in(create(:user, :with_user_role_teacher, admin: false, teacher: transfer_note.teacher))
+
+        request_current_notes(transfer_note.teacher)
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.default'))
+      end
+    end
+  end
+
   describe '#current_notes' do
     let(:user) { create(:user, :with_user_role_administrator) }
     let!(:transfer_note) { create(:transfer_note, :with_teacher_discipline_classroom) }

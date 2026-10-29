@@ -25,7 +25,12 @@ function formHtml() {
       <input id="exam_record_report_form_unity_id" type="hidden" value="1">
       <input id="exam_record_report_form_classroom_id" type="hidden" value="10">
       <input id="exam_record_report_form_discipline_id" type="hidden" value="100">
-      <input id="exam_record_report_form_school_calendar_step_id" type="hidden" value="">
+      <div class="hidden" classroom-step-container>
+        <input id="exam_record_report_form_school_calendar_classroom_step_id" type="hidden" value="">
+      </div>
+      <div school-step-container>
+        <input id="exam_record_report_form_school_calendar_step_id" type="hidden" value="">
+      </div>
       <button id="send-form"></button>
     </form>
   `;
@@ -85,9 +90,12 @@ function respond(route, data) {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const $ = (selector) => window.jQuery(selector);
 
-async function changeClassroom(disciplines) {
+async function changeClassroom(disciplines, stepType = 'general') {
   $('#exam_record_report_form_classroom_id').val('20').trigger('change');
-  respond('fetch_step_exam_record_report', [{ id: 1, description: '1º Bimestre' }]);
+  respond('fetch_step_exam_record_report', {
+    step_type: stepType,
+    steps: [{ id: 1, description: '1º Bimestre' }]
+  });
   await flush();
   respond('exam_record_report_disciplines', { disciplines: disciplines });
 }
@@ -140,6 +148,37 @@ describe('step on classroom change', () => {
     expect($('#exam_record_report_form_school_calendar_step_id').data('options')).toEqual([
       { id: 1, text: '1º Bimestre' }
     ]);
+  });
+
+  it('shows the classroom step field when the classroom has its own calendar', async () => {
+    $('#exam_record_report_form_school_calendar_step_id').val('1');
+
+    await changeClassroom([{ id: 200, name: 'Matemática', text: 'Matemática' }], 'classroom');
+
+    expect($('#exam_record_report_form_school_calendar_classroom_step_id').val()).toBe('');
+    expect($('#exam_record_report_form_school_calendar_classroom_step_id').data('options')).toEqual([
+      { id: 1, text: '1º Bimestre' }
+    ]);
+    expect($('#exam_record_report_form_school_calendar_step_id').val()).toBe('');
+    expect($('#exam_record_report_form_school_calendar_step_id').data('options')).toEqual([]);
+    expect($('[classroom-step-container]').hasClass('hidden')).toBe(false);
+    expect($('[school-step-container]').hasClass('hidden')).toBe(true);
+  });
+
+  it('shows the school step field when the classroom follows the school steps', async () => {
+    $('[classroom-step-container]').removeClass('hidden');
+    $('[school-step-container]').addClass('hidden');
+    $('#exam_record_report_form_school_calendar_classroom_step_id').val('5');
+
+    await changeClassroom([{ id: 200, name: 'Matemática', text: 'Matemática' }], 'general');
+
+    expect($('#exam_record_report_form_school_calendar_step_id').data('options')).toEqual([
+      { id: 1, text: '1º Bimestre' }
+    ]);
+    expect($('#exam_record_report_form_school_calendar_classroom_step_id').val()).toBe('');
+    expect($('#exam_record_report_form_school_calendar_classroom_step_id').data('options')).toEqual([]);
+    expect($('[school-step-container]').hasClass('hidden')).toBe(false);
+    expect($('[classroom-step-container]').hasClass('hidden')).toBe(true);
   });
 });
 
