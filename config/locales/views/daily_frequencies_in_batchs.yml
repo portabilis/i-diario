@@ -16,6 +16,7 @@ pt-BR:
       save: "Salvar"
       daily_frequency_error: "Ocorreu um erro com o lançamento de frequência em lote, tente novamente mais tarde."
       daily_frequency_success: "Seu lançamento de frequência em lote foi salvo com sucesso!"
+      invalid_period: "Informe uma data inicial e uma data final válidas para lançar a frequência em lote."
       future_date: "As datas devem ser menores ou igual a data de hoje"
       start_date_greater_end_date: "A Data inicial deve ser menor ou igual a Data final"
       initial_date_no_school_day: "Data inicial deve ser um dia letivo."

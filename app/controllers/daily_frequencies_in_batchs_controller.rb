@@ -256,7 +256,13 @@ class DailyFrequenciesInBatchsController < ApplicationController
       return
     end
 
-    @dates = [*params[:start_date].to_date..params[:end_date].to_date]
+    @dates = requested_period_dates
+
+    if @dates.nil?
+      redirect_to new_daily_frequencies_in_batch_path
+      return
+    end
+
     @classroom = Classroom.includes(:unity).find(daily_frequency_attributes[:classroom_id])
 
     if daily_frequency_attributes[:discipline_id].present?
@@ -916,8 +922,26 @@ current_school_year)
     @disciplines.uniq
   end
 
+  # O período chega pela URL (link direto, favorito, link do e-mail de confirmação) e pode vir
+  # ausente ou com data inexistente: sem período a tela da frequência em lote não pode ser montada.
+  def requested_period_dates
+    start_date = parse_date(params[:start_date])
+    end_date = parse_date(params[:end_date])
+
+    return if start_date.blank? || end_date.blank?
+
+    [*start_date..end_date]
+  end
+
   def setup_for_create_or_update_multiple
-    @dates = [*params[:start_date].to_date..params[:end_date].to_date]
+    @dates = requested_period_dates
+
+    if @dates.nil?
+      flash[:error] = t('daily_frequencies_in_batchs.create_or_update_multiple.invalid_period')
+      redirect_to new_daily_frequencies_in_batch_path
+      return
+    end
+
     @classroom = Classroom.includes(:unity).find(params[:classroom_id])
     @discipline = Discipline.find(params[:discipline_id]) if params[:discipline_id].present?
     @period = params[:period]
