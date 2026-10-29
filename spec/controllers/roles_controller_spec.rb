@@ -156,6 +156,38 @@ RSpec.describe RolesController, :type => :controller do
         )
       end
     end
+
+    context 'when a user role of another role is sent' do
+      include_context 'with rendered views'
+
+      let(:other_user_role) { create(:user_role) }
+      let(:foreign_user_role_attributes) do
+        { id: other_user_role.id, user_id: other_user_role.user_id, unity_id: other_user_role.unity_id }
+      end
+      let(:invalid_role_params) do
+        {
+          locale: 'pt-BR',
+          role: {
+            name: '',
+            access_level: 'administrator',
+            user_roles_attributes: [foreign_user_role_attributes]
+          }
+        }
+      end
+
+      before do
+        post :create, params: invalid_role_params
+      end
+
+      it 'renders the new template instead of the generic error page' do
+        expect(response).to have_http_status(:ok)
+        expect(response).to render_template(:new)
+      end
+
+      it 'shows the validation message of the name' do
+        expect(Nokogiri::HTML(response.body).text).to include('não pode ficar em branco')
+      end
+    end
   end
 
   describe 'GET #edit' do
@@ -177,6 +209,25 @@ RSpec.describe RolesController, :type => :controller do
     it 'does not update and returns error when params are wrong' do
       put :update, params: params.merge(id: user_role.role.id, role: { permissions_attributes: { feature: 'roles' } })
       expect(response).to have_http_status(302)
+    end
+
+    context 'when a user role of another role is sent' do
+      let(:other_user_role) { create(:user_role) }
+      let!(:other_role_id) { other_user_role.role_id }
+      let(:foreign_user_role_attributes) do
+        { id: other_user_role.id, user_id: other_user_role.user_id, unity_id: other_user_role.unity_id }
+      end
+
+      it 'ignores the foreign user role instead of raising' do
+        put :update, params: {
+          locale: 'pt-BR',
+          id: user_role.role.id,
+          role: { name: 'test', user_roles_attributes: [foreign_user_role_attributes] }
+        }
+
+        expect(Role.find(user_role.role.id).name).to eq('test')
+        expect(other_user_role.reload.role_id).to eq(other_role_id)
+      end
     end
   end
 end

@@ -101,12 +101,28 @@ class RolesController < ApplicationController
   helper_method :unities
 
   def role_params
-    params.require(:role).permit(
-      :name, :access_level, :permissions_attributes => [:id, :feature, :permission],
-      :user_roles_attributes => [
-        :id, :user_id, :unity_id, :_destroy
-      ]
+    attributes = params.require(:role).permit(
+      :name, :access_level,
+      permissions_attributes: %i[id feature permission],
+      user_roles_attributes: %i[id user_id unity_id _destroy]
     )
+
+    if attributes[:user_roles_attributes].present?
+      attributes[:user_roles_attributes] = assignable_user_roles_attributes(attributes[:user_roles_attributes])
+    end
+
+    attributes
+  end
+
+  # O accepts_nested_attributes_for procura o vínculo por id dentro da associação do papel e levanta
+  # RecordNotFound quando o id é de outro papel, derrubando a tela antes da validação. Só o vínculo
+  # que já pertence ao papel é atribuível por id, e papel novo não tem nenhum.
+  def assignable_user_roles_attributes(user_roles_attributes)
+    own_user_role_ids = @role&.user_roles&.pluck(:id) || []
+
+    Array.wrap(user_roles_attributes).select do |attributes|
+      attributes[:id].blank? || own_user_role_ids.include?(attributes[:id].to_i)
+    end
   end
 
   def paginate_user_roles
