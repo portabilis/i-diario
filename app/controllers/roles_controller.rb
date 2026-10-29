@@ -118,16 +118,24 @@ class RolesController < ApplicationController
   # RecordNotFound quando o id é de outro papel, derrubando a tela antes da validação. Só o vínculo
   # que já pertence ao papel é atribuível por id, e papel novo não tem nenhum.
   #
-  # O formulário manda os vínculos indexados ("0", "1"...) e o accepts_nested_attributes_for aceita
-  # esse formato, mas não um Parameters embrulhado num array: os índices viram nome de atributo e o
-  # UserRole levanta UnknownAttributeError. Por isso a coleção é convertida para array antes do filtro.
+  # O formulário manda os vínculos indexados ("0", "1"...) e um envio sem índice chega como um
+  # vínculo só; as duas formas viram coleção, e o id é comparado como texto, que é como o nested
+  # attributes procura o registro. Embrulhar o hash indexado num array vira nome de atributo.
   def assignable_user_roles_attributes(user_roles_attributes)
-    own_user_role_ids = @role&.user_roles&.pluck(:id) || []
-    collection = user_roles_attributes.respond_to?(:values) ? user_roles_attributes.values : user_roles_attributes
+    own_user_role_ids = (@role ? @role.user_roles.pluck(:id) : []).map(&:to_s)
+    entries = user_roles_entries(user_roles_attributes)
 
-    Array.wrap(collection).select do |attributes|
-      attributes[:id].blank? || own_user_role_ids.include?(attributes[:id].to_i)
-    end
+    entries.select { |entry| entry[:id].blank? || own_user_role_ids.include?(entry[:id].to_s) }
+  end
+
+  # Um Parameters cujos valores são todos vínculos é o envio indexado, e cada valor é um elemento da
+  # coleção. Qualquer outro Parameters é um vínculo só, que o accepts_nested_attributes_for lê como
+  # um registro, e não pode ir embrulhado num array: os índices viram nome de atributo.
+  def user_roles_entries(user_roles_attributes)
+    return user_roles_attributes unless user_roles_attributes.is_a?(ActionController::Parameters)
+
+    values = user_roles_attributes.values
+    values.all? { |value| value.is_a?(ActionController::Parameters) } ? values : [user_roles_attributes]
   end
 
   def paginate_user_roles
