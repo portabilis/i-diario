@@ -34,6 +34,11 @@ class DailyNote < ApplicationRecord
   scope :by_teacher_id, lambda { |teacher_id| by_teacher_id_query(teacher_id) }
   scope :by_unity_id, lambda { |unity_id| joins(:avaliation).merge(Avaliation.by_unity_id(unity_id)) }
   scope :by_classroom_id, lambda { |classroom_id| joins(:avaliation).merge(Avaliation.by_classroom_id(classroom_id)) }
+  # A turma da nota é a da avaliação: o recorte por um conjunto de turmas entra por subconsulta
+  # para não somar um join ao que o filtro da requisição já pediu
+  scope :by_classroom_ids, lambda { |classroom_ids|
+    where(avaliation_id: Avaliation.by_classroom_id(classroom_ids).select(:id))
+  }
   scope :by_discipline_id, lambda { |discipline_id|
     joins(:avaliation).merge(Avaliation.by_discipline_id(discipline_id))
   }

@@ -113,9 +113,14 @@ class DailyNotesController < ApplicationController
   def search
     normalize_filter_param
 
+    authorize(DailyNote, :search?)
+    # O filtro pode omitir a turma: com ela no parâmetro, a recusa diz por que não veio nota;
+    # sem ela, o resultado já sai recortado pelo alcance do usuário
+    authorize_classroom_reach(params[:filter][:by_classroom_id]) if params[:filter][:by_classroom_id].present?
+
     step_id = params[:filter].delete(:by_step_id)
 
-    @daily_notes = apply_scopes(DailyNote)
+    @daily_notes = daily_notes_within_reach(apply_scopes(DailyNote))
 
     if step_id.present?
       classroom = Classroom.find(params[:filter][:by_classroom_id])
@@ -145,19 +150,24 @@ class DailyNotesController < ApplicationController
   end
 
   def exempt_students
+    @daily_note = DailyNote.find(params[:id])
+
+    authorize(@daily_note, :update?)
+    authorize_classroom_reach(@daily_note.classroom_id)
+
     @students_ids = params[:exemption_students_ids].split(',')
 
     @students_ids.each do |student_id|
 
         avaliation_exemption = AvaliationExemption.find_or_initialize_by(
           student_id: student_id,
-          avaliation_id: params[:exemption_avaliation_id]
+          avaliation_id: @daily_note.avaliation_id
         )
         avaliation_exemption.reason = params[:reason]
         avaliation_exemption.teacher_id = current_teacher_id
         avaliation_exemption.current_user = current_user
 
-        delete_note(params[:id], student_id)
+        delete_note(@daily_note.id, student_id)
 
         avaliation_exemption.save!
     rescue Exception => expection
@@ -171,9 +181,14 @@ class DailyNotesController < ApplicationController
   end
 
   def undo_exemption
+    @daily_note = DailyNote.find(params[:id])
+
+    authorize(@daily_note, :update?)
+    authorize_classroom_reach(@daily_note.classroom_id)
+
     @student_id = params[:student_id]
-    avaliation_id = params[:avaliation_id]
-    exemption = AvaliationExemption.find_by(student_id: @student_id, avaliation_id: avaliation_id)
+    # A avaliação da dispensa é a da nota: aceitar a do parâmetro desfaz a dispensa de outra turma
+    exemption = AvaliationExemption.find_by(student_id: @student_id, avaliation_id: @daily_note.avaliation_id)
 
     @student_id = nil if exemption.blank?
     begin
@@ -270,6 +285,14 @@ class DailyNotesController < ApplicationController
   end
 
   private
+
+  # A busca atende telas que não fixam a turma no papel do usuário: sem o recorte pelo alcance,
+  # a requisição sem filtro de turma devolve nota de qualquer turma da rede
+  def daily_notes_within_reach(scope)
+    return scope if current_user.administrator?
+
+    scope.by_classroom_ids(reachable_classrooms.select(:id))
+  end
 
   def set_options_by_user
     @admin_or_teacher = current_user.current_role_is_admin_or_employee?
