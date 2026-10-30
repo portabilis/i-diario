@@ -316,6 +316,39 @@ RSpec.describe DailyFrequenciesController, type: :controller do
       end
     end
 
+    context 'when the student is in active search' do
+      render_views
+
+      before do
+        stub_view_assets
+        record_frequency_on('2017-02-28')
+        create(:active_search, student_enrollment: StudentEnrollmentClassroom.last.student_enrollment,
+                               start_date: '2017-02-01')
+      end
+
+      def ignore_student_attribute
+        Nokogiri::HTML(response.body).at_css('tr.nested-fields')['data-ignore-student']
+      end
+
+      # O aluno em busca ativa só continua lançável com o parâmetro ligado; quem recebe "true"
+      # tem o checkbox travado pela tela, e a frequência dele não é enviada.
+      it 'renders the row as not ignored when the configuration allows active search frequency' do
+        GeneralConfiguration.current.update!(allow_active_search_frequency: true)
+
+        get :edit_multiple, params: params
+
+        expect(ignore_student_attribute).to eq('false')
+      end
+
+      it 'renders the row as ignored when the configuration does not allow active search frequency' do
+        GeneralConfiguration.current.update!(allow_active_search_frequency: false)
+
+        get :edit_multiple, params: params
+
+        expect(ignore_student_attribute).to eq('true')
+      end
+    end
+
     context 'when the frequency date belongs to a step of the classroom calendar' do
       render_views
 
