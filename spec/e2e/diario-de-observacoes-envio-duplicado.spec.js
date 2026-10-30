@@ -8,7 +8,10 @@ const { test, expect } = require('@playwright/test');
 // envios simultâneos passam pela validação, porque nenhum enxerga o registro do outro, e o banco
 // recusa o segundo. O que separa o defeito do conserto é o que volta nesse segundo pedido: a página
 // de erro (status 500, sem formulário e sem mensagem) ou o formulário renderizado com "Data já está
-// em uso". O total da listagem fecha o outro lado: a gravação acontece uma vez só.
+// em uso". Quando os dois pedidos não chegam a se sobrepor, é a validação do model que recusa o
+// segundo, com o mesmo formulário e a mesma mensagem: este cenário prova o desfecho na tela, e o caso
+// determinístico do índice fica no spec de controller. O total da listagem fecha o outro lado: a
+// gravação acontece uma vez só.
 
 const LISTAGEM = '/diario-de-observacoes';
 const NOVO = `${LISTAGEM}/novo`;
