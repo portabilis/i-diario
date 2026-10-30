@@ -8,7 +8,8 @@ garante a mesma regra na gravação.
 Quando dois envios do formulário chegam juntos para o mesmo dia (clique duplo, reenvio, duas abas),
 os dois passam pela validação - nenhum deles enxerga o registro do outro, que ainda não foi gravado -
 e o banco recusa o segundo com violação de índice único.
-O `create` não tratava essa violação, e o professor via a página de erro no lugar do formulário.
+O `create` trata a violação no ponto da gravação, então o envio que chega depois volta ao formulário
+com a mensagem na data, e não com a página de erro.
 
 O contrato: o envio que chega depois volta ao formulário com a mensagem "Data já está em uso" na
 data, com a observação digitada preservada, e a gravação acontece uma vez só.
@@ -44,8 +45,14 @@ do par distinguem o defeito do conserto.
 
 Oráculo: o status e o corpo das duas respostas do POST. O aceito responde com a listagem
 (`#resources-tbody`); o recusado responde com o formulário (`#observation_diary_records_form`) e o
-texto "já está em uso" embaixo do campo de data. Sem o conserto, o recusado responde 500 com a página
-de erro do Rails, e não tem listagem nem formulário.
+texto "já está em uso" embaixo do campo de data.
+A recusa tem dois caminhos, e os dois devolvem a mesma resposta observável: quando o primeiro pedido
+já gravou antes de o segundo ser validado, a validação de unicidade do model barra o segundo e o
+formulário volta pelo caminho comum do `create`; quando os dois se sobrepõem entre a validação e a
+gravação, o segundo morre no índice único, e sem o tratamento no ponto da gravação ele responde 500
+com a página de erro do Rails, sem listagem e sem formulário.
+O cenário de ponta a ponta prova o desfecho na tela; o caso do índice tem prova determinística no spec
+de controller, que força a violação por um registro descartado no mesmo dia.
 
 **Detalhes Técnicos:**
 - URL: `POST /diario-de-observacoes`, com o corpo serializado do formulário aberto em
@@ -60,7 +67,7 @@ de erro do Rails, e não tem listagem nem formulário.
 
 #### CT-02: o envio recusado não grava segundo registro e devolve a observação digitada
 
-- **Dado que** o par de envios do CT-01 foi feito para uma data livre
+- **Dado que** os dois envios do mesmo registro saíram juntos para uma data livre
 - **Quando** a listagem é aberta filtrada por essa data
 - **Então** a listagem mostra um registro só, e o formulário que voltou no envio recusado traz a
   observação que o professor digitou
@@ -75,8 +82,8 @@ perdesse o texto digitado não traria a observação de volta.
 - Espera: `#resources` visível (`toBeVisible`, `timeout: 15000`)
 - Asserção: total da listagem igual a 1 e corpo do formulário recusado contendo a observação
   digitada
-- Os dois cenários são seriais: o CT-02 depende do envio criado pelo CT-01 e escolhe a data livre
-  seguinte, para não disputar a mesma data
+- Os dois cenários são seriais e cada um faz o próprio par numa data livre, então um não depende do
+  registro do outro; a serialização é o que pula o CT-02 quando o CT-01 falha
 
 ## Autovalidação do roteiro
 
