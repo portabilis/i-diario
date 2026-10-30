@@ -159,6 +159,7 @@ module ExamPoster
             OpinionTypes::BY_YEAR_AND_DISCIPLINE,
             classroom
           )
+          next warn_grouper_opinion_not_posted(classroom, discipline) if discipline.grouper?
 
           descriptive_exams[classroom.api_code][exam.student.api_code][discipline.api_code]['valor'] = exam.value
         end
@@ -198,12 +199,24 @@ module ExamPoster
             OpinionTypes::BY_STEP_AND_DISCIPLINE,
             classroom
           )
+          next warn_grouper_opinion_not_posted(classroom, discipline) if discipline.grouper?
 
           descriptive_exams[classroom.api_code][exam.student.api_code][discipline.api_code]['valor'] = exam.value
         end
       end
 
       descriptive_exams
+    end
+
+    # O agrupador da área do conhecimento só existe no i-Diário (api_code "grouper:<id>"). Os
+    # endpoints de parecer por componente do i-Educar exigem um componente real e não recebem a área,
+    # então o parecer lançado no agrupador não tem para onde ir.
+    def warn_grouper_opinion_not_posted(classroom, discipline)
+      message = "Não foi possível enviar os pareceres descritivos da turma #{classroom.description} na " \
+                "disciplina #{discipline.description} pois ela agrupa a área do conhecimento e não " \
+                'existe no i-Educar.'
+
+      @warning_messages << message unless @warning_messages.include?(message)
     end
 
     # Em turmas multisseriadas cada série tem seu próprio exam_rule (um por
