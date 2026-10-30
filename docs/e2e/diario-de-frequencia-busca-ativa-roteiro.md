@@ -17,7 +17,7 @@ Tela envolvida:
 - Aplicação acessível na `E2E_BASE_URL` do run.
 - Sessão autenticada em `spec/e2e/.auth/user.json`.
 - Base demo com o parâmetro "Permitir lançamento de frequência para alunos em busca ativa" ligado (é o estado da base demo).
-- Uma turma do perfil do usuário com um aluno em busca ativa em andamento numa data letiva: o roteiro usa a turma 6º Ano 1 - M de 2026, disciplina Ciências, aula 1, em 15/09/2026, com a aluna Helena Bressan em busca ativa desde 01/09/2026.
+- Uma turma do perfil do usuário com um aluno em busca ativa em andamento numa data letiva: o roteiro usa a turma 6º Ano 1 - M de 2026, disciplina Ciências, aula 1, em 15/09/2026, com a aluna em busca ativa desde 01/09/2026 (a linha é a que exibe o badge "Busca Ativa").
 - Para o sintoma completo do relato (checkbox e modalidade de ensino travados) a configuração geral "Tipo de ensino" precisa estar ativa.
   A base demo nasce com ela desligada: o par de capturas deste roteiro foi feito com ela ligada, e o spec confere o select de modalidade de ensino apenas quando ele é renderizado.
 

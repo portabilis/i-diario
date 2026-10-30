@@ -4,8 +4,8 @@
 
 // Testes de app/assets/javascripts/views/daily_frequencies/edit_multiple.js: a linha do aluno só
 // trava quando o servidor decidiu que o aluno deve ser ignorado, e essa decisão chega pela <tr> em
-// data-ignore-student. O badge de situação continua na tela, mas não decide mais o travamento: o
-// aluno em busca ativa tem o badge e pode ter o checkbox liberado.
+// data-ignore-student. O badge de situação continua na tela e não decide o travamento: o aluno em
+// busca ativa tem o badge e pode ter o checkbox liberado.
 
 const fs = require('fs');
 const path = require('path');
