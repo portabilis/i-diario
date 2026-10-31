@@ -6,7 +6,7 @@ RSpec.describe AvaliationExemptionsController, type: :controller do
   let(:entity) { Entity.find_by(domain: 'test.host') }
   let(:unity) { create(:unity) }
   let(:school_calendar) { create(:school_calendar, :with_one_step, unity: unity) }
-  let(:classroom) { create(:classroom, unity: unity, school_calendar: school_calendar) }
+  let(:classroom) { create(:classroom, :score_type_numeric, unity: unity, school_calendar: school_calendar) }
   let(:discipline) { create(:discipline) }
   let(:teacher) { create(:teacher) }
 
@@ -40,19 +40,33 @@ RSpec.describe AvaliationExemptionsController, type: :controller do
 
     context 'with a teacher' do
       let(:user) { create(:user, :with_user_role_teacher) }
+      let(:other_teacher) { create(:teacher) }
+      let(:other_classroom) { create(:classroom, :score_type_numeric, unity: unity) }
 
+      # O vínculo vem antes das avaliações: a avaliação só aceita turma e disciplina do professor
+      # que vai lançar nela.
       before do
+        create(:teacher_discipline_classroom, teacher: teacher, discipline: discipline, classroom: classroom)
         create(:teacher_discipline_classroom,
-               teacher: teacher,
-               discipline: discipline,
-               classroom: classroom)
+               teacher: other_teacher, discipline: discipline, classroom: other_classroom)
       end
 
-      it 'renders the exemptions of the classrooms linked to the teacher' do
+      let!(:linked_exemption) do
+        avaliation = create(:avaliation,
+                            classroom: classroom, discipline: discipline, teacher_id: teacher.id)
+        create(:avaliation_exemption, avaliation: avaliation, teacher_id: teacher.id)
+      end
+      let!(:unlinked_exemption) do
+        avaliation = create(:avaliation,
+                            classroom: other_classroom, discipline: discipline, teacher_id: other_teacher.id)
+        create(:avaliation_exemption, avaliation: avaliation, teacher_id: other_teacher.id)
+      end
+
+      it 'renders only the exemptions of the classrooms linked to the teacher' do
         get :index, params: { locale: 'pt-BR' }
 
         expect(response).to have_http_status(:ok)
-        expect(assigns(:avaliation_exemptions)).to be_empty
+        expect(assigns(:avaliation_exemptions)).to contain_exactly(linked_exemption)
       end
     end
   end
