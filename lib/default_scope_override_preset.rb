@@ -4,8 +4,9 @@
 # (build_default_scope), e o setter do class_attribute executa undef_method no leitor antes de
 # redefini-lo: outra thread que consulte o mesmo model nessa janela recebe NoMethodError.
 # Gravar o valor no boot, antes de qualquer thread atender request ou job, fecha a janela.
-# O cálculo é o mesmo que o build_default_scope faz: o model sobrescreveu o self.default_scope
-# quando o dono do método não é o próprio ActiveRecord::Base.
+# O cálculo é o mesmo do build_default_scope: o model que usa o macro default_scope tem o módulo
+# ClassMethods como dono do método, e o que redefine self.default_scope tem a própria singleton
+# como dono. Por isso a comparação é Base.is_a?(owner) e não Base == owner.
 module DefaultScopeOverridePreset
   def self.call
     ActiveRecord::Base.descendants.each do |model|
