@@ -1,12 +1,17 @@
 require 'rails_helper'
 
 RSpec.describe DefaultScopeOverridePreset do
-  # O valor é atributo de classe do processo: restaurar o original impede que o exemplo
-  # deixe um model em estado diferente do que o boot gravou para os specs seguintes.
+  # O valor é atributo de classe do processo e o preset grava em todos os models carregados:
+  # guardar o valor de cada um e devolver no fim impede que o exemplo deixe os specs seguintes
+  # em estado diferente do que o boot gravou.
   around do |example|
-    original = DailyFrequencyStudent.default_scope_override
+    original = ActiveRecord::Base.descendants.each_with_object({}) do |model, values|
+      values[model] = model.default_scope_override
+    end
+
     example.run
-    DailyFrequencyStudent.default_scope_override = original
+
+    original.each { |model, value| model.default_scope_override = value }
   end
 
   it 'presets the override of a model that was not queried yet in the process' do
