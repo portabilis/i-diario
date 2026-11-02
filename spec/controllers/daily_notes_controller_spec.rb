@@ -251,4 +251,84 @@ RSpec.describe DailyNotesController, type: :controller do
       end
     end
   end
+
+  # A dispensa de aluno só valida com a nota vazia (ensure_no_score_for_avaliation), por isso a
+  # ação zera a nota antes do save!: sem transação, a recusa da dispensa deixa a nota apagada
+  describe '#exempt_students' do
+    let(:user) { create(:user, :with_user_role_administrator) }
+    let(:daily_note) { create(:daily_note) }
+    let!(:first_daily_note_student) { create(:daily_note_student, daily_note: daily_note, note: 8) }
+    let!(:second_daily_note_student) { create(:daily_note_student, daily_note: daily_note, note: 8) }
+
+    let(:exemption_params) do
+      {
+        locale: 'pt-BR',
+        id: daily_note.id,
+        exemption_avaliation_id: daily_note.avaliation_id,
+        exemption_students_ids: [
+          first_daily_note_student.student_id,
+          second_daily_note_student.student_id
+        ].join(','),
+        reason: 'Atestado médico',
+        format: :js
+      }
+    end
+
+    let(:exempted_students_ids) { JSON.parse(controller.instance_variable_get(:@students_ids)) }
+
+    before do
+      sign_in(user)
+      allow(controller).to receive(:require_current_classroom).and_return(true)
+      allow(controller).to receive(:require_teacher).and_return(true)
+      allow(controller).to receive(:authorize).and_return(true)
+      allow(controller).to receive(:authorize_classroom_reach)
+    end
+
+    context 'when the validation refuses the exemption' do
+      before do
+        allow_any_instance_of(AvaliationExemption).to receive(:save!) do |exemption|
+          exemption.errors.add(:base, I18n.t('errors.messages.not_allowed_to_post_in_date'))
+          raise ActiveRecord::RecordInvalid, exemption
+        end
+      end
+
+      it 'keeps the notes that were already posted' do
+        post :exempt_students, params: exemption_params, xhr: true
+
+        expect(first_daily_note_student.reload.note).to eq(8)
+        expect(second_daily_note_student.reload.note).to eq(8)
+      end
+
+      it 'removes every refused student from the exempted list' do
+        post :exempt_students, params: exemption_params, xhr: true
+
+        expect(exempted_students_ids).to eq([])
+      end
+
+      it 'exposes the refusal message once and does not track it as an error' do
+        expect(Honeybadger).not_to receive(:notify)
+
+        post :exempt_students, params: exemption_params, xhr: true
+
+        expect(controller.instance_variable_get(:@exemption_errors)).to eq(
+          [I18n.t('errors.messages.not_allowed_to_post_in_date')]
+        )
+      end
+    end
+
+    context 'when the exemption is saved' do
+      before do
+        allow_any_instance_of(AvaliationExemption).to receive(:save!).and_return(true)
+      end
+
+      it 'clears the note and keeps the students in the exempted list' do
+        post :exempt_students, params: exemption_params, xhr: true
+
+        expect(first_daily_note_student.reload.note).to be_nil
+        expect(exempted_students_ids).to match_array(
+          [first_daily_note_student.student_id.to_s, second_daily_note_student.student_id.to_s]
+        )
+      end
+    end
+  end
 end

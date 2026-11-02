@@ -38,3 +38,7 @@ $.each(students_ids, function(i, student_id){
     $(noteInput).attr('placeholder', 'Dispensado');
   }
 });
+
+<% if @exemption_errors.any? %>
+new FlashMessages().error('<%= j @exemption_errors.join(' ') %>');
+<% end %>
