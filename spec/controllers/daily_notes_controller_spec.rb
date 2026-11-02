@@ -329,6 +329,25 @@ RSpec.describe DailyNotesController, type: :controller do
           [first_daily_note_student.student_id.to_s, second_daily_note_student.student_id.to_s]
         )
       end
+
+      # O que a dispensa valida é a nota já zerada: se a gravação vier antes do delete_note, a
+      # validação ensure_no_score_for_avaliation recusa todo aluno com nota lançada
+      it 'clears the note before the exemption is saved' do
+        note_seen_by_save = :not_called
+
+        allow_any_instance_of(AvaliationExemption).to receive(:save!) do |exemption|
+          daily_note_student = DailyNoteStudent.find_by(
+            daily_note_id: daily_note.id,
+            student_id: exemption.student_id
+          )
+          note_seen_by_save = daily_note_student.note
+          true
+        end
+
+        post :exempt_students, params: exemption_params, xhr: true
+
+        expect(note_seen_by_save).to be_nil
+      end
     end
   end
 end
