@@ -4,7 +4,7 @@
 
 O formulário de novo lançamento em lote (`/diario-de-avaliacoes-conceituais-em-lote/novo`) envia `POST` para
 `/diario-de-avaliacoes-conceituais-em-lote`, e a resposta é uma tela de edição em lote com os alunos da turma
-(`create`, `app/controllers/conceptual_exams_in_batchs_controller.rb:66-115`).
+(`create`, `app/controllers/conceptual_exams_in_batchs_controller.rb:66-121`).
 
 Antes da action, o `before_action` `set_classroom_and_step` monta a turma e a etapa enviadas
 (`app/controllers/conceptual_exams_in_batchs_controller.rb:373-385`).
@@ -31,7 +31,7 @@ formulário com aviso, em vez de derrubar a tela.
   especificas" (`app/controllers/conceptual_exams_in_batchs_controller.rb:351-357`).
 - A disciplina do perfil precisa ter avaliação conceitual no exame da turma, senão `new`
   (`app/controllers/conceptual_exams_in_batchs_controller.rb:44-53`) redireciona para a lista de avaliações
-  conceituais com "A disciplina não possui avaliação conceitual".
+  conceituais com "A disciplina selecionada não possui nota conceitual".
 
 ## Cenários
 
@@ -84,8 +84,8 @@ calendário (`spec/controllers/conceptual_exams_in_batchs_controller_spec.rb`).
 
 ### Não regressão
 
-Não há: a guarda só age no caso em que a etapa não existe para a turma, e o envio com etapa válida segue o fluxo
-que já era coberto pelo `spec/controllers/conceptual_exams_in_batchs_controller_spec.rb`.
+Não há: a guarda só age no caso em que a etapa não existe para a turma, e o envio com etapa válida não passa por ela.
+O caminho com etapa válida não tem spec próprio hoje, e fica fora deste roteiro pela restrição de dado abaixo.
 
 ## Restrições de dado
 
@@ -110,9 +110,10 @@ uma turma com avaliação conceitual, os dois cenários voltam a rodar sozinhos.
 ## Autovalidação do roteiro
 
 - Critérios do pedido: 2 de 2 cobertos por cenário.
-  1. "a etapa enviada não pertence ao calendário da turma" rastreia em CT-07.
-  2. "ou a turma está sem calendário escolar", e a etapa vazia que o formulário envia, rastreiam em CT-06, porque
-     os três casos chegam ao mesmo `nil` de `StepsFetcher#step_by_id`.
+  1. "a etapa enviada não pertence ao calendário da turma" rastreia em CT-07, com um id que o calendário da turma
+     não tem.
+  2. "a turma está sem calendário escolar", e a etapa vazia que o formulário envia, rastreiam em CT-06: os três
+     casos chegam ao mesmo `nil` de `StepsFetcher#step_by_id`.
 - Cenários com rastreio: 2 de 2.
 - Cenários navegados: 0 de 2, pela restrição de dado descrita acima.
 - Divergências contra o critério de aceite: não observáveis enquanto a tela não abrir para o perfil do E2E, e a
@@ -131,4 +132,4 @@ uma turma com avaliação conceitual, os dois cenários voltam a rodar sozinhos.
 |---|---|
 | Turma sem calendário escolar | Exige uma turma do perfil sem `school_calendar` para o ano, dado que a base de demonstração não tem, e o resultado é o mesmo `nil` do CT-06 |
 | `PUT create_or_update_multiple` com a etapa inválida | A tela de edição em lote só abre pela listagem, bloqueada pela mesma restrição de dado; a guarda é a mesma e o spec de controller cobre as duas actions |
-| Envio com etapa válida | Não muda com a guarda, e a data letiva e a criação do lançamento ficam cobertas pelo spec de controller |
+| Envio com etapa válida | Não muda com a guarda, e o caminho feliz não tem hoje spec de controller nem de tela: cobri-lo pede o mesmo dado que a base de demonstração não tem |
