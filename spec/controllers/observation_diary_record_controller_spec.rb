@@ -268,4 +268,52 @@ RSpec.describe ObservationDiaryRecordsController, type: :controller do
     end
 
   end
+
+  describe 'POST observation_diary_records#create' do
+    let(:create_params) do
+      {
+        locale: 'pt-BR',
+        observation_diary_record: {
+          discipline_id: discipline.id,
+          classroom_id: classroom.id,
+          unity_id: unity.id,
+          school_calendar_id: school_calendar.id,
+          teacher_id: current_teacher.id,
+          date: observation_diary_record.date,
+          notes_attributes: {
+            '0' => {
+              description: 'test',
+              student_ids: ''
+            }
+          }
+        }
+      }
+    end
+
+    # O índice único do banco conta também os registros descartados, e a validação de unicidade não:
+    # o registro descartado no mesmo dia, turma, professor e componente passa pela validação e morre
+    # na gravação, que é o mesmo ponto em que dois envios simultâneos colidem.
+    context 'when a discarded record already exists for the same day' do
+      before do
+        observation_diary_record.update_column(:discarded_at, Time.current)
+      end
+
+      it 'renders the form again' do
+        post :create, params: create_params
+
+        expect(response).to render_template(:new)
+      end
+
+      it 'adds the taken error to the date' do
+        post :create, params: create_params
+
+        expect(assigns(:observation_diary_record).errors.details[:date]).to include(error: :taken)
+      end
+
+      it 'does not create another record' do
+        expect { post :create, params: create_params }
+          .not_to change { ObservationDiaryRecord.with_discarded.count }
+      end
+    end
+  end
 end
