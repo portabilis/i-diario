@@ -1,4 +1,9 @@
 class ObservationDiaryRecordsController < ApplicationController
+  # O adaptador do PostgreSQL embute o nome da constraint violada na mensagem do RecordNotUnique,
+  # e é por ele que a violação do registro repetido se distingue de qualquer outra. O mesmo nome é
+  # declarado literalmente na migration que cria o índice — migration não referencia constante de app/.
+  UNIQUE_INDEX_NAME = 'idx_obs_diary_on_school_calen_teacher_classroom_discip_and_date'.freeze
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -67,6 +72,8 @@ class ObservationDiaryRecordsController < ApplicationController
       end
       render :new
     end
+  rescue ActiveRecord::RecordNotUnique => e
+    handle_duplicated_observation_diary_record(e)
   end
 
   def edit
@@ -77,10 +84,13 @@ class ObservationDiaryRecordsController < ApplicationController
 
   def update
     @observation_diary_record = ObservationDiaryRecord.find(params[:id])
+
+    # A policy lê a turma e a disciplina gravadas: autorizar depois do assign_attributes deixaria
+    # o alcance ser conferido sobre os valores vindos dos params
+    authorize @observation_diary_record
+
     @observation_diary_record.current_user = current_user
     @observation_diary_record.assign_attributes(resource_params.to_unsafe_h)
-
-    authorize @observation_diary_record
 
     if @observation_diary_record.save
       respond_with @observation_diary_record, location: observation_diary_records_path
@@ -94,6 +104,8 @@ class ObservationDiaryRecordsController < ApplicationController
 
   def destroy
     @observation_diary_record = ObservationDiaryRecord.find(params[:id])
+
+    authorize @observation_diary_record
 
     @observation_diary_record.destroy
 
@@ -158,6 +170,16 @@ class ObservationDiaryRecordsController < ApplicationController
     params['observation_diary_record']['notes_attributes'].each do |_, v|
       v['student_ids'] = v['student_ids'].split(',')
     end
+  end
+
+  # O índice único conta também os registros descartados, que a validação de unicidade ignora: a
+  # gravação recusa um registro que a validação aprovou, e a tela devolve o formulário com a mesma
+  # mensagem que a validação daria se o registro estivesse visível.
+  def handle_duplicated_observation_diary_record(error)
+    raise error unless error.message.include?(UNIQUE_INDEX_NAME)
+
+    @observation_diary_record.errors.add(:date, :taken)
+    render :new
   end
 
   def set_options_by_user
