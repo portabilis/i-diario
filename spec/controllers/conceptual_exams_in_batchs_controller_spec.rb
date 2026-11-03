@@ -89,7 +89,11 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
     end
 
     context 'when checking the teacher link with the classroom' do
+      let(:current_teacher) { create(:teacher) }
+
       before do
+        allow(controller).to receive(:current_teacher).and_return(current_teacher)
+        allow(controller).to receive(:current_teacher_id).and_return(current_teacher.id)
         allow(controller).to receive(:require_specific_teacher).and_call_original
       end
 
