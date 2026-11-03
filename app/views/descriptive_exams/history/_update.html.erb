@@ -11,7 +11,7 @@
     <tbody>
       <% if record.auditable.is_a?(DescriptiveExamStudent) %>
         <tr>
-          <td><%= record.auditable.student.name %></td>
+          <td><%= record.auditable.student_including_discarded&.name %></td>
           <td>
             <%= record.human_attribute_name key %>
           </td>
