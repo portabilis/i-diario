@@ -180,13 +180,15 @@ class DailyNotesController < ApplicationController
         avaliation_exemption.save!
       end
     rescue ActiveRecord::RecordInvalid => e
-      @exemption_errors |= exemption_refusal_messages(e.record, exempting_batch: exempting_batch)
+      @exemption_errors |= exemption_messages(e.record.errors.full_messages, e.record,
+                                              exempting_batch: exempting_batch)
 
       @students_ids.delete(student_id)
     rescue Exception => expection
       Honeybadger.notify(expection)
 
-      @exemption_errors |= [t('.exemption_failure')]
+      @exemption_errors |= exemption_messages([t('.exemption_failure')], avaliation_exemption,
+                                              exempting_batch: exempting_batch)
 
       @students_ids.delete(student_id)
     end
@@ -360,8 +362,7 @@ current_school_year)
 
   # Numa dispensa em lote a recusa pode atingir só parte dos alunos: sem o nome, a mensagem não
   # diz de quem é a recusa
-  def exemption_refusal_messages(exemption, exempting_batch:)
-    messages = exemption.errors.full_messages
+  def exemption_messages(messages, exemption, exempting_batch:)
     return messages unless exempting_batch
 
     student_name = exemption.student&.name

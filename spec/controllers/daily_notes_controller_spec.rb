@@ -517,20 +517,34 @@ RSpec.describe DailyNotesController, type: :controller do
     end
 
     context 'when the exemption fails for an unexpected reason' do
+      let(:failure_message) { I18n.t('daily_notes.exempt_students.exemption_failure') }
+
       before do
         allow_any_instance_of(AvaliationExemption).to receive(:save!).and_raise(ArgumentError)
       end
 
-      it 'keeps the notes and tells the professor that the exemption failed' do
+      it 'keeps the notes and names every student of the batch that failed' do
         expect(Honeybadger).to receive(:notify).at_least(:once)
 
         post :exempt_students, params: exemption_params, xhr: true
 
         expect(first_daily_note_student.reload.note).to eq(8)
         expect(second_daily_note_student.reload.note).to eq(8)
-        expect(controller.instance_variable_get(:@exemption_errors)).to eq(
-          [I18n.t('daily_notes.exempt_students.exemption_failure')]
+        expect(controller.instance_variable_get(:@exemption_errors)).to match_array(
+          [
+            "#{first_daily_note_student.student.name}: #{failure_message}",
+            "#{second_daily_note_student.student.name}: #{failure_message}"
+          ]
         )
+      end
+
+      # Fora do lote a tela é do próprio aluno: o nome na mensagem seria repetição
+      it 'keeps the message generic when a single student is exempted' do
+        expect(Honeybadger).to receive(:notify).at_least(:once)
+
+        post :exempt_students, params: single_student_exemption_params, xhr: true
+
+        expect(controller.instance_variable_get(:@exemption_errors)).to eq([failure_message])
       end
     end
 
@@ -606,6 +620,20 @@ RSpec.describe DailyNotesController, type: :controller do
 
         expect(response.body).to include("Motivo do aluno D'Ávila não serve")
         expect(response.body).not_to include('&#39;')
+      end
+
+      # Cada recusa do lote vira uma linha do aviso: emendadas, o nome e a mensagem de um aluno
+      # não se separam do próximo
+      it 'keeps each refusal of the batch in its own line' do
+        post :exempt_students, params: exemption_params, xhr: true
+
+        messages = [
+          "#{first_daily_note_student.student.name}: Motivo do aluno D'Ávila não serve",
+          "#{second_daily_note_student.student.name}: Motivo do aluno D'Ávila não serve"
+        ]
+
+        expect(response.body).to include(messages.to_json)
+        expect(response.body).not_to include(messages.join(' '))
       end
     end
   end
