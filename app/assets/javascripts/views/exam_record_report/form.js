@@ -50,13 +50,15 @@ $(document).ready(function () {
     flashMessages.error('Ocorreu um erro ao buscar as turmas da escola selecionada.');
   }
 
-  $classroom.on('change', async function (e) {
+  $classroom.on('change', function (e) {
     let classroom_id = $classroom.select2('val');
 
     $discipline.val('').select2({ data: [] });
 
     if (!_.isEmpty(classroom_id)) {
-      await getStep();
+      // As duas buscas são independentes: a falha de uma não pode impedir a outra
+      clearSteps();
+      getStep();
       fetchDisciplines(classroom_id);
     } else {
       $discipline.val('').trigger('change');
@@ -65,7 +67,13 @@ $(document).ready(function () {
     }
   });
 
-  async function getStep() {
+  // A etapa da turma anterior não vale para a turma nova, então sai da tela na própria troca
+  function clearSteps() {
+    $schoolStep.val('').select2({ data: [] });
+    $classroomStep.val('').select2({ data: [] });
+  }
+
+  function getStep() {
     let classroom_id = $classroom.select2('val');
 
     if (!_.isEmpty(classroom_id)) {
@@ -74,6 +82,7 @@ $(document).ready(function () {
           classroom_id: classroom_id,
           format: 'json'
         }),
+        dataType: 'json',
         success: handleFetchStepByClassroomSuccess,
         error: handleFetchStepByClassroomError
       });
@@ -82,6 +91,13 @@ $(document).ready(function () {
 
   // Turma com calendário próprio usa o campo de etapa da turma; as demais, o de etapa da escola
   function handleFetchStepByClassroomSuccess(data) {
+    // Resposta sem a lista de etapas não diz qual campo preencher, então é tratada como falha da busca
+    if (!data || !_.isArray(data.steps)) {
+      if (window.console) { console.error('fetch_step: resposta sem a lista de etapas', data); }
+      handleFetchStepByClassroomError();
+      return;
+    }
+
     const classroomSteps = data.step_type === 'classroom',
       steps = data.steps.map(function (step) {
         return { id: step['id'], text: step['description'] };
@@ -102,6 +118,7 @@ $(document).ready(function () {
   function fetchDisciplines(classroom_id) {
     $.ajax({
       url: Routes.exam_record_report_disciplines_pt_br_path({ classroom_id: classroom_id, format: 'json' }),
+      dataType: 'json',
       success: handleFetchDisciplinesSuccess,
       error: handleFetchDisciplinesError
     });
