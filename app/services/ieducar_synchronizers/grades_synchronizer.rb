@@ -1,9 +1,11 @@
 class GradesSynchronizer < BaseSynchronizer
   def synchronize!
+    # A API devolve uma linha por escola que oferta a série, com o mesmo id e
+    # apenas o updated_at diferente; ficar com a primeira não perde dado.
     update_grades(
       HashDecorator.new(
         api.fetch['series']
-      )
+      ).uniq(&:id)
     )
   end
 
