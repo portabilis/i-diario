@@ -548,6 +548,29 @@ RSpec.describe DailyNotesController, type: :controller do
       end
     end
 
+    # A leitura do registro pode falhar antes de a dispensa existir: o aviso não pode levantar
+    # outra exceção no lugar de responder, e sem o nome disponível a mensagem fica genérica
+    context 'when the exemption lookup fails before the record exists' do
+      let(:failure_message) { I18n.t('daily_notes.exempt_students.exemption_failure') }
+
+      before do
+        allow(AvaliationExemption).to receive(:find_or_initialize_by)
+          .and_raise(ActiveRecord::StatementInvalid.new('conexão interrompida durante a busca'))
+      end
+
+      it 'answers with the generic message for the whole batch' do
+        expect(Honeybadger).to receive(:notify).at_least(:once)
+
+        expect { post :exempt_students, params: exemption_params, xhr: true }.not_to raise_error
+
+        expect(response).to have_http_status(:ok)
+        expect(controller.instance_variable_get(:@exemption_errors)).to eq([failure_message])
+        expect(exempted_students_ids).to eq([])
+        expect(first_daily_note_student.reload.note).to eq(8)
+        expect(second_daily_note_student.reload.note).to eq(8)
+      end
+    end
+
     # Percorre a validação real da dispensa: só a checagem de data de lançamento é substituída,
     # porque o calendário da escola não é montado neste spec
     context 'when the posting date validation refuses the exemption' do
