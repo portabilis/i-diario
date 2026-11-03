@@ -87,6 +87,64 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
         expect(assigns(:conceptual_exams)).to be_a(ActiveRecord::Relation)
       end
     end
+
+    context 'when checking the teacher link with the classroom' do
+      before do
+        allow(controller).to receive(:require_specific_teacher).and_call_original
+      end
+
+      it 'redirects with an alert when the teacher has no link with the classroom' do
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_specific_teacher'))
+      end
+
+      it 'redirects with an alert when the link does not allow absence by discipline' do
+        create(
+          :teacher_discipline_classroom,
+          classroom: classroom,
+          teacher: current_teacher,
+          discipline: discipline,
+          allow_absence_by_discipline: 0
+        )
+
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_specific_teacher'))
+      end
+
+      it 'redirects with an alert when the link has no absence by discipline value' do
+        create(
+          :teacher_discipline_classroom,
+          classroom: classroom,
+          teacher: current_teacher,
+          discipline: discipline,
+          allow_absence_by_discipline: nil
+        )
+
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_specific_teacher'))
+      end
+
+      it 'renders the list when the link allows absence by discipline' do
+        create(
+          :teacher_discipline_classroom,
+          classroom: classroom,
+          teacher: current_teacher,
+          discipline: discipline,
+          allow_absence_by_discipline: 1
+        )
+
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(response).to have_http_status(:ok)
+        expect(flash[:alert]).to be_nil
+      end
+    end
   end
 
   describe 'DELETE #destroy_multiple' do
