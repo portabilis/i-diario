@@ -395,12 +395,13 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   # A turma do perfil é o valor inicial da tela nova; depois de um envio recusado, o
-  # formulário volta com a turma que veio nos parâmetros
-  def build_conceptual_exam(classroom_id: current_user_classroom.id, recorded_at: Date.current)
+  # formulário volta com a turma, a etapa e a data que vieram nos parâmetros
+  def build_conceptual_exam(classroom_id: current_user_classroom.id, recorded_at: Date.current, step_id: nil)
     ConceptualExam.new(
       unity_id: current_unity.id,
       classroom_id: classroom_id,
-      recorded_at: recorded_at
+      recorded_at: recorded_at,
+      step_id: step_id
     ).localized
   end
 
@@ -408,7 +409,8 @@ class ConceptualExamsInBatchsController < ApplicationController
     flash.now[:error] = message
     @conceptual_exam = build_conceptual_exam(
       classroom_id: @classroom&.id,
-      recorded_at: resource_params[:recorded_at]
+      recorded_at: resource_params[:recorded_at],
+      step_id: resource_params[:step_id]
     )
 
     render :new
