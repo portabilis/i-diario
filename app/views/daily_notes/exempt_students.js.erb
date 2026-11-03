@@ -40,5 +40,14 @@ $.each(students_ids, function(i, student_id){
 });
 
 <% if @exemption_errors.any? %>
-new FlashMessages().error('<%= j @exemption_errors.join(' ') %>');
+<%# A tabela de alunos pode estar muito abaixo do topo: sem rolar até o aviso, quem dispensa um aluno do
+    meio da lista não vê a recusa. O alerta é acrescentado ao container para não apagar outro aviso. %>
+(function() {
+  var $alert = $('<div class="alert alert-danger" role="alert"><i class="fa-fw fa fa-times"></i></div>');
+
+  $alert.append(document.createTextNode(' <%= j @exemption_errors.join(' ') %>'));
+  $('#flash-messages').append($alert);
+
+  if ($alert[0].scrollIntoView) { $alert[0].scrollIntoView({ block: 'center' }); }
+})();
 <% end %>

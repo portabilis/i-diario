@@ -147,6 +147,7 @@ class DailyNotesController < ApplicationController
   def exempt_students
     @students_ids = params[:exemption_students_ids].split(',')
     @exemption_errors = []
+    exempting_batch = @students_ids.many?
 
     # O laço remove da lista o aluno recusado: iterar a própria lista pularia o aluno seguinte
     @students_ids.dup.each do |student_id|
@@ -165,11 +166,13 @@ class DailyNotesController < ApplicationController
         avaliation_exemption.save!
       end
     rescue ActiveRecord::RecordInvalid => e
-      @exemption_errors |= e.record.errors.full_messages
+      @exemption_errors |= exemption_refusal_messages(e.record, exempting_batch)
 
       @students_ids.delete(student_id)
     rescue Exception => expection
       Honeybadger.notify(expection)
+
+      @exemption_errors |= [t('.exemption_failure')]
 
       @students_ids.delete(student_id)
     end
@@ -326,6 +329,18 @@ current_school_year)
 
       student.destroy unless student_exists || student.transfer_note.present?
     end
+  end
+
+  # Numa dispensa em lote a recusa pode atingir só parte dos alunos: sem o nome, a mensagem não
+  # diz de quem é a recusa
+  def exemption_refusal_messages(exemption, exempting_batch)
+    messages = exemption.errors.full_messages
+    return messages unless exempting_batch
+
+    student_name = exemption.student&.name
+    return messages if student_name.blank?
+
+    messages.map { |message| "#{student_name}: #{message}" }
   end
 
   def delete_note(daily_note_id, student_id)
