@@ -166,7 +166,7 @@ class DailyNotesController < ApplicationController
         avaliation_exemption.save!
       end
     rescue ActiveRecord::RecordInvalid => e
-      @exemption_errors |= exemption_refusal_messages(e.record, exempting_batch)
+      @exemption_errors |= exemption_refusal_messages(e.record, exempting_batch: exempting_batch)
 
       @students_ids.delete(student_id)
     rescue Exception => expection
@@ -333,7 +333,7 @@ current_school_year)
 
   # Numa dispensa em lote a recusa pode atingir só parte dos alunos: sem o nome, a mensagem não
   # diz de quem é a recusa
-  def exemption_refusal_messages(exemption, exempting_batch)
+  def exemption_refusal_messages(exemption, exempting_batch:)
     messages = exemption.errors.full_messages
     return messages unless exempting_batch
 
