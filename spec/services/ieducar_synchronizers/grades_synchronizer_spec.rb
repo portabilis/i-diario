@@ -33,7 +33,7 @@ RSpec.describe GradesSynchronizer, type: :service do
   end
 
   before do
-    allow_any_instance_of(IeducarApi::Grades).to receive(:fetch).and_return(api_response)
+    allow(IeducarApi::Grades).to receive(:new).and_return(double(fetch: api_response))
   end
 
   context 'when the API returns the same new grade more than once' do
