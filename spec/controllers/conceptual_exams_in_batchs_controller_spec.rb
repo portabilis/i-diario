@@ -123,6 +123,30 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
         expect(flash[:error]).to eq(I18n.t('conceptual_exams_in_batchs.messages.step_not_found'))
       end
     end
+
+    context 'when the classroom has no school calendar for the year' do
+      let(:classroom_without_school_calendar) { create(:classroom) }
+      let(:create_params) do
+        {
+          locale: 'pt-BR',
+          conceptual_exam: {
+            unity_id: unity.id,
+            classroom_id: classroom_without_school_calendar.id,
+            recorded_at: Date.current.to_s,
+            step_id: ''
+          }
+        }
+      end
+
+      it 'returns to the form with an error message' do
+        expect(StepsFetcher.new(classroom_without_school_calendar).school_calendar).to be_nil
+
+        post :create, params: create_params
+
+        expect(response).to redirect_to(new_conceptual_exams_in_batch_path)
+        expect(flash[:error]).to eq(I18n.t('conceptual_exams_in_batchs.messages.step_not_found'))
+      end
+    end
   end
 
   describe 'PUT #create_or_update_multiple' do
