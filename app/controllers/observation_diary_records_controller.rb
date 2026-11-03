@@ -84,10 +84,13 @@ class ObservationDiaryRecordsController < ApplicationController
 
   def update
     @observation_diary_record = ObservationDiaryRecord.find(params[:id])
+
+    # A policy lê a turma e a disciplina gravadas: autorizar depois do assign_attributes deixaria
+    # o alcance ser conferido sobre os valores vindos dos params
+    authorize @observation_diary_record
+
     @observation_diary_record.current_user = current_user
     @observation_diary_record.assign_attributes(resource_params.to_unsafe_h)
-
-    authorize @observation_diary_record
 
     if @observation_diary_record.save
       respond_with @observation_diary_record, location: observation_diary_records_path
@@ -101,6 +104,8 @@ class ObservationDiaryRecordsController < ApplicationController
 
   def destroy
     @observation_diary_record = ObservationDiaryRecord.find(params[:id])
+
+    authorize @observation_diary_record
 
     @observation_diary_record.destroy
 
