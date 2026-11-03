@@ -65,14 +65,9 @@ async function primeiraLinhaComNota(page) {
   return null;
 }
 
-async function pedirDispensaComMotivoEmBranco(page, linha) {
-  const alunoId = await linha.locator('input.exempt_student_check').getAttribute('value');
-
-  await linha.locator('a.do-exemption').click();
-  await expect(page.locator('#exemption-modal')).toBeVisible();
-
-  // O motivo libera o envio no keyup; o campo é esvaziado depois, por script, para o servidor
-  // receber a dispensa que ele mesmo recusa
+// O motivo libera o envio no keyup; o campo é esvaziado depois, por script, para o servidor
+// receber a dispensa que ele mesmo recusa
+async function enviarDispensaComMotivoEmBranco(page) {
   await page.locator('#reason').fill('Atestado médico');
   await page.evaluate(() => {
     document.querySelector('#reason').value = '';
@@ -84,7 +79,55 @@ async function pedirDispensaComMotivoEmBranco(page, linha) {
     page.locator('#exemption-modal button[type=submit]').click()
   ]);
 
-  return { alunoId, resposta };
+  return resposta;
+}
+
+async function pedirDispensaComMotivoEmBranco(page, linha) {
+  const alunoId = await linha.locator('input.exempt_student_check').getAttribute('value');
+
+  await linha.locator('a.do-exemption').click();
+  await expect(page.locator('#exemption-modal')).toBeVisible();
+
+  return { alunoId, resposta: await enviarDispensaComMotivoEmBranco(page) };
+}
+
+// A dispensa em lote sai do botão do cabeçalho, que envia os alunos marcados nos checkboxes. O
+// input é escondido pelo label estilizado do tema, então quem marca o aluno na tela é o label.
+async function pedirDispensaEmLoteComMotivoEmBranco(page, alunoIds) {
+  for (const alunoId of alunoIds) {
+    await page.locator(`#tr_student_${alunoId} label.checkbox`).click();
+  }
+
+  await expect(page.locator('#exemption_students_ids')).toHaveValue(alunoIds.join(','));
+
+  await page.locator('#exempt_students_button').click();
+  await expect(page.locator('#exemption-modal')).toBeVisible();
+
+  return enviarDispensaComMotivoEmBranco(page);
+}
+
+// As duas primeiras linhas dispensáveis do diário, com o nome que a recusa do lote leva na frente
+// da mensagem
+async function primeirasLinhasComNota(page) {
+  const linhas = linhasDeAlunos(page);
+  const total = await linhas.count();
+  const escolhidas = [];
+
+  for (let indice = 0; indice < total && escolhidas.length < 2; indice += 1) {
+    const linha = linhas.nth(indice);
+    const nota = (await campoDeNota(linha).inputValue()).trim();
+    const temBotaoDeDispensa = (await linha.locator('a.do-exemption').count()) > 0;
+
+    if (nota !== '' && temBotaoDeDispensa) {
+      escolhidas.push({
+        alunoId: await linha.locator('input.exempt_student_check').getAttribute('value'),
+        nome: (await linha.locator('span.multiline').innerText()).trim(),
+        nota
+      });
+    }
+  }
+
+  return escolhidas;
 }
 
 test.describe('CT-01: a dispensa recusada avisa o professor e não mexe na linha do aluno', () => {
@@ -131,6 +174,48 @@ test.describe('CT-02: a nota do aluno recusado continua gravada depois de recarr
     const linhaDoAluno = page.locator(`#tr_student_${alunoId}`);
     await expect(linhaDoAluno).toBeVisible();
     await expect(campoDeNota(linhaDoAluno)).toHaveValue(notaAntes);
+  });
+});
+
+test.describe('CT-04: a recusa da dispensa em lote diz de quem é cada recusa', () => {
+  test('cada aluno recusado ocupa a própria linha do aviso, sem acumular na tentativa seguinte', async ({
+    page
+  }) => {
+    test.skip(!(await abrirDiarioComNotas(page)), 'a base não tem diário completo na turma e disciplina do perfil');
+
+    const alunos = await primeirasLinhasComNota(page);
+    test.skip(alunos.length < 2, 'a base não tem dois alunos com nota lançada e dispensáveis no diário');
+
+    const alunoIds = alunos.map((aluno) => aluno.alunoId);
+    const resposta = await pedirDispensaEmLoteComMotivoEmBranco(page, alunoIds);
+
+    expect(resposta.status()).toBe(200);
+
+    // O aviso do lote é um só, com uma linha por aluno recusado: emendadas, o nome de um aluno se
+    // mistura com a mensagem do próximo
+    const aviso = page.locator('#flash-messages .exemption-refusal-alert');
+    const linhasDoAviso = aviso.locator('div');
+
+    await expect(aviso).toHaveCount(1);
+    await expect(linhasDoAviso).toHaveCount(alunos.length);
+    for (const [indice, aluno] of alunos.entries()) {
+      await expect(linhasDoAviso.nth(indice)).toHaveText(`${aluno.nome}: ${MOTIVO_DA_RECUSA}`);
+    }
+
+    // A recusa vale para o lote inteiro: nenhuma linha pode sair marcada nem perder o valor
+    for (const aluno of alunos) {
+      const linhaDoAluno = page.locator(`#tr_student_${aluno.alunoId}`);
+
+      await expect(campoDeNota(linhaDoAluno)).toHaveValue(aluno.nota);
+      await expect(linhaDoAluno.locator('.badge-status--exempted')).toHaveCount(0);
+      await expect(linhaDoAluno.locator('input.exempt_student_check')).toBeEnabled();
+    }
+
+    // A tentativa seguinte substitui o aviso da anterior, em vez de empilhar os dois
+    await pedirDispensaEmLoteComMotivoEmBranco(page, alunoIds);
+
+    await expect(page.locator('#flash-messages .exemption-refusal-alert')).toHaveCount(1);
+    await expect(page.locator('#flash-messages .exemption-refusal-alert div')).toHaveCount(alunos.length);
   });
 });
 

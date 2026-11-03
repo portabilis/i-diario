@@ -14,6 +14,11 @@ dispensados e a tela não mostrava nada. O professor perdia a nota e não recebi
 Com a correção, as duas gravações andam juntas: a recusa desfaz o zeramento da nota, o aluno não é
 marcado como dispensado e a tela mostra o motivo da recusa no flash de erro.
 
+Na dispensa de vários alunos de uma vez, o mesmo defeito deixava o segundo aluno marcado na tela
+como dispensado sem que nada tivesse sido gravado, e a recusa de cada aluno não dizia de quem era: as
+mensagens saíam emendadas numa linha só. O aviso do lote leva uma linha por aluno, com o nome na
+frente do motivo.
+
 Telas envolvidas:
 
 - **Diário de avaliações** (`/diario-de-avaliacoes`): lista os diários da turma e da disciplina do
@@ -42,6 +47,8 @@ controller, o mesmo `rescue` e a mesma view; o que muda é só qual validação 
   "Completo", com aluno de nota lançada e sem dispensa vigente. Na base demo é o diário "Prova I"
   do 6º Ano 1 - M em Ciências
 - Nenhum cenário cria dado: a dispensa é recusada e nada é gravado, então a base fica como estava
+- O CT-04 precisa de dois alunos com nota lançada e dispensáveis no mesmo diário (na base demo o
+  mesmo "Prova I" tem quatro)
 
 ## Cenários
 
@@ -116,6 +123,34 @@ aluno, e o ambiente do run não cria nem altera dado para provar cenário. O cam
 coberto em `spec/controllers/daily_notes_controller_spec.rb`, no contexto em que a dispensa é
 gravada.
 
+### Caso do defeito na dispensa em lote
+
+#### CT-04: a recusa da dispensa em lote diz de quem é cada recusa
+
+- **Dado que** o professor abriu a edição de um diário de avaliações com notas lançadas e marcou
+  dois alunos para dispensar juntos
+- **Quando** ele confirma a dispensa e o servidor recusa a gravação dos dois
+- **Então** o aviso traz uma linha por aluno, cada uma com o nome do aluno na frente do motivo, e
+  nenhuma das duas linhas perde a nota nem sai marcada como dispensada
+
+Oráculo: as linhas do aviso (`.exemption-refusal-alert div`) e o texto de cada uma, mais o valor do
+campo de nota, o selo de dispensado e o botão de dispensa das duas linhas da tabela. Sem o conserto
+não aparece aviso nenhum, a nota do primeiro aluno é zerada no banco e o segundo aluno fica marcado
+na tela como dispensado sem que nada tenha sido gravado.
+
+O aviso não se acumula entre tentativas: a recusa seguinte substitui a anterior, então a segunda
+tentativa deixa o container com um aviso só e o mesmo número de linhas.
+
+**Detalhes Técnicos:**
+- Seletores: `#tr_student_<id> label.checkbox` (o input do checkbox é escondido pelo label
+  estilizado do tema, então quem marca o aluno na tela é o label), `#exemption_students_ids` (os
+  ids na ordem em que foram marcados), `#exempt_students_button` (Dispensar selecionados),
+  `#flash-messages .exemption-refusal-alert` e `div` dentro dele
+- O aviso do lote é localizado pela classe do próprio alerta, e não pelo texto: em lote a mensagem
+  começa com o nome do aluno
+- Espera: as duas linhas de aluno visíveis, `#exemption_students_ids` com os dois ids antes de
+  abrir o modal, e depois do envio o alerta com a contagem de linhas e o texto de cada uma
+
 ## Autovalidação do roteiro
 
 Cobertura: os dois critérios da issue têm `CT`.
@@ -123,7 +158,7 @@ Cobertura: os dois critérios da issue têm `CT`.
 | Critério | `CT` que exercita |
 | --- | --- |
 | A nota já lançada não se perde quando a dispensa é recusada | CT-01 (linha intacta) e CT-02 (valor gravado) |
-| O professor é avisado do motivo da recusa | CT-01 (alerta com o texto do servidor) |
+| O professor é avisado do motivo da recusa | CT-01 (alerta com o texto do servidor) e CT-04 (uma linha por aluno recusado no lote) |
 
 | Achado | Decisão | Evidência |
 | --- | --- | --- |
@@ -131,10 +166,13 @@ Cobertura: os dois critérios da issue têm `CT`.
 | A tabela de etapas de 2026 da base demo está com a janela aberta na data do run | Confirma que nem baixando o perfil para uma etapa antiga a recusa apareceria na tela | `select id, start_date_for_posting, end_date_for_posting from school_calendar_steps where id in (65,66,67,68,69,70)` |
 | O envio com motivo em branco não é o caminho que o usuário digita na tela | Aceito de propósito: o formulário é o mesmo e a validação que recusa é do mesmo registro; o que se mede é a resposta do servidor à recusa, não o preenchimento | `app/views/daily_notes/_exemption_modal.html.erb` e `app/assets/javascripts/resources/daily_notes.js` |
 | A dispensa aceita não é exercitada na tela | Declarada no CT-03: gravaria dispensa e limparia nota na base demo, que o run não altera; o caminho aceito continua no spec de controller | `spec/controllers/daily_notes_controller_spec.rb`, contexto "when the exemption is saved" |
+| A recusa em lote não dizia de quem era cada recusa, e as mensagens ficavam emendadas na mesma linha | O CT-04 exercita a dispensa de dois alunos de uma vez e assere uma linha de aviso por aluno, com o nome na frente do motivo | `app/views/daily_notes/exempt_students.js.erb` e `spec/e2e/dispensa-de-aluno-recusada.spec.js` |
+| O aviso da recusa sobrevivia à tentativa seguinte | O CT-04 repete a dispensa recusada e assere que o container fica com um aviso só, com o mesmo número de linhas | `app/views/daily_notes/exempt_students.js.erb` |
 | Nenhum `CT` sem critério, sem tela ou sem passo inicial | - | `config/routes.rb:330` (rota do diário de avaliações e do `exempt_students`) |
 | O aviso da recusa fica fora da área visível de quem dispensou um aluno do meio da lista | O alerta é acrescentado ao container e a tela rola até ele; o CT-01 assere o alerta dentro da área visível | `app/views/daily_notes/exempt_students.js.erb` e `toBeInViewport` em `spec/e2e/dispensa-de-aluno-recusada.spec.js` |
 | O aviso da recusa apagava o alerta que já estava no topo | O alerta é acrescentado ao container em vez de substituir o conteúdo; o CT-01 conta os alertas antes e depois do envio | `app/views/daily_notes/exempt_students.js.erb` e `toHaveCount` em `spec/e2e/dispensa-de-aluno-recusada.spec.js` |
 | O spec precisa reprovar sem o conserto | Provado com o diff do card desfeito na árvore de trabalho: o CT-01 reprova no `toHaveText` da mensagem e a nota do aluno sai vazia do banco. A nota foi devolvida ao valor original depois da prova | Execução do spec com `app/controllers/daily_notes_controller.rb` e `app/views/daily_notes/exempt_students.js.erb` revertidos |
+| O CT-04 também precisa reprovar sem o conserto | Provado na mesma janela de revert: o CT-04 reprova na contagem do aviso da recusa (0 em vez de 1), e o banco mostra a nota do primeiro aluno zerada depois da recusa | Execução do CT-04 com os mesmos arquivos revertidos |
 
 ## Divergências contra o critério de aceite
 
