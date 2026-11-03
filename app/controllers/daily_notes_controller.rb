@@ -365,7 +365,7 @@ current_school_year)
   def exemption_messages(messages, exemption, exempting_batch:)
     return messages unless exempting_batch
 
-    student_name = exemption.student&.name
+    student_name = exemption&.student&.name
     return messages if student_name.blank?
 
     messages.map { |message| "#{student_name}: #{message}" }
