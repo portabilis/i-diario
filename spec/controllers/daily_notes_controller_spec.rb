@@ -274,6 +274,10 @@ RSpec.describe DailyNotesController, type: :controller do
       }
     end
 
+    let(:single_student_exemption_params) do
+      exemption_params.merge(exemption_students_ids: first_daily_note_student.student_id.to_s)
+    end
+
     let(:exempted_students_ids) { JSON.parse(controller.instance_variable_get(:@students_ids)) }
 
     before do
@@ -308,8 +312,72 @@ RSpec.describe DailyNotesController, type: :controller do
       it 'exposes the refusal message once and does not track it as an error' do
         expect(Honeybadger).not_to receive(:notify)
 
+        post :exempt_students, params: single_student_exemption_params, xhr: true
+
+        expect(controller.instance_variable_get(:@exemption_errors)).to eq(
+          [I18n.t('errors.messages.not_allowed_to_post_in_date')]
+        )
+      end
+    end
+
+    context 'when only part of the batch is refused' do
+      before do
+        allow_any_instance_of(AvaliationExemption).to receive(:save!) do |exemption|
+          next true unless exemption.student_id.to_i == second_daily_note_student.student_id.to_i
+
+          exemption.errors.add(:base, I18n.t('errors.messages.not_allowed_to_post_in_date'))
+          raise ActiveRecord::RecordInvalid, exemption
+        end
+      end
+
+      it 'names the refused student in the message and keeps the rest of the batch exempted' do
         post :exempt_students, params: exemption_params, xhr: true
 
+        expect(controller.instance_variable_get(:@exemption_errors)).to eq(
+          [
+            "#{second_daily_note_student.student.name}: " \
+              "#{I18n.t('errors.messages.not_allowed_to_post_in_date')}"
+          ]
+        )
+        expect(exempted_students_ids).to eq([first_daily_note_student.student_id.to_s])
+        expect(first_daily_note_student.reload.note).to be_nil
+        expect(second_daily_note_student.reload.note).to eq(8)
+      end
+    end
+
+    context 'when the exemption fails for an unexpected reason' do
+      before do
+        allow_any_instance_of(AvaliationExemption).to receive(:save!).and_raise(ArgumentError)
+      end
+
+      it 'keeps the notes and tells the professor that the exemption failed' do
+        expect(Honeybadger).to receive(:notify).at_least(:once)
+
+        post :exempt_students, params: exemption_params, xhr: true
+
+        expect(first_daily_note_student.reload.note).to eq(8)
+        expect(second_daily_note_student.reload.note).to eq(8)
+        expect(controller.instance_variable_get(:@exemption_errors)).to eq(
+          [I18n.t('daily_notes.exempt_students.exemption_failure')]
+        )
+      end
+    end
+
+    # Percorre a validação real da dispensa: só a checagem de data de lançamento é substituída,
+    # porque o calendário da escola não é montado neste spec
+    context 'when the posting date validation refuses the exemption' do
+      before do
+        create(:classrooms_grade, classroom: daily_note.classroom, grade: create(:grade))
+        allow_any_instance_of(PostingDateChecker).to receive(:check).and_return(false)
+        allow(controller).to receive(:current_teacher_id).and_return(daily_note.avaliation.teacher_id)
+      end
+
+      it 'keeps the note and exposes the message of the validation' do
+        expect(Honeybadger).not_to receive(:notify)
+
+        post :exempt_students, params: single_student_exemption_params, xhr: true
+
+        expect(first_daily_note_student.reload.note).to eq(8)
         expect(controller.instance_variable_get(:@exemption_errors)).to eq(
           [I18n.t('errors.messages.not_allowed_to_post_in_date')]
         )

@@ -61,21 +61,28 @@ estado da linha do aluno no documento: o valor do campo de nota, o selo em
 recusa: a resposta trata o erro como inesperado, o aluno sai da lista de dispensados e o campo de
 nota continua com o valor antigo **só na tela**, porque o zeramento já foi gravado no banco.
 
+O alerta da recusa é acrescentado ao container, sem apagar o que já estava lá, e a tela rola até
+ele: quem dispensa um aluno do meio da lista vê o motivo sem procurar por ele. As asserções são o
+texto da recusa, o alerta dentro da área visível e a contagem de alertas do container (o de antes
+mais o novo).
+
 O container `#flash-messages` já pode trazer o aviso da integração com o i-Educar na abertura da
-página, que também é um `alert-danger` quando a integração falha. Por isso a asserção é pelo texto
-da recusa, e não pela presença de um alerta vermelho.
+página, que também é um `alert-danger` quando a integração falha. Por isso o alerta da recusa é
+localizado pelo texto, e não pela presença de um alerta vermelho.
 
 **Detalhes Técnicos:**
 - URL: `/diario-de-avaliacoes`, e depois o `href` do "Editar" da linha de status "Completo"
 - Seletores: `#resources-tbody tr` (lista), `a.btn-success` (editar), `#students tr.student-tr`,
   `input[id^='daily_note_students_attributes'][id$='_note']`, `#do_undo_exemption_<student_id>`,
-  `#exemption-modal`, `#reason`, `#exemption-modal button[type=submit]`, `#flash-messages .alert-danger`
+  `#exemption-modal`, `#reason`, `#exemption-modal button[type=submit]`, `#flash-messages .alert` e
+  `#flash-messages .alert-danger` filtrado pelo texto da recusa
 - O botão de envio nasce desabilitado e o `keyup` do motivo o desabilita de novo quando o campo
   esvazia: o cenário preenche o motivo para liberar o botão, esvazia o campo por script e reabilita
   o botão, que é o mesmo formulário que o servidor receberia com a validação já recusando
 - A recusa chega pelo `#reason` em branco: a mensagem exibida é `Motivo não pode ficar em branco`
-- Espera: `#students tr.student-tr` visível antes de agir; o `#flash-messages .alert-danger` é
-  esperado com o texto da recusa (`toHaveText`), que aguarda o retorno da requisição remota
+- Espera: `#students tr.student-tr` visível antes de agir; o alerta com o texto da recusa é esperado
+  com `toHaveText` (aguarda o retorno da requisição remota), dentro da área visível
+  (`toBeInViewport`), e o container fica com um alerta a mais que antes do envio
 - A resposta da recusa é 200, e não erro HTTP: o `rescue` do controller renderiza o JS normalmente
 
 #### CT-02: a nota do aluno recusado continua gravada depois de recarregar a página
@@ -125,6 +132,8 @@ Cobertura: os dois critérios da issue têm `CT`.
 | O envio com motivo em branco não é o caminho que o usuário digita na tela | Aceito de propósito: o formulário é o mesmo e a validação que recusa é do mesmo registro; o que se mede é a resposta do servidor à recusa, não o preenchimento | `app/views/daily_notes/_exemption_modal.html.erb` e `app/assets/javascripts/resources/daily_notes.js` |
 | A dispensa aceita não é exercitada na tela | Declarada no CT-03: gravaria dispensa e limparia nota na base demo, que o run não altera; o caminho aceito continua no spec de controller | `spec/controllers/daily_notes_controller_spec.rb`, contexto "when the exemption is saved" |
 | Nenhum `CT` sem critério, sem tela ou sem passo inicial | - | `config/routes.rb:330` (rota do diário de avaliações e do `exempt_students`) |
+| O aviso da recusa fica fora da área visível de quem dispensou um aluno do meio da lista | O alerta é acrescentado ao container e a tela rola até ele; o CT-01 assere o alerta dentro da área visível | `app/views/daily_notes/exempt_students.js.erb` e `toBeInViewport` em `spec/e2e/dispensa-de-aluno-recusada.spec.js` |
+| O aviso da recusa apagava o alerta que já estava no topo | O alerta é acrescentado ao container em vez de substituir o conteúdo; o CT-01 conta os alertas antes e depois do envio | `app/views/daily_notes/exempt_students.js.erb` e `toHaveCount` em `spec/e2e/dispensa-de-aluno-recusada.spec.js` |
 | O spec precisa reprovar sem o conserto | Provado com o diff do card desfeito na árvore de trabalho: o CT-01 reprova no `toHaveText` da mensagem e a nota do aluno sai vazia do banco. A nota foi devolvida ao valor original depois da prova | Execução do spec com `app/controllers/daily_notes_controller.rb` e `app/views/daily_notes/exempt_students.js.erb` revertidos |
 
 ## Divergências contra o critério de aceite

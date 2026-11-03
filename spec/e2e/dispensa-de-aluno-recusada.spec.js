@@ -18,8 +18,9 @@ const linhasDaLista = (page) => page.locator('#resources-tbody tr');
 const linhasDeAlunos = (page) => page.locator('#students tr.student-tr');
 const campoDeNota = (linha) => linha.locator("input[id^='daily_note_students_attributes'][id$='_note']");
 // O container já pode trazer o aviso da integração com o i-Educar na abertura da página, por
-// isso a asserção é pelo texto da recusa, e não pela presença de um alerta vermelho
-const alertaDeErro = (page) => page.locator('#flash-messages .alert-danger');
+// isso o alerta da recusa é localizado pelo texto, e não pela presença de um alerta vermelho
+const alertaDeErro = (page) =>
+  page.locator('#flash-messages .alert-danger').filter({ hasText: MOTIVO_DA_RECUSA });
 
 // A lista traz um diário por linha, com o status na quinta célula e o "Editar" no link de sucesso.
 async function abrirDiarioComNotas(page) {
@@ -94,12 +95,17 @@ test.describe('CT-01: a dispensa recusada avisa o professor e não mexe na linha
     test.skip(!linha, 'a base não tem aluno com nota lançada e dispensável no diário');
 
     const notaAntes = (await campoDeNota(linha).inputValue()).trim();
+    const avisosAntes = await page.locator('#flash-messages .alert').count();
     const { alunoId, resposta } = await pedirDispensaComMotivoEmBranco(page, linha);
 
     // A recusa é regra de negócio: volta pela resposta normal da requisição remota, não por erro
     expect(resposta.status()).toBe(200);
 
     await expect(alertaDeErro(page)).toHaveText(new RegExp(MOTIVO_DA_RECUSA));
+    // A página está rolada até o aluno dispensado: o aviso precisa entrar na área visível sozinho
+    await expect(alertaDeErro(page)).toBeInViewport();
+    // O aviso é acrescentado ao container, então o alerta que já estava lá continua na tela
+    await expect(page.locator('#flash-messages .alert')).toHaveCount(avisosAntes + 1);
 
     const linhaDoAluno = page.locator(`#tr_student_${alunoId}`);
     await expect(campoDeNota(linhaDoAluno)).toHaveValue(notaAntes);
