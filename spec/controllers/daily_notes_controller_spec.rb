@@ -417,5 +417,25 @@ RSpec.describe DailyNotesController, type: :controller do
         expect(note_seen_by_save).to be_nil
       end
     end
+
+    # A mensagem da recusa viaja no corpo da resposta, que é avaliado como JS: entidade HTML nela
+    # apareceria na tela em vez do texto. O nome do aluno no lote pode ter apóstrofo
+    describe 'the refusal alert in the response' do
+      render_views
+
+      before do
+        allow_any_instance_of(AvaliationExemption).to receive(:save!) do |exemption|
+          exemption.errors.add(:base, "Motivo do aluno D'Ávila não serve")
+          raise ActiveRecord::RecordInvalid, exemption
+        end
+      end
+
+      it 'keeps the message free of html escape' do
+        post :exempt_students, params: single_student_exemption_params, xhr: true
+
+        expect(response.body).to include("Motivo do aluno D'Ávila não serve")
+        expect(response.body).not_to include('&#39;')
+      end
+    end
   end
 end
