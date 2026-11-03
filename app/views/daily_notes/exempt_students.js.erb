@@ -39,11 +39,16 @@ $.each(students_ids, function(i, student_id){
   }
 });
 
+// O aviso da recusa anterior sai da tela na tentativa seguinte: dispensar de novo, com sucesso ou não,
+// deixaria na tela o motivo de uma tentativa que já passou
+$('#flash-messages .exemption-refusal-alert').remove();
+
 <% if @exemption_errors.any? %>
 <%# A tabela de alunos pode estar muito abaixo do topo: sem rolar até o aviso, quem dispensa um aluno do
     meio da lista não vê a recusa. O alerta é acrescentado ao container para não apagar outro aviso. %>
 (function() {
-  var $alert = $('<div class="alert alert-danger" role="alert"><i class="fa-fw fa fa-times"></i></div>');
+  var $alert = $('<div class="alert alert-danger exemption-refusal-alert" role="alert">' +
+                 '<i class="fa-fw fa fa-times"></i></div>');
   var refusalMessage = <%= raw " #{@exemption_errors.join(' ')}".to_json %>;
 
   $alert.append(document.createTextNode(refusalMessage));
