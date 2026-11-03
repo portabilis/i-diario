@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 
 // Oráculo: a resposta ao envio do formulário de novo lançamento em lote e o que a tela mostra depois dele.
 // Com o defeito, o `create` desreferencia `@step.id` com a etapa nula
-// (app/controllers/conceptual_exams_in_batchs_controller.rb:67) e a resposta é a página de exceção, que não
+// (app/controllers/conceptual_exams_in_batchs_controller.rb:63) e a resposta é a página de exceção, que não
 // tem formulário nem rodapé de mensagens; com o conserto, a mesma submissão responde o formulário de novo,
 // com a mensagem em #flash-messages e a turma que foi enviada no campo Turma.
 //
@@ -24,9 +24,9 @@ const FLASH = '#flash-messages';
 const MENSAGEM = 'Selecione uma etapa do calendário letivo da turma informada.';
 
 // A tela do lançamento em lote não abre no app do E2E: `require_specific_teacher`
-// (app/controllers/conceptual_exams_in_batchs_controller.rb:351-357) devolve para a raiz porque todos os
+// (app/controllers/conceptual_exams_in_batchs_controller.rb:343-352) devolve para a raiz porque todos os
 // vínculos de professor com turma da base de demonstração têm allow_absence_by_discipline zero, e antes dele
-// o `new` recusa a disciplina sem avaliação conceitual no exame da turma (linhas 44-53). Sem a tela não há
+// o `new` recusa a disciplina sem avaliação conceitual no exame da turma (linhas 43-60). Sem a tela não há
 // como reproduzir o defeito nem conferir o conserto por ela, e os cenários ficam pulados com o aviso que a
 // raiz mostrou: eles voltam a rodar sozinhos quando a base de demonstração permitir.
 async function abrirFormulario(page) {

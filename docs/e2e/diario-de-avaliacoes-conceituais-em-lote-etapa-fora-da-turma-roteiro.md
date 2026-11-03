@@ -4,10 +4,10 @@
 
 O formulário de novo lançamento em lote (`/diario-de-avaliacoes-conceituais-em-lote/novo`) envia `POST` para
 `/diario-de-avaliacoes-conceituais-em-lote`, e a resposta é uma tela de edição em lote com os alunos da turma
-(`create`, `app/controllers/conceptual_exams_in_batchs_controller.rb:66-121`).
+(`create`, `app/controllers/conceptual_exams_in_batchs_controller.rb:62-113`).
 
 Antes da action, o `before_action` `set_classroom_and_step` monta a turma e a etapa enviadas
-(`app/controllers/conceptual_exams_in_batchs_controller.rb:368-383`).
+(`app/controllers/conceptual_exams_in_batchs_controller.rb:368-381`).
 A etapa vem de `StepsFetcher#step_by_id`, que devolve `nil` quando a turma não tem calendário escolar ou quando o
 id enviado não está entre as etapas do calendário da turma (`app/services/steps_fetcher.rb:33-37`).
 
@@ -33,9 +33,9 @@ formulário com aviso, em vez de derrubar a tela.
 - O vínculo do professor com a turma precisa permitir lançar faltas por componente
   (`teacher_discipline_classrooms.allow_absence_by_discipline` diferente de zero), senão `require_specific_teacher`
   devolve para a tela inicial com o aviso "Este recurso foi desenvolvido apenas para professores de áreas
-  especificas" (`app/controllers/conceptual_exams_in_batchs_controller.rb:351-357`).
+  especificas" (`app/controllers/conceptual_exams_in_batchs_controller.rb:343-352`).
 - A disciplina do perfil precisa ter avaliação conceitual no exame da turma, senão `new`
-  (`app/controllers/conceptual_exams_in_batchs_controller.rb:44-53`) redireciona para a lista de avaliações
+  (`app/controllers/conceptual_exams_in_batchs_controller.rb:43-60`) redireciona para a lista de avaliações
   conceituais com "A disciplina selecionada não possui nota conceitual".
 
 ## Cenários
@@ -121,15 +121,15 @@ uma turma com avaliação conceitual, os dois cenários voltam a rodar sozinhos.
 - Cenários com rastreio: 2 de 2.
 - Cenários navegados: 0 de 2, pela restrição de dado descrita acima.
 - Divergências contra o critério de aceite: não observáveis enquanto a tela não abrir para o perfil do E2E, e a
-  guarda cobre os três casos num ponto só (`app/controllers/conceptual_exams_in_batchs_controller.rb:368-383`).
+  guarda cobre os três casos num ponto só (`app/controllers/conceptual_exams_in_batchs_controller.rb:368-381`).
 
 | Achado | Decisão | Evidência |
 |---|---|---|
-| A tela redireciona para `/` antes de renderizar, com o aviso de professor de área específica | CT-06 e CT-07 ficam em `test.skip` enquanto o vínculo do perfil tiver `allow_absence_by_discipline` zero | `app/controllers/conceptual_exams_in_batchs_controller.rb:351-357` e a navegação para `/diario-de-avaliacoes-conceituais-em-lote/novo` respondendo `302` para `/` |
-| Mesmo passando o vínculo, a turma do perfil usa regra de nota numérica e o `new` devolveria para a lista de avaliações conceituais | O pré-requisito entra no roteiro, e o motivo do pulo é o aviso que a raiz mostrou | `app/controllers/conceptual_exams_in_batchs_controller.rb:44-53` e `exam_rules.score_type` da turma do perfil |
+| A tela redireciona para `/` antes de renderizar, com o aviso de professor de área específica | CT-06 e CT-07 ficam em `test.skip` enquanto o vínculo do perfil tiver `allow_absence_by_discipline` zero | `app/controllers/conceptual_exams_in_batchs_controller.rb:343-352` e a navegação para `/diario-de-avaliacoes-conceituais-em-lote/novo` respondendo `302` para `/` |
+| Mesmo passando o vínculo, a turma do perfil usa regra de nota numérica e o `new` devolveria para a lista de avaliações conceituais | O pré-requisito entra no roteiro, e o motivo do pulo é o aviso que a raiz mostrou | `app/controllers/conceptual_exams_in_batchs_controller.rb:43-60` e `exam_rules.score_type` da turma do perfil |
 | A etapa vazia e a etapa de outro calendário chegam ao mesmo `nil` | CT-06 e CT-07 exercitam os dois caminhos de tela, e o caso de outra turma com etapa real fica no spec de controller | `app/services/steps_fetcher.rb:33-37` |
-| O `PUT create_or_update_multiple` tem a mesma guarda, porque compartilha o `before_action` | Sem CT próprio: a tela que envia o `PUT` é a edição em lote, que só abre a partir da listagem, e a mesma restrição de dado a bloqueia; a guarda é uma só para as duas actions | `app/controllers/conceptual_exams_in_batchs_controller.rb:10` e `368-383` |
-| Turma vazia e data vazia ou impossível chegam ao mesmo retorno ao formulário | Ficam no spec de controller, com o aviso de cada campo: o mesmo envio as alcança pela tela, e uma sessão de E2E a mais só repetiria a espera | `spec/controllers/conceptual_exams_in_batchs_controller_spec.rb` e `app/controllers/conceptual_exams_in_batchs_controller.rb:368-397` |
+| O `PUT create_or_update_multiple` tem a mesma guarda, porque compartilha o `before_action` | Sem CT próprio: a tela que envia o `PUT` é a edição em lote, que só abre a partir da listagem, e a mesma restrição de dado a bloqueia; a guarda é uma só para as duas actions | `app/controllers/conceptual_exams_in_batchs_controller.rb:10` e `368-381` |
+| Turma vazia e data vazia ou impossível chegam ao mesmo retorno ao formulário | Ficam no spec de controller, com o aviso de cada campo: o mesmo envio as alcança pela tela, e uma sessão de E2E a mais só repetiria a espera | `spec/controllers/conceptual_exams_in_batchs_controller_spec.rb` e `app/controllers/conceptual_exams_in_batchs_controller.rb:368-395` |
 
 ## Fora de escopo (não automatizado)
 
