@@ -89,6 +89,83 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
     end
   end
 
+  describe 'POST #create' do
+    let(:create_params) do
+      {
+        locale: 'pt-BR',
+        conceptual_exam: {
+          unity_id: unity.id,
+          classroom_id: classroom.id,
+          recorded_at: Date.current.to_s,
+          step_id: step_id
+        }
+      }
+    end
+
+    context 'when the step does not belong to the classroom calendar' do
+      let(:step_id) { create(:school_calendar_step).id }
+
+      it 'returns to the form with an error message' do
+        post :create, params: create_params
+
+        expect(response).to redirect_to(new_conceptual_exams_in_batch_path)
+        expect(flash[:error]).to eq(I18n.t('conceptual_exams_in_batchs.messages.step_not_found'))
+      end
+    end
+
+    context 'when the step is blank' do
+      let(:step_id) { '' }
+
+      it 'returns to the form with an error message' do
+        post :create, params: create_params
+
+        expect(response).to redirect_to(new_conceptual_exams_in_batch_path)
+        expect(flash[:error]).to eq(I18n.t('conceptual_exams_in_batchs.messages.step_not_found'))
+      end
+    end
+  end
+
+  describe 'PUT #create_or_update_multiple' do
+    let(:update_params) do
+      {
+        locale: 'pt-BR',
+        conceptual_exam: {
+          unity_id: unity.id,
+          classroom_id: classroom.id,
+          recorded_at: Date.current.to_s,
+          step_id: step_id,
+          conceptual_exam_values_attributes: {}
+        }
+      }
+    end
+
+    context 'when the step does not belong to the classroom calendar' do
+      let(:step_id) { create(:school_calendar_step).id }
+
+      it 'returns to the form with an error message without building the exams' do
+        expect(ConceptualExamsInBatchs::CreateOrUpdateMultiple).not_to receive(:new)
+
+        put :create_or_update_multiple, params: update_params
+
+        expect(response).to redirect_to(new_conceptual_exams_in_batch_path)
+        expect(flash[:error]).to eq(I18n.t('conceptual_exams_in_batchs.messages.step_not_found'))
+      end
+    end
+
+    context 'when the step is blank' do
+      let(:step_id) { '' }
+
+      it 'returns to the form with an error message without building the exams' do
+        expect(ConceptualExamsInBatchs::CreateOrUpdateMultiple).not_to receive(:new)
+
+        put :create_or_update_multiple, params: update_params
+
+        expect(response).to redirect_to(new_conceptual_exams_in_batch_path)
+        expect(flash[:error]).to eq(I18n.t('conceptual_exams_in_batchs.messages.step_not_found'))
+      end
+    end
+  end
+
   describe 'DELETE #destroy_multiple' do
     context 'when the step has concepts of the discipline' do
       it 'destroys them and reports success' do

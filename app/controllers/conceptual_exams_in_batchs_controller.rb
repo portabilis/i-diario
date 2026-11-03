@@ -374,5 +374,13 @@ class ConceptualExamsInBatchsController < ApplicationController
     @classroom = Classroom.find(resource_params[:classroom_id])
     @steps_fetcher = steps_fetcher(@classroom)
     @step = @steps_fetcher.step_by_id(resource_params[:step_id])
+
+    # step_by_id devolve nil quando a turma está sem calendário escolar ou quando o id
+    # enviado não pertence às etapas do calendário da turma
+    return if @step.present?
+
+    flash[:error] = t('conceptual_exams_in_batchs.messages.step_not_found')
+
+    redirect_to new_conceptual_exams_in_batch_path
   end
 end

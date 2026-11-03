@@ -6,6 +6,7 @@ pt-BR:
       destroy_success: 'Avaliações conceituais foram excluídas com sucesso!'
       destroy_error: 'Ocorreu um erro ao excluír as avaliações conceituais!'
       destroy_nothing: 'Não havia conceitos desta disciplina para excluir nesta etapa.'
+      step_not_found: 'Selecione uma etapa do calendário letivo da turma informada.'
     index:
       new_html: "<i class='fa fa-plus'></i> Novo lançamento"
       by_classroom: 'Filtrar turma'
