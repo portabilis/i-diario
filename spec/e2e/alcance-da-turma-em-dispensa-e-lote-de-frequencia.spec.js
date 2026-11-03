@@ -14,6 +14,18 @@ const ETAPAS = '/daily_notes/fetch_steps.json';
 const NOVA_FREQUENCIA = '/diario-de-frequencia/novo';
 const LOTE_DE_FREQUENCIA = '/diario-de-frequencia/edit_multiple';
 const HISTORICO_DO_LOTE = '/daily_frequency/history_multiple';
+const NOVA_FREQUENCIA_EM_LOTE = '/frequencia-em-lote/novo';
+const LOTE_EM_LOTE = '/frequencia-em-lote/create_or_update_multiple';
+const HISTORICO_DO_LOTE_EM_LOTE = '/frequencia-em-lote/history_multiple';
+const HISTORICO_DA_FREQUENCIA = '/daily_frequencies';
+
+// O lote da tela de frequência em lote só carrega em dia com aula alocada no quadro de aulas do
+// professor do perfil, e o "Histórico" da tela só aparece quando toda aula do dia já tem
+// frequência gravada. As datas abaixo são dias assim no ano letivo do perfil; a primeira que
+// render o lote com o "Histórico" é a do cenário.
+const DIAS_COM_FREQUENCIA_EM_LOTE = [
+  [8, 18], [8, 17], [8, 7], [7, 6], [7, 3], [6, 23], [6, 22], [5, 12], [5, 11], [5, 8], [5, 5], [5, 4],
+];
 const MOTIVO_DISPENSA = 'Dispensa do roteiro de ponta a ponta';
 const SELETOR_HISTORICO = 'a:has-text("Histórico")';
 
@@ -472,4 +484,103 @@ test.describe('CT-04: a busca de notas lançadas continua respondendo as notas d
 
     expect(idsDevolvidos.filter((id) => idsDaLista.includes(id)).length).toBeGreaterThan(0);
   });
+});
+
+// A tela de frequência em lote pede turma, disciplina e o dia: as aulas vêm do quadro de aulas
+// do professor do perfil, e o lote só oferece o "Histórico" com as frequências já gravadas.
+async function abrirLoteEmLoteComHistorico(page) {
+  await page.goto(NOVA_FREQUENCIA_EM_LOTE);
+  await expect(page.locator('#frequency_in_batch_form_start_date')).toBeVisible({ timeout: 15000 });
+
+  const ano = await anoLetivo(page);
+
+  for (const [mes, dia] of DIAS_COM_FREQUENCIA_EM_LOTE) {
+    await page.goto(NOVA_FREQUENCIA_EM_LOTE);
+    await expect(page.locator('#frequency_in_batch_form_start_date')).toBeVisible({ timeout: 15000 });
+
+    const valor = formatarData(new Date(ano, mes - 1, dia));
+
+    await definirData(page, '#frequency_in_batch_form_start_date', valor);
+    await definirData(page, '#frequency_in_batch_form_end_date', valor);
+
+    await page.locator("input[value='Carregar']").click();
+    await page.waitForLoadState('load');
+
+    const link = page.locator(SELETOR_HISTORICO);
+
+    if (page.url().includes(LOTE_EM_LOTE) && (await link.count()) > 0) {
+      return { data: valor, historico: await link.first().getAttribute('href') };
+    }
+  }
+
+  return null;
+}
+
+// A tela monta o endereço do histórico com os ids daquelas frequências: é o que o cenário usa
+// para chamar o histórico de uma frequência só, que não tem link próprio em tela.
+function idsDoHistorico(endereco) {
+  return new URL(endereco, 'http://localhost').searchParams.getAll('daily_frequencies_ids[]');
+}
+
+async function blocosDeHistorico(page) {
+  return (await page.locator('.alert-warning').count()) + (await page.locator('#history').count());
+}
+
+test.describe('CT-07: o histórico da frequência em lote continua abrindo para quem alcança a turma', () => {
+  test('o histórico do lote traz as frequências pedidas', async ({ page }) => {
+    test.setTimeout(120000);
+
+    const lote = await abrirLoteEmLoteComHistorico(page);
+
+    test.skip(!lote, 'a base não tem frequência gravada em dia alocado no quadro de aulas da turma do perfil');
+
+    const ids = idsDoHistorico(lote.historico);
+
+    expect(ids.length).toBeGreaterThan(0);
+
+    await page.locator(SELETOR_HISTORICO).first().click();
+
+    await page.waitForURL(new RegExp(HISTORICO_DO_LOTE_EM_LOTE), { timeout: 20000 });
+
+    expect(new URL(page.url()).pathname).toBe(HISTORICO_DO_LOTE_EM_LOTE);
+    expect(page.url()).toContain('daily_frequencies_ids');
+
+    // A recusa da autorização terminaria na raiz do app, sem bloco nenhum no lugar das frequências.
+    expect(await blocosDeHistorico(page)).toBeGreaterThan(0);
+  });
+});
+
+test.describe('CT-08: o histórico de uma frequência continua abrindo para quem alcança a turma', () => {
+  test('o histórico da frequência traz o bloco de alterações dela', async ({ page }) => {
+    test.setTimeout(120000);
+
+    const lote = await abrirLoteEmLoteComHistorico(page);
+
+    test.skip(!lote, 'a base não tem frequência gravada em dia alocado no quadro de aulas da turma do perfil');
+
+    const ids = idsDoHistorico(lote.historico);
+    const frequencia = ids[0];
+
+    test.skip(!frequencia, 'o lote carregado não expôs o id das frequências');
+
+    await page.goto(`${HISTORICO_DA_FREQUENCIA}/${frequencia}/history`);
+
+    expect(new URL(page.url()).pathname).toBe(`${HISTORICO_DA_FREQUENCIA}/${frequencia}/history`);
+
+    // A tabela de alterações ou o aviso de que não houve nenhuma: a recusa da autorização
+    // terminaria na raiz do app, sem nenhum dos dois.
+    expect(await blocosDeHistorico(page)).toBeGreaterThan(0);
+  });
+});
+
+// A recusa depende de um perfil que não alcança a turma, e a sessão deste run é a do
+// administrador, que a checagem de alcance libera antes de qualquer consulta. A dispensa também
+// só tem tela alcançável pela lista, que filtra pela turma do perfil e não tem registro na base
+// de demonstração: os dois cenários ficam cobertos pelos specs de controller.
+test.describe('CT-09: o usuário sem vínculo com a turma é recusado nas ações desta correção', () => {
+  test.fixme('a dispensa e a frequência da turma fora do alcance respondem recusa', async () => {});
+});
+
+test.describe('CT-10: a dispensa de avaliação continua abrindo para quem alcança a turma', () => {
+  test.fixme('a edição e o histórico da dispensa abrem para o professor vinculado', async () => {});
 });
