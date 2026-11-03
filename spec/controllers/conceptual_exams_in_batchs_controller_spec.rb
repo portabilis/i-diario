@@ -224,11 +224,13 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
       let(:recorded_at) { '' }
       let(:step_id) { classroom_step_id }
 
-      it 'returns to the form with the date message instead of the generic error' do
+      it 'returns to the form with the entered classroom, step and the date message' do
         post :create, params: create_params
 
         expect(response).to render_template(:new)
         expect(flash.now[:error]).to eq(I18n.t('errors.messages.not_school_term_day'))
+        expect(assigns(:conceptual_exam).classroom_id).to eq(classroom.id)
+        expect(assigns(:conceptual_exam).step_id.to_i).to eq(classroom_step_id)
       end
     end
 
