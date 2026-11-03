@@ -16,7 +16,7 @@
 
       <div class="col col-sm-4">
         <%= f.input :classroom_id, as: :select2, elements: classrooms_by_current_profile,
-                    label: t('lessons_boards.index.classroom'), placeholder: t('lessons_boards.index.classroom'), readonly: action_name != "new" %>
+                    label: t('lessons_boards.index.classroom'), placeholder: t('lessons_boards.index.classroom'), readonly: @conceptual_exam.persisted? %>
       </div>
 
       <div class="col col-sm-4">
