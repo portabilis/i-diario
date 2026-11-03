@@ -3,8 +3,8 @@ const { test, expect } = require('@playwright/test');
 // Oráculo: a resposta ao envio do formulário de novo lançamento em lote e o que a tela mostra depois dele.
 // Com o defeito, o `create` desreferencia `@step.id` com a etapa nula
 // (app/controllers/conceptual_exams_in_batchs_controller.rb:67) e a resposta é a página de exceção, que não
-// tem formulário nem rodapé de mensagens; com o conserto, a mesma submissão volta para
-// /diario-de-avaliacoes-conceituais-em-lote/novo com a mensagem em #flash-messages e o formulário visível.
+// tem formulário nem rodapé de mensagens; com o conserto, a mesma submissão responde o formulário de novo,
+// com a mensagem em #flash-messages e a turma que foi enviada no campo Turma.
 //
 // A etapa do formulário é um select2 sobre um input hidden (app/inputs/select2_input.rb), então o
 // `required: true` de _form.html.erb não é aplicado pelo navegador: o envio com a etapa vazia é um caminho
@@ -40,7 +40,8 @@ async function abrirFormulario(page) {
   await expect(page.locator(FORM)).toBeVisible({ timeout: 15000 });
 }
 
-// O botão "Criar" envia POST para a coleção e a resposta é o redirecionamento de volta ao formulário.
+// O botão "Criar" envia POST para a coleção e a própria resposta do POST é o formulário de novo lançamento,
+// com a mensagem do que faltou.
 async function criar(page) {
   const [resposta] = await Promise.all([
     page.waitForResponse(
@@ -58,7 +59,7 @@ async function expectarVoltaAoFormulario(page, resposta) {
   // A submissão não pode terminar em erro: a página de exceção do defeito responde 500.
   expect(resposta.status(), 'a submissão volta ao formulário em vez de terminar em erro').toBeLessThan(400);
 
-  await page.waitForURL(`**${NOVO}`);
+  expect(new URL(page.url()).pathname, 'a resposta do envio é o formulário, não outra tela').toBe(COLECAO);
   await expect(page.locator(FLASH)).toContainText(MENSAGEM);
   await expect(page.locator(FORM)).toBeVisible();
 }
