@@ -105,7 +105,7 @@ RSpec.describe DailyNotesController, type: :controller do
   # Nota e turma vêm da requisição: sem o alcance da turma, o id trocado na URL lê e grava
   # nota de turma de outro professor
   describe 'authorization' do
-    let(:daily_note) { create(:daily_note) }
+    let!(:daily_note) { create(:daily_note) }
     # A avaliação não tem teacher: o vínculo de lançamento vem da turma e da disciplina
     let(:teacher) { Teacher.find(daily_note.classroom.teacher_discipline_classrooms.first.teacher_id) }
 
@@ -135,6 +135,31 @@ RSpec.describe DailyNotesController, type: :controller do
         post :create, params: { locale: 'pt-BR', daily_note: { avaliation_id: daily_note.avaliation_id } }
 
         expect(response).to redirect_to(edit_daily_note_path(daily_note))
+      end
+
+      # A tela manda sempre a avaliação da própria nota: a dispensa não pode gravar fora dela
+      it 'writes the exemption on the avaliation of the note' do
+        # A dispensa deriva a série da turma da avaliação
+        create(:classrooms_grade, classroom: daily_note.classroom)
+
+        student = create(:student)
+        other_avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+
+        post :exempt_students, params: {
+          locale: 'pt-BR',
+          id: daily_note.id,
+          exemption_students_ids: student.id.to_s,
+          exemption_avaliation_id: other_avaliation.id,
+          reason: 'Motivo',
+          format: :js
+        }
+
+        expect(
+          AvaliationExemption.find_by(student_id: student.id, avaliation_id: daily_note.avaliation_id)
+        ).to be_present
+        expect(
+          AvaliationExemption.find_by(student_id: student.id, avaliation_id: other_avaliation.id)
+        ).to be_nil
       end
     end
 
@@ -178,6 +203,152 @@ RSpec.describe DailyNotesController, type: :controller do
         expect(response).to redirect_to(root_path)
         expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
       end
+
+      it 'denies the search of the notes of the classroom' do
+        get :search, params: {
+          locale: 'pt-BR', filter: { by_classroom_id: daily_note.classroom_id }
+        }, format: :json
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+      end
+
+      it 'denies the exemption of the students of the note' do
+        expect do
+          post :exempt_students, params: {
+            locale: 'pt-BR',
+            id: daily_note.id,
+            exemption_students_ids: create(:student).id.to_s,
+            exemption_avaliation_id: daily_note.avaliation_id,
+            reason: 'Motivo',
+            format: :js
+          }
+        end.not_to change(AvaliationExemption, :count)
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+      end
+
+      it 'denies the undo of the exemption of the note' do
+        # A dispensa deriva a série da turma da avaliação
+        create(:classrooms_grade, classroom: daily_note.classroom)
+
+        exemption = create(
+          :avaliation_exemption,
+          avaliation: Avaliation.find(daily_note.avaliation_id),
+          student: create(:student),
+          teacher_id: teacher.id
+        )
+
+        post :undo_exemption, params: {
+          locale: 'pt-BR',
+          id: daily_note.id,
+          avaliation_id: daily_note.avaliation_id,
+          student_id: exemption.student_id,
+          format: :js
+        }
+
+        expect(AvaliationExemption.exists?(exemption.id)).to eq(true)
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+      end
+    end
+
+    # A avaliação da dispensa vem num parâmetro separado do id da nota: aceitá-la desfaz a
+    # dispensa de outra turma
+    context 'when the undo sends the avaliation of another classroom' do
+      let(:other_avaliation) { create(:avaliation, :with_teacher_discipline_classroom) }
+
+      before { sign_in(teacher_user(teacher)) }
+
+      it 'keeps the exemption of the other avaliation' do
+        create(:classrooms_grade, classroom: other_avaliation.classroom)
+
+        other_exemption = create(
+          :avaliation_exemption,
+          avaliation: Avaliation.find(other_avaliation.id),
+          student: create(:student),
+          teacher_id: other_avaliation.teacher_id
+        )
+
+        post :undo_exemption, params: {
+          locale: 'pt-BR',
+          id: daily_note.id,
+          avaliation_id: other_avaliation.id,
+          student_id: other_exemption.student_id,
+          format: :js
+        }
+
+        expect(AvaliationExemption.exists?(other_exemption.id)).to eq(true)
+      end
+    end
+
+    # A busca atende as telas de recuperação, e a turma vem no filtro da requisição: sem o
+    # recorte pelo alcance do usuário, o filtro omitido devolve nota de qualquer turma da rede
+    context 'when the search has no classroom filter' do
+      let!(:other_daily_note) { create(:daily_note) }
+
+      before { sign_in(teacher_user(teacher)) }
+
+      it 'returns only the notes of the classrooms of the teacher' do
+        get :search, params: { locale: 'pt-BR' }, format: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(searched_note_ids).to eq([daily_note.id])
+      end
+
+      # A opção em branco do select2 chega com este id: escolhê-la equivale a não filtrar
+      it 'treats the blank option of the filter as no classroom filter' do
+        get :search, params: {
+          locale: 'pt-BR', filter: { by_classroom_id: Select2Input::EMPTY_ELEMENT_ID }
+        }, format: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(searched_note_ids).to eq([daily_note.id])
+      end
+
+      it 'returns only the notes of the classroom of the filter' do
+        get :search, params: { locale: 'pt-BR', filter: { by_classroom_id: daily_note.classroom_id } },
+                     format: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(searched_note_ids).to eq([daily_note.id])
+      end
+    end
+
+    context 'when the role sees only a recovery screen' do
+      it 'accepts the search' do
+        recovery_user = create(:user, :with_user_role_teacher, admin: false, teacher: teacher)
+        create(
+          :role_permission,
+          role: recovery_user.user_roles.first.role,
+          feature: 'school_term_recovery_diary_records',
+          permission: Permissions::READ
+        )
+        sign_in(recovery_user)
+
+        get :search, params: { locale: 'pt-BR', filter: { by_classroom_id: daily_note.classroom_id } },
+                     format: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(searched_note_ids).to eq([daily_note.id])
+      end
+    end
+
+    context 'when the role has no permission on daily notes nor on the recovery screens' do
+      it 'denies the search' do
+        sign_in(create(:user, :with_user_role_teacher, admin: false, teacher: teacher))
+
+        get :search, params: { locale: 'pt-BR', filter: { by_classroom_id: daily_note.classroom_id } },
+                     format: :json
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.default'))
+      end
+    end
+
+    def searched_note_ids
+      JSON.parse(response.body)['daily_notes'].map { |note_json| note_json['id'] }
     end
 
     # Professor que saiu da turma: a sincronização descarta o vínculo, e a recusa aponta a
