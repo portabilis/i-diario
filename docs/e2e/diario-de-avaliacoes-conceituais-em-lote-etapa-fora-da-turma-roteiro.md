@@ -91,11 +91,10 @@ O caminho com etapa válida não tem spec próprio hoje, e fica fora deste rotei
 
 A tela do lançamento em lote não abre no app deste run, e nenhum dos dois cenários se reproduz sem ela:
 
-- `require_specific_teacher` devolve para a raiz porque todas as 738 linhas de `teacher_discipline_classrooms` da
-  base de demonstração têm `allow_absence_by_discipline` igual a zero (`select count(*) from
-  teacher_discipline_classrooms where allow_absence_by_discipline <> 0` responde 0);
+- `require_specific_teacher` devolve para a raiz porque a base de demonstração não tem nenhum vínculo de
+  `teacher_discipline_classrooms` com `allow_absence_by_discipline` diferente de zero;
 - o `new` recusa a disciplina sem avaliação conceitual, e a turma do perfil tem exame com regra de nota numérica
-  (`exam_rules.score_type` igual a `1` para a turma 136 do perfil, e `ScoreTypes::CONCEPT` é `2`).
+  (`exam_rules.score_type` com `ScoreTypes::NUMERIC` no lugar de `ScoreTypes::CONCEPT`).
 
 A navegação para `/diario-de-avaliacoes-conceituais-em-lote/novo` com a sessão do E2E responde com `302` para `/`,
 e a raiz mostra o aviso de professor de áreas específicas.
@@ -122,7 +121,7 @@ uma turma com avaliação conceitual, os dois cenários voltam a rodar sozinhos.
 | Achado | Decisão | Evidência |
 |---|---|---|
 | A tela redireciona para `/` antes de renderizar, com o aviso de professor de área específica | CT-06 e CT-07 ficam em `test.skip` enquanto o vínculo do perfil tiver `allow_absence_by_discipline` zero | `app/controllers/conceptual_exams_in_batchs_controller.rb:351-357` e a navegação para `/diario-de-avaliacoes-conceituais-em-lote/novo` respondendo `302` para `/` |
-| Mesmo passando o vínculo, a turma do perfil usa regra de nota numérica e o `new` devolveria para a lista de avaliações conceituais | O pré-requisito entra no roteiro, e o motivo do pulo é o aviso que a raiz mostrou | `app/controllers/conceptual_exams_in_batchs_controller.rb:44-53` e `exam_rules.score_type` da turma 136 |
+| Mesmo passando o vínculo, a turma do perfil usa regra de nota numérica e o `new` devolveria para a lista de avaliações conceituais | O pré-requisito entra no roteiro, e o motivo do pulo é o aviso que a raiz mostrou | `app/controllers/conceptual_exams_in_batchs_controller.rb:44-53` e `exam_rules.score_type` da turma do perfil |
 | A etapa vazia e a etapa de outro calendário chegam ao mesmo `nil` | CT-06 e CT-07 exercitam os dois caminhos de tela, e o caso de outra turma com etapa real fica no spec de controller | `app/services/steps_fetcher.rb:33-37` |
 | O `PUT create_or_update_multiple` tem a mesma guarda, porque compartilha o `before_action` | Sem CT próprio: a tela que envia o `PUT` é a edição em lote, que só abre a partir da listagem, e a mesma restrição de dado a bloqueia; a guarda é uma só para as duas actions | `app/controllers/conceptual_exams_in_batchs_controller.rb:10` e `373-385` |
 
