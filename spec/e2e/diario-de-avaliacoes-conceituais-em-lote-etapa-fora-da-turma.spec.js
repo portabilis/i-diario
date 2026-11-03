@@ -14,7 +14,10 @@ const { test, expect } = require('@playwright/test');
 
 const NOVO = '/diario-de-avaliacoes-conceituais-em-lote/novo';
 const COLECAO = '/diario-de-avaliacoes-conceituais-em-lote';
-const FORM = 'form.smart-form.conceptual_exam';
+// O formulário de novo lançamento recebe só `class: 'smart-form'` de _form.html.erb, e o simple_form monta
+// `simple_form smart-form`; a classe do model (conceptual_exam) só existe no formulário da edição em lote
+// (edit_multiple.html.erb:6). O id vem do form_for do registro novo.
+const FORM = 'form#new_conceptual_exam';
 const ETAPA = '#conceptual_exam_step_id';
 const CRIAR = '#btn-save';
 const FLASH = '#flash-messages';
