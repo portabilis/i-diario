@@ -33,9 +33,12 @@ além da permissão da tela:
 - editar, atualizar, excluir e o histórico da dispensa de avaliação
   (`AvaliationExemptionsController`).
 
-Nada disso muda o que o usuário com vínculo vê: a recusa só alcança o professor sem vínculo com a
-turma do registro. O que o roteiro cobre é a não regressão do caminho legítimo de cada tela que as
-ações servem, que é o que a restrição nova poderia quebrar por excesso.
+Nada disso muda o que o usuário com vínculo vê.
+A recusa alcança o professor sem vínculo com a turma do registro, que recebe a mensagem de procurar
+a secretaria, e o perfil cujo papel não alcança aquela turma, como o servidor de outra unidade,
+que recebe a recusa padrão da tela.
+O que o roteiro cobre é a não regressão do caminho legítimo de cada tela que as ações servem, que é
+o que a restrição nova poderia quebrar por excesso.
 
 ## Pré-requisitos
 
