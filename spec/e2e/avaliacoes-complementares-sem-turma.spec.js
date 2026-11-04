@@ -1,17 +1,17 @@
 const { test, expect } = require('@playwright/test');
 
-// Oráculo: o HTML renderizado em /diario-de-avaliacoes-complementares. Com o defeito, a resposta é
-// a página de exceção do Rails (NoMethodError em set_filters, porque o filtro padrão chama `.id` na
-// turma e na disciplina do perfil, que ficam nulas) e não existe table#resources; com o conserto, a
-// tabela renderiza, o filtro de turma vem em branco quando o perfil não tem turma, e o filtro
-// continua vindo preenchido quando o perfil tem turma e disciplina.
+// Oráculo: o HTML renderizado em /diario-de-avaliacoes-complementares, e não a página de exceção do
+// Rails. A listagem abre com os filtros de turma e de disciplina do perfil; quando o perfil não tem
+// turma, só o filtro de turma fica em branco, a tabela renderiza vazia e o total é zero.
 //
-// O estado do defeito não é alcançável pela tela nesta base: o seletor de perfil oferece a turma em
-// branco ao administrador, mas o formulário limpa o professor assumido junto com a turma, e sem
-// professor o `require_current_teacher` devolve para a tela inicial antes de a listagem ser
+// O estado sem turma no perfil não é alcançável pela tela desta base: o seletor de perfil oferece a
+// turma em branco ao administrador, mas o formulário limpa o professor assumido junto com a turma, e
+// sem professor o `require_current_teacher` devolve para a tela inicial antes de a listagem ser
 // montada. Na base demo a turma do perfil só desaparece quando o vínculo é removido pela
 // sincronização, e o spec não cria nem apaga esse dado. O CT-02 fica em test.fixme por isso, e a
 // linha do rastro é coberta por spec/controllers/complementary_exams_controller_spec.rb.
+//
+// Roteiro: docs/e2e/avaliacoes-complementares-sem-turma-roteiro.md
 
 const LISTAGEM = '/diario-de-avaliacoes-complementares';
 const TITULO = 'Diário de avaliações complementares';
@@ -20,8 +20,9 @@ const FILTRO_TURMA = '#filter_by_classroom_id';
 const FILTRO_DISCIPLINA = '#filter_by_discipline_id';
 const RODAPE = '#page_entries_info';
 
-// O perfil corrente vem nos campos escondidos do seletor de perfil do layout, em qualquer tela. Sem
-// turma ou sem disciplina no perfil, o campo correspondente não é renderizado e vale vazio.
+// O perfil corrente vem dos campos escondidos do seletor de perfil, que o componente do perfil
+// renderiza em qualquer tela. O campo de um item do perfil só existe quando ele está preenchido, e
+// por isso a ausência do campo é lida como valor vazio.
 async function valorDoPerfil(page, seletor) {
   const campo = page.locator(seletor);
 
