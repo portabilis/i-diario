@@ -1,5 +1,10 @@
 # O reenvio de job é do Sidekiq e um timeout passageiro não deve alertar a cada tentativa.
-# O limiar é o mesmo `retry` dos workers de confirmação de frequência por e-mail, então o alerta
-# sai na última tentativa; workers com `retry` menor alertam na última que têm.
+# O limiar vale para todo job do Sidekiq: o alerta sai a partir da tentativa de número igual ao
+# menor valor entre o `retry` do job e o limiar.
+# - Workers de confirmação de frequência por e-mail (`retry: 8`) e workers com `retry` menor
+#   alertam só na última tentativa que têm.
+# - Jobs com o retry padrão do Sidekiq (25) não alertam nas oito primeiras execuções e alertam a
+#   cada tentativa a partir da oitava retentativa.
+# - Jobs com `retry: false` alertam em toda falha.
 sidekiq:
   attempt_threshold: 8
