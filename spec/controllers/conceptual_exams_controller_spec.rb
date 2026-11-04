@@ -320,6 +320,24 @@ RSpec.describe ConceptualExamsController, type: :controller do
 
           expect(response).to have_http_status(:ok)
         end
+
+        # O vínculo do professor na unidade e no ano atuais pode não ter turma com nota
+        # conceitual, e o lançamento continua alcançável pelo vínculo com a turma dele
+        context 'when the conceptual classrooms of the current teacher resolve empty' do
+          before do
+            allow(TeacherClassroomAndDisciplineFetcher).to receive(:fetch!).and_return(
+              classrooms: Classroom.none, disciplines: Discipline.none, classroom_grades: []
+            )
+            sign_in_as(create(:user, :with_user_role_teacher, admin: false, teacher: owner_teacher),
+                       teacher: owner_teacher)
+          end
+
+          it 'renders the edit form' do
+            get :edit, params: { locale: 'pt-BR', id: conceptual_exam.id }
+
+            expect(response).to render_template(:edit)
+          end
+        end
       end
 
       context 'when the user is an employee of the classroom unity' do

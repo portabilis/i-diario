@@ -157,8 +157,8 @@ class AvaliationExemptionsController < ApplicationController
   def set_options_by_user
     return fetch_linked_by_teacher unless current_user.current_role_is_admin_or_employee?
 
-    @classrooms ||= [current_user_classroom]
-    @disciplines ||= [current_user_discipline]
+    @classrooms ||= [current_user_classroom].compact
+    @disciplines ||= [current_user_discipline].compact
   end
 
   def fetch_linked_by_teacher
@@ -175,8 +175,8 @@ class AvaliationExemptionsController < ApplicationController
 
   def set_filters
     normalize_filter_param
-    params[:filter][:by_classroom] ||= current_user_classroom.id
-    params[:filter][:by_discipline] ||= current_user_discipline.id
+    params[:filter][:by_classroom] ||= current_user_classroom&.id
+    params[:filter][:by_discipline] ||= current_user_discipline&.id
 
     @filter = OpenStruct.new(params[:filter])
   end
