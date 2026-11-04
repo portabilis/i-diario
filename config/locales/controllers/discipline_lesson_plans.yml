@@ -3,3 +3,5 @@ pt-BR:
     clone:
       messages:
         copy_succeed: 'Plano de aula por disciplina copiado com sucesso!'
+    teaching_plan_copy:
+      require_classroom_and_discipline: 'É necessário preenchimento das disciplinas e turmas para realizar a cópia.'

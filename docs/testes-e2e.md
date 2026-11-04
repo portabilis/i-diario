@@ -130,6 +130,8 @@ test.describe('Nome da funcionalidade', () => {
 - **Esperas**: use `await expect(locator).toBeVisible()` em vez de `waitForTimeout`
 - **Foco**: se o teste envia teclas, garanta que o elemento correto está focado com `await expect(locator).toBeFocused()`
 - **Isolamento**: cada teste deve ser independente — não dependa do estado de testes anteriores
+- **Perfil do usuário**: o `storageState` é de um usuário só, e o perfil dele é coluna de `users`, não de sessão.
+  Spec que troca o perfil (unidade, ano, turma, professor, disciplina) precisa ler o perfil que encontrou no começo e devolvê-lo no `afterAll`, rodar isolado (`npx playwright test <arquivo>`) e nunca junto de outro spec que também troque o perfil: dois arquivos assim, em workers diferentes, atropelam o perfil um do outro
 - **Idioma**: descreva os testes em português (consistente com o projeto), mas escreva código em inglês
 
 ### 3. Dicas de debug
