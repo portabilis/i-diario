@@ -2,9 +2,9 @@ const { test, expect } = require('@playwright/test');
 
 // Oráculo: o destino da resposta e o flash que a listagem devolve depois de cada envio. As três
 // ações que gravam e apagam no lote recebem a turma e, em duas delas, a disciplina pelo pedido, e o
-// Pundit do projeto autoriza a feature da tela, não o registro. Depois da correção, o envio de uma
-// turma fora do alcance do usuário termina na tela inicial com a mensagem de falta de permissão, e
-// o lançamento legítimo continua voltando para a listagem com a mensagem de sucesso.
+// Pundit do projeto autoriza a feature da tela, não o registro. O envio de uma turma fora do alcance
+// do usuário termina na tela inicial com a mensagem de falta de permissão, e o lançamento legítimo
+// volta para a listagem com a mensagem de sucesso.
 //
 // A tela inteira é fechada pelo `require_specific_teacher` do controller: sem vínculo do professor
 // com a turma do perfil e com o lançamento de faltas por componente habilitado nesse vínculo,
@@ -60,7 +60,7 @@ async function abrirLancamentoDaEtapa(page) {
 // `ClassroomReach` libera o administrador antes de qualquer consulta, e a única sessão do ambiente
 // é a do usuário administrador (`spec/e2e/.auth/user.json`). Trocar o perfil pela tela é escrita na
 // base de demonstração e não devolve a sessão do arquivo de autenticação para o resto da suíte. O
-// cenário fica coberto pelos specs de controller do card e está declarado no roteiro de docs/e2e.
+// cenário fica coberto pelos specs de controller e está declarado no roteiro de docs/e2e.
 test.describe('CT-01: o envio para turma fora do alcance do usuário é recusado', () => {
   test.fixme('o pedido com a turma fora do alcance termina na tela inicial com a falta de permissão', async ({
     page
@@ -96,7 +96,7 @@ test.describe('CT-01: o envio para turma fora do alcance do usuário é recusado
 // CT-02, o envio com disciplina diferente da do perfil, não entra aqui: o lançamento em lote só
 // monta a disciplina do perfil, e nenhuma tela nem endpoint do app lista as disciplinas da turma,
 // então o spec não tem de onde tirar um id que não seja o do perfil sem fixar id no arquivo. Fica
-// coberto pelo spec de controller do card e declarado no roteiro de docs/e2e.
+// coberto pelo spec de controller e declarado no roteiro de docs/e2e.
 
 test.describe('CT-03: o lançamento legítimo continua gravando pela tela', () => {
   test('o envio da etapa da turma do perfil volta para a listagem com a mensagem de sucesso', async ({ page }) => {

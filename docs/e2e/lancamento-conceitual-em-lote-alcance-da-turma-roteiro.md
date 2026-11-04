@@ -7,13 +7,9 @@ pela disciplina que chegam no pedido: `create` (o "Editar" da linha monta o lan�
 `create_or_update_multiple` (o "Salvar" do formulário de valores) e `destroy_multiple` (o
 "Excluir" da linha).
 
-O Pundit do projeto autoriza a feature da tela, não o registro: a listagem e o `new` passavam por
-`authorize`, e as três ações de escrita, não. Com isso, a turma vinha de
-`conceptual_exam[classroom_id]` e era buscada por `Classroom.find`, e a exclusão apagava os
-conceitos da disciplina enviada em todos os lançamentos da turma e da etapa enviadas.
-
-Depois da correção, as três ações passam pelo mesmo `before_action`
-(`app/controllers/conceptual_exams_in_batchs_controller.rb`):
+O Pundit do projeto autoriza a feature da tela, não o registro. As três ações de escrita passam
+pelo mesmo `before_action` (`app/controllers/conceptual_exams_in_batchs_controller.rb`), que roda
+antes de a turma do pedido ser carregada:
 
 - `authorize ConceptualExam, :update?`, que é a permissão que a listagem já usa para mostrar os
   botões;
@@ -53,10 +49,10 @@ nada.
 - **Então** a resposta termina na tela inicial com o flash padrão do Pundit, e nenhum conceito é
   apagado
 
-Oráculo: o destino da resposta e o corpo da página inicial. Antes da correção a resposta é a
-listagem com a mensagem de sucesso (e os conceitos da disciplina do perfil na etapa apagados);
-depois dela a resposta é o redirecionamento para a raiz, que é como o `rescue_from
-Pundit::NotAuthorizedError` responde, com o flash no corpo da página.
+Oráculo: o destino da resposta e o corpo da página inicial. Com o alcance por turma, a resposta é
+o redirecionamento para a raiz, que é como o `rescue_from Pundit::NotAuthorizedError` responde,
+com o flash no corpo da página; sem a guarda, o mesmo pedido termina na listagem com a mensagem
+de sucesso e com os conceitos da disciplina do perfil na etapa apagados.
 
 **Detalhes Técnicos:**
 - Listagem: `/diario-de-avaliacoes-conceituais-em-lote`, com a tabela `#resources` e as linhas de
@@ -77,9 +73,10 @@ Pundit::NotAuthorizedError` responde, com o flash no corpo da página.
 - **Então** a resposta termina na tela inicial com o flash padrão do Pundit, e o conceito dessa
   disciplina no lançamento não muda
 
-Oráculo: o destino da resposta e o valor gravado, relido na listagem. Antes da correção a resposta
-é a listagem com a mensagem de sucesso e o valor da disciplina do pedido é gravado; depois dela a
-resposta é o redirecionamento para a raiz e o valor continua o que estava.
+Oráculo: o destino da resposta e o valor gravado, relido na listagem. Com a conferência da
+disciplina, a resposta é o redirecionamento para a raiz e o valor da disciplina do perfil
+continua o que estava; sem ela, o mesmo pedido volta para a listagem com a mensagem de sucesso e
+o valor da disciplina do pedido é gravado.
 
 **Detalhes Técnicos:**
 - Lançamento: o link `a.btn-success[title="Editar"]` da linha, que é um `POST` para a própria
@@ -111,27 +108,26 @@ professor perderia a tela.
 - Asserções: caminho final `/diario-de-avaliacoes-conceituais-em-lote` e o flash
   `#flash-messages .alert` com a mensagem de sucesso
 
-### Não verificável neste run
+### Não verificável na base de demonstração
 
-Os três cenários ficaram sem verificação, e o motivo é anterior ao card: a base de demonstração
-não abre o lançamento conceitual em lote para ninguém.
+Os três cenários dependem de uma tela que a base de demonstração não abre para ninguém.
 
 `require_specific_teacher` (`app/controllers/conceptual_exams_in_batchs_controller.rb`) roda em
 todas as ações do controller e devolve para a tela inicial quando
 `teacher_discipline_classrooms.allow_absence_by_discipline` do vínculo do professor corrente com a
-turma do perfil é zero. A base de demonstração não tem nenhum vínculo com essa permissão:
+turma do perfil é zero. A base de demonstração não tem nenhum vínculo com essa permissão ligada:
 
 - `select count(*) from teacher_discipline_classrooms where allow_absence_by_discipline >= 1`
-  devolve `0` no banco do tenant `idiario_demo_9624`;
-- o usuário do `.env.e2e` (id 1) é administrador, com professor assumido de id 7 e turma do perfil
-  de id 136, e o vínculo desse professor com essa turma tem `allow_absence_by_discipline = 0`;
+  devolve `0` no banco do tenant da base de demonstração;
+- o vínculo do professor corrente com a turma do perfil tem `allow_absence_by_discipline = 0`, e o
+  perfil do ambiente é administrador;
 - na navegação, `/diario-de-avaliacoes-conceituais-em-lote` e
   `/diario-de-avaliacoes-conceituais-em-lote/novo` respondem com a tela inicial e o flash "Este
   recurso foi desenvolvido apenas para professores de áreas especificas".
 
-Como consequência, o `before_action` do card nunca chega a rodar neste ambiente, e nenhum dos
-cenários distingue o comportamento com e sem o conserto. Criar o vínculo que falta é escrita na
-base de demonstração, e o fluxo do E2E não cria dado.
+Como consequência, o `before_action` que autoriza a turma não chega a rodar nesse ambiente, e
+nenhum dos cenários distingue o comportamento com e sem a guarda. Criar o vínculo que falta é
+escrita na base de demonstração, e o fluxo do E2E não cria dado.
 
 O CT-01 tem uma segunda barreira, independente da primeira: o alcance por turma começa com
 `return if current_user.administrator?`, e a única sessão do ambiente é a do administrador. Trocar
@@ -142,7 +138,7 @@ O CT-02 tem o mesmo bloqueio da tela, mais um: o lançamento em lote só monta a
 perfil, e nenhuma tela nem endpoint do app lista as disciplinas da turma, então o spec não tem de
 onde tirar um id de disciplina que não seja o do perfil sem fixar id no arquivo.
 
-O que fica coberto pelos specs de controller do card
+O que fica coberto pelos specs de controller
 (`spec/controllers/conceptual_exams_in_batchs_controller_spec.rb`): professor sem vínculo com a
 turma recusado nas três ações, disciplina diferente da do perfil recusada no "Salvar" e no
 "Excluir", papel sem a permissão da tela recusado, e o professor vinculado gravando e excluindo
@@ -153,16 +149,16 @@ pela disciplina do perfil.
 - Critérios cobertos por cenário escrito: 3 de 3 (CT-01 para o alcance da turma, CT-02 para a
   disciplina do perfil, CT-03 para a não regressão do caminho legítimo).
 - Cenários com rastreio a um critério: 3 de 3.
-- Cenários verificáveis neste run: 0 de 3. Os três tentaram a tela e travaram no mesmo ponto, o
-  `require_specific_teacher`, com o motivo acima.
+- Cenários verificáveis na base de demonstração: 0 de 3. Os três tentaram a tela e travaram no
+  mesmo ponto, o `require_specific_teacher`, com o motivo acima.
 - Cenários não verificáveis: 3 de 3, declarados com o motivo.
 
 | Achado | Decisão | Evidência |
 |---|---|---|
-| A listagem do lote não abre na base de demonstração | Os três cenários entram como não verificáveis na tela; o CT-03 fica no spec com `test.skip` que leva a mensagem observada, e volta a rodar quando a base tiver o vínculo | `teacher_discipline_classrooms` com `allow_absence_by_discipline = 0` para o professor 7 na turma 136, e `0` vínculos com valor maior que zero no banco `idiario_demo_9624`; flash "Este recurso foi desenvolvido apenas para professores de áreas especificas" em `/diario-de-avaliacoes-conceituais-em-lote` |
-| O administrador passa pelo alcance por turma antes de qualquer consulta | O CT-01 sai da automação e fica coberto pelo spec de controller | `app/controllers/concerns/classroom_reach.rb:11` e `users.admin = true` para o usuário 1 |
+| A listagem do lote não abre na base de demonstração | Os três cenários entram como não verificáveis na tela; o CT-03 fica no spec com `test.skip` que leva a mensagem observada, e volta a rodar quando a base tiver o vínculo | `select count(*) from teacher_discipline_classrooms where allow_absence_by_discipline >= 1` devolve `0`, e o vínculo do professor corrente com a turma do perfil tem o valor `0`; flash "Este recurso foi desenvolvido apenas para professores de áreas especificas" em `/diario-de-avaliacoes-conceituais-em-lote` |
+| O administrador passa pelo alcance por turma antes de qualquer consulta | O CT-01 sai da automação e fica coberto pelo spec de controller | `app/controllers/concerns/classroom_reach.rb:11` e `users.admin = true` no perfil do ambiente |
 | Nenhuma tela nem endpoint do app lista as disciplinas da turma | O CT-02 é declarado como não verificável, sem fixar id de disciplina no spec | rotas do app e o formulário de `edit_multiple`, que renderiza só a disciplina do perfil |
-| O "Excluir" da linha é destrutivo: apaga os conceitos da disciplina do perfil na etapa antes de a correção recusar o pedido | O cenário de exclusão fica de fora da automação, e nada é apagado neste run | `app/services/conceptual_exams_in_batchs/destroy_multiple.rb` |
+| O "Excluir" da linha é destrutivo: apaga os conceitos da disciplina do perfil na etapa quando o pedido não é recusado antes | O cenário de exclusão fica de fora da automação, e nada é apagado na base | `app/services/conceptual_exams_in_batchs/destroy_multiple.rb` |
 
 ## Fora de escopo (não automatizado)
 
@@ -170,4 +166,4 @@ pela disciplina do perfil.
 |---|---|
 | Exclusão legítima pela etapa, com a mensagem de sucesso | O clique apaga conceito de aluno na base de demonstração, e a listagem não distingue a etapa com conceito da etapa sem conceito antes do clique |
 | Recusa do professor sem vínculo com a turma | Depende de um perfil de professor, e a única sessão do ambiente é a do administrador; coberto por spec de controller |
-| Recusa do papel sem a permissão da tela | Depende de um papel sem `conceptual_exams`, que este run não tem; coberto por spec de controller |
+| Recusa do papel sem a permissão da tela | Depende de um papel sem `conceptual_exams`, que a base de demonstração não tem; coberto por spec de controller |
