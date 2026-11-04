@@ -310,6 +310,15 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
           ConceptualExamValue.where(conceptual_exam_id: exam_both_disciplines.id).pluck(:discipline_id)
         ).to eq([other_discipline.id])
       end
+
+      it 'saves the values of the discipline of the profile' do
+        original_value = value_of(discipline.id).value
+
+        put :create_or_update_multiple, params: multiple_values_params(discipline.id, original_value.to_i + 1)
+
+        expect(flash[:success]).to eq(I18n.t('conceptual_exams_in_batchs.messages.create_success'))
+        expect(value_of(discipline.id).reload.value).to eq(original_value + 1)
+      end
     end
 
     # A policy da tela é conferida de verdade aqui: alcançar a turma não basta sem a permissão
