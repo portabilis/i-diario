@@ -273,6 +273,25 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
 
         expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
       end
+
+      it 'denies the exclusion when the classroom comes in a list with a classroom of the teacher' do
+        own_classroom = create(:classroom, unity: unity, school_calendar: school_calendar)
+        create(
+          :teacher_discipline_classroom,
+          teacher: unlinked_teacher,
+          classroom: own_classroom,
+          discipline: discipline
+        )
+
+        delete :destroy_multiple, params: params.deep_merge(
+          conceptual_exam: { classroom_id: [own_classroom.id, classroom.id] }
+        )
+
+        expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
+        expect(
+          ConceptualExamValue.where(conceptual_exam_id: exam_both_disciplines.id).count
+        ).to eq(2)
+      end
     end
 
     context 'when the current teacher is linked but sends the discipline of another profile' do

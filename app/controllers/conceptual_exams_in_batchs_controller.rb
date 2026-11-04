@@ -386,10 +386,12 @@ class ConceptualExamsInBatchsController < ApplicationController
     @step = @steps_fetcher.step_by_id(resource_params[:step_id])
   end
 
-  # A feature autoriza a tela e o alcance autoriza a turma que chega no pedido
+  # A feature autoriza a tela e o alcance autoriza a turma que chega no pedido. A turma é a
+  # escalar permitida: uma lista no valor cru passaria no exists? com uma turma alcançável e
+  # chegaria inteira ao where da exclusão
   def authorize_classroom_change
     authorize ConceptualExam, :update?
-    authorize_classroom_reach(params.require(:conceptual_exam)[:classroom_id])
+    authorize_classroom_reach(resource_params[:classroom_id])
   end
 
   # O lote só monta conceitos da disciplina do perfil: outra disciplina no pedido não veio da tela
