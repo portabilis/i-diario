@@ -413,6 +413,11 @@ RSpec.describe DailyFrequenciesController, type: :controller do
       )
     }
 
+    before do
+      # O alcance da turma tem describe próprio: aqui as frequências nascem em turmas sem vínculo
+      allow(controller).to receive(:authorize_classroom_reach)
+    end
+
     shared_examples 'delete_all_frequencies' do
       it 'deletes all daily_frequencies and daily_frequency_students' do
         daily_frequencies_ids = [daily_frequency_1.id, daily_frequency_2.id]
@@ -507,6 +512,67 @@ RSpec.describe DailyFrequenciesController, type: :controller do
         expect(response).to redirect_to(new_daily_frequency_path)
         expect(flash[:alert]).to eq('Não é possível apagar registros fora das datas de lançamento da etapa.')
       end
+    end
+  end
+
+  # O lote chega inteiro na requisição: sem o alcance de cada turma do conjunto, o id trocado
+  # apaga e lê frequência de turma de outro professor
+  describe 'classroom reach of the frequency batch' do
+    let!(:linked_frequency) { create(:daily_frequency, :with_students, students_count: 1) }
+    let!(:other_frequency) { create(:daily_frequency, :with_students, students_count: 1) }
+
+    before do
+      # O stub de `authorize` do arquivo deixaria a policy da tela de fora deste describe
+      allow(controller).to receive(:authorize).and_call_original
+      allow(UniqueDailyFrequencyStudentsCreator).to receive(:call_worker)
+      allow(AutomaticAbsencePostingEnqueuer).to receive(:call)
+
+      create(:role_permission, role: user_role.role, feature: 'daily_frequencies', permission: Permissions::CHANGE)
+      create(
+        :teacher_discipline_classroom,
+        classroom: linked_frequency.classroom,
+        discipline: linked_frequency.discipline,
+        teacher: current_teacher
+      )
+    end
+
+    it 'deletes the frequency of the classroom of the teacher' do
+      expect do
+        delete :destroy_multiple, params: { locale: 'pt-BR', daily_frequencies_ids: [linked_frequency.id] }
+      end.to change(DailyFrequency, :count).by(-1)
+    end
+
+    it 'denies the batch that mixes a classroom without link and deletes nothing' do
+      expect do
+        delete :destroy_multiple, params: {
+          locale: 'pt-BR', daily_frequencies_ids: [linked_frequency.id, other_frequency.id]
+        }
+      end.not_to change(DailyFrequency, :count)
+
+      expect(response).to redirect_to(root_path)
+      expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+    end
+
+    it 'denies the history of the frequency of a classroom without link' do
+      get :history_multiple, params: { locale: 'pt-BR', daily_frequencies_ids: [other_frequency.id] }
+
+      expect(response).to redirect_to(root_path)
+      expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+    end
+
+    it 'returns the history of the frequency of the classroom of the teacher' do
+      get :history_multiple, params: { locale: 'pt-BR', daily_frequencies_ids: [linked_frequency.id] }
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    it 'denies the history when the role has no permission on daily frequencies' do
+      user_role.role.permissions.where(feature: 'daily_frequencies').delete_all
+
+      get :history_multiple, params: { locale: 'pt-BR', daily_frequencies_ids: [linked_frequency.id] }
+
+      expect(response).to redirect_to(root_path)
+      expect(flash[:error]).to eq(I18n.t('pundit.default'))
     end
   end
 
