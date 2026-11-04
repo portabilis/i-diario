@@ -320,7 +320,7 @@ class DailyFrequenciesController < ApplicationController
 
     if @daily_frequencies.any?
       authorize @daily_frequencies.first
-      authorize_daily_frequencies_classroom_reach
+      authorize_each_classroom_reach(@daily_frequencies)
 
       classroom_dates = @daily_frequencies.map { |daily_frequency|
         [daily_frequency.classroom_id, daily_frequency.frequency_date]
@@ -363,6 +363,7 @@ class DailyFrequenciesController < ApplicationController
     @daily_frequency = DailyFrequency.find(params[:id])
 
     authorize @daily_frequency
+    authorize_classroom_reach(@daily_frequency.classroom_id)
 
     respond_with @daily_frequency
   end
@@ -371,19 +372,12 @@ class DailyFrequenciesController < ApplicationController
     @daily_frequencies = DailyFrequency.where(id: params[:daily_frequencies_ids])
 
     authorize(DailyFrequency, :history?)
-    authorize_daily_frequencies_classroom_reach
+    authorize_each_classroom_reach(@daily_frequencies)
 
     respond_with @daily_frequencies
   end
 
   private
-
-  # O lote vem da requisição e pode misturar turmas: cada turma do conjunto precisa estar no alcance
-  def authorize_daily_frequencies_classroom_reach
-    @daily_frequencies.distinct.pluck(:classroom_id).each do |classroom_id|
-      authorize_classroom_reach(classroom_id)
-    end
-  end
 
   def daily_frequency_params
     params.require(:daily_frequency).permit(
