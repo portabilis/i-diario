@@ -62,6 +62,8 @@ RSpec.describe ComplementaryExamsController, type: :controller do
       end
 
       it 'renders the listing empty for an administrator' do
+        create(:complementary_exam, :with_teacher_discipline_classroom, unity: unity)
+
         get :index, params: { locale: 'pt-BR' }
 
         expect(response).to have_http_status(:ok)
