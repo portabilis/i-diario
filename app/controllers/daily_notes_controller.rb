@@ -160,25 +160,37 @@ class DailyNotesController < ApplicationController
     authorize_classroom_reach(@daily_note.classroom_id)
 
     @students_ids = params[:exemption_students_ids].split(',')
+    @exemption_errors = []
+    exempting_batch = @students_ids.many?
 
-    @students_ids.each do |student_id|
+    # O laço remove da lista o aluno recusado: iterar a própria lista pularia o aluno seguinte
+    @students_ids.dup.each do |student_id|
+      avaliation_exemption = AvaliationExemption.find_or_initialize_by(
+        student_id: student_id,
+        avaliation_id: @daily_note.avaliation_id
+      )
+      avaliation_exemption.reason = params[:reason]
+      avaliation_exemption.teacher_id = current_teacher_id
+      avaliation_exemption.current_user = current_user
 
-        avaliation_exemption = AvaliationExemption.find_or_initialize_by(
-          student_id: student_id,
-          avaliation_id: @daily_note.avaliation_id
-        )
-        avaliation_exemption.reason = params[:reason]
-        avaliation_exemption.teacher_id = current_teacher_id
-        avaliation_exemption.current_user = current_user
-
+      # A dispensa só valida com a nota vazia (ensure_no_score_for_avaliation); a transação
+      # devolve a nota quando a dispensa é recusada
+      ActiveRecord::Base.transaction do
         delete_note(@daily_note.id, student_id)
-
         avaliation_exemption.save!
+      end
+    rescue ActiveRecord::RecordInvalid => e
+      @exemption_errors |= exemption_messages(e.record.errors.full_messages, e.record,
+                                              exempting_batch: exempting_batch)
+
+      @students_ids.delete(student_id)
     rescue Exception => expection
-        Honeybadger.notify(expection)
+      Honeybadger.notify(expection)
 
-        @students_ids.delete(student_id)
+      @exemption_errors |= exemption_messages([t('.exemption_failure')], avaliation_exemption,
+                                              exempting_batch: exempting_batch)
 
+      @students_ids.delete(student_id)
     end
 
     @students_ids = @students_ids.to_json.html_safe
@@ -346,6 +358,17 @@ current_school_year)
 
       student.destroy unless student_exists || student.transfer_note.present?
     end
+  end
+
+  # Numa dispensa em lote a recusa pode atingir só parte dos alunos: sem o nome, a mensagem não
+  # diz de quem é a recusa
+  def exemption_messages(messages, exemption, exempting_batch:)
+    return messages unless exempting_batch
+
+    student_name = exemption&.student&.name
+    return messages if student_name.blank?
+
+    messages.map { |message| "#{student_name}: #{message}" }
   end
 
   def delete_note(daily_note_id, student_id)
