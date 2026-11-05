@@ -60,7 +60,7 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def create
-    date_on_step = @steps_fetcher.step_belongs_to_date?(@step.id, resource_params[:recorded_at])
+    date_on_step = @classroom_steps_fetcher.step_belongs_to_date?(@step.id, resource_params[:recorded_at])
     is_school_day = @step.try(:school_calendar)
                          .school_day?(
                            resource_params[:recorded_at].to_date,
@@ -372,8 +372,8 @@ class ConceptualExamsInBatchsController < ApplicationController
 
     return render_form_with_error(t('conceptual_exams_in_batchs.messages.classroom_not_found')) if @classroom.blank?
 
-    @steps_fetcher = classroom_steps_fetcher(@classroom)
-    @step = @steps_fetcher.step_by_id(resource_params[:step_id])
+    @classroom_steps_fetcher = classroom_steps_fetcher(@classroom)
+    @step = @classroom_steps_fetcher.step_by_id(resource_params[:step_id])
 
     # step_by_id devolve nil quando a turma está sem calendário escolar ou quando o id
     # enviado não pertence às etapas do calendário da turma
