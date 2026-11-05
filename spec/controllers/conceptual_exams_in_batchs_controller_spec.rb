@@ -339,4 +339,73 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
       end
     end
   end
+
+  # O papel do administrador da factory não tem permissão de alterar anos letivos encerrados,
+  # então o lançamento depende do período de lançamento das etapas da turma do perfil
+  context 'when the role cannot change closed school years' do
+    let(:create_params) do
+      {
+        locale: 'pt-BR',
+        conceptual_exam: {
+          unity_id: unity.id,
+          classroom_id: classroom.id,
+          recorded_at: (Date.current + 10.years).to_s,
+          step_id: StepsFetcher.new(classroom).steps.first.id
+        }
+      }
+    end
+
+    before do
+      allow(controller).to receive(:require_allow_to_modify_prev_years).and_call_original
+    end
+
+    it 'uses a role without the permission' do
+      expect(user.can_change_school_year?).to be(false)
+      expect(user.current_role_is_admin_or_employee?).to be(true)
+    end
+
+    context 'when the posting period is open' do
+      it 'proceeds with POST #create' do
+        post :create, params: create_params
+
+        expect(response).to render_template(:new)
+        expect(flash.now[:error]).to eq(I18n.t('errors.messages.not_school_term_day'))
+      end
+
+      it 'proceeds with DELETE #destroy_multiple' do
+        delete :destroy_multiple, params: params
+
+        expect(flash[:success]).to eq(I18n.t('conceptual_exams_in_batchs.messages.destroy_success'))
+        expect(
+          ConceptualExamValue.where(conceptual_exam_id: exam_both_disciplines.id).pluck(:discipline_id)
+        ).to eq([other_discipline.id])
+      end
+    end
+
+    context 'when the posting period is closed' do
+      before do
+        StepsFetcher.new(classroom).steps.update_all(
+          start_date_for_posting: Date.current - 1.year,
+          end_date_for_posting: Date.current - 1.day
+        )
+      end
+
+      it 'blocks POST #create with the closed year message' do
+        post :create, params: create_params
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.not_allowed_to_modify_prev_years'))
+      end
+
+      it 'blocks DELETE #destroy_multiple and keeps the concepts' do
+        delete :destroy_multiple, params: params
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.not_allowed_to_modify_prev_years'))
+        expect(
+          ConceptualExamValue.where(conceptual_exam_id: exam_both_disciplines.id).pluck(:discipline_id)
+        ).to match_array([discipline.id, other_discipline.id])
+      end
+    end
+  end
 end
