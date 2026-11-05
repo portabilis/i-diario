@@ -364,6 +364,30 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
       expect(user.current_role_is_admin_or_employee?).to be(true)
     end
 
+    context 'when the submitted classroom is not the profile classroom' do
+      let(:submitted_classroom) do
+        create(
+          :classroom,
+          :score_type_concept_create_rule,
+          :with_classroom_semester_steps,
+          unity: unity,
+          school_calendar: school_calendar
+        )
+      end
+
+      it 'uses the steps of the submitted classroom' do
+        post :create, params: create_params.deep_merge(
+          conceptual_exam: {
+            classroom_id: submitted_classroom.id,
+            step_id: StepsFetcher.new(submitted_classroom).steps.first.id
+          }
+        )
+
+        expect(response).to render_template(:new)
+        expect(flash.now[:error]).to eq(I18n.t('errors.messages.not_school_term_day'))
+      end
+    end
+
     context 'when the posting period is open' do
       it 'proceeds with POST #create' do
         post :create, params: create_params
