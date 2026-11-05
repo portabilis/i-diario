@@ -574,6 +574,19 @@ RSpec.describe DailyFrequenciesController, type: :controller do
       expect(response).to redirect_to(root_path)
       expect(flash[:error]).to eq(I18n.t('pundit.default'))
     end
+
+    it 'denies the history of a frequency of a classroom without link' do
+      get :history, params: { locale: 'pt-BR', id: other_frequency.id }
+
+      expect(response).to redirect_to(root_path)
+      expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+    end
+
+    it 'returns the history of a frequency of the classroom of the teacher' do
+      get :history, params: { locale: 'pt-BR', id: linked_frequency.id }
+
+      expect(response).to have_http_status(:ok)
+    end
   end
 
   describe '#remove_missing_absence_justifications' do
