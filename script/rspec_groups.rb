@@ -110,7 +110,11 @@ if $PROGRAM_NAME == __FILE__
     total = Integer(args.fetch(1))
     abort "grupo #{index} fora de 1..#{total}" unless (1..total).cover?(index)
 
-    puts RspecGroups.new(root).group(index, total)
+    # Sem arquivos, o rspec cairia no padrão do .rspec e rodaria a suíte inteira.
+    files = RspecGroups.new(root).group(index, total)
+    abort "grupo #{index} de #{total} ficou sem arquivos" if files.empty?
+
+    puts files
   when 'merge'
     abort 'informe ao menos um relatório JSON do RSpec' if args.empty?
 

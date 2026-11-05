@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   rspec:
-    name: RSpec (${{ matrix.group }}/4)
+    name: RSpec (${{ matrix.group }}/${{ strategy.job-total }})
 
     runs-on: [self-hosted, linux]
     timeout-minutes: 25
@@ -45,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       # Os arquivos de cada grupo saem de script/rspec_groups.rb, pelo tempo medido em
-      # spec/rspec_timings.json. O total de grupos se repete no passo Tests.
+      # spec/rspec_timings.json. O total de grupos é o tamanho desta lista (strategy.job-total).
       matrix:
         group: [1, 2, 3, 4]
 
@@ -156,7 +156,7 @@ jobs:
       # atualização de spec/rspec_timings.json.
       - name: Tests
         run: |
-          ruby script/rspec_groups.rb list ${{ matrix.group }} 4 > "$RUNNER_TEMP/spec_files"
+          ruby script/rspec_groups.rb list ${{ matrix.group }} ${{ strategy.job-total }} > "$RUNNER_TEMP/spec_files"
           echo "$(wc -l < "$RUNNER_TEMP/spec_files") arquivos no grupo ${{ matrix.group }}"
           mapfile -t spec_files < "$RUNNER_TEMP/spec_files"
           bundle exec rspec --format documentation --format json --out tmp/rspec_timings.json "${spec_files[@]}"
