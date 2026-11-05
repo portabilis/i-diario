@@ -158,7 +158,7 @@ class ConceptualExamsInBatchsController < ApplicationController
   def steps_to_select2(classroom_id)
     steps_to_select2 = []
     classroom = Classroom.find(classroom_id)
-    steps = steps_fetcher(classroom).steps
+    steps = classroom_steps_fetcher(classroom).steps
 
     steps.each do |step|
       steps_to_select2 << OpenStruct.new(
@@ -224,8 +224,10 @@ class ConceptualExamsInBatchsController < ApplicationController
     @student_enrollments.find { |item| item[:student_id] == student_id }
   end
 
-  def steps_fetcher(classroom)
-    @steps_fetcher ||= StepsFetcher.new(classroom)
+  # Nome próprio porque o ApplicationController#steps_fetcher, sem argumento e memoizado em
+  # @steps_fetcher, é chamado pela checagem de anos letivos encerrados
+  def classroom_steps_fetcher(classroom)
+    StepsFetcher.new(classroom)
   end
 
   def student_enrollments(start_at, end_at, classroom)
@@ -263,7 +265,7 @@ class ConceptualExamsInBatchsController < ApplicationController
   helper_method :old_values
 
   def steps_current_classroom
-    steps_fetcher(@classroom || current_user_classroom).steps
+    classroom_steps_fetcher(@classroom || current_user_classroom).steps
   end
   helper_method :steps_current_classroom
 
@@ -292,7 +294,7 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def conceptual_exams_status(conceptual_exams)
-    steps = steps_fetcher(current_user_classroom).steps
+    steps = classroom_steps_fetcher(current_user_classroom).steps
     cache_key = "#{steps.size}-steps-#{current_user_classroom.id}-#{current_teacher.id}"
 
     Rails.cache.fetch(cache_key, expires_in: 30.minutes) do
@@ -370,7 +372,7 @@ class ConceptualExamsInBatchsController < ApplicationController
 
     return render_form_with_error(t('conceptual_exams_in_batchs.messages.classroom_not_found')) if @classroom.blank?
 
-    @steps_fetcher = steps_fetcher(@classroom)
+    @steps_fetcher = classroom_steps_fetcher(@classroom)
     @step = @steps_fetcher.step_by_id(resource_params[:step_id])
 
     # step_by_id devolve nil quando a turma está sem calendário escolar ou quando o id
