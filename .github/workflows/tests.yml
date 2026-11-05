@@ -139,6 +139,18 @@ jobs:
         run: |
           RAILS_ENV=test bundle exec rake db:migrate
 
+      # O primeiro spec que renderiza o layout compila o application.js e o application.css do
+      # Sprockets (Sass em Ruby), o que leva minutos e se paga uma vez por processo, ou seja, uma
+      # vez por grupo. O cache do Sprockets em tmp/cache/assets vem do run anterior com os mesmos
+      # assets. Restore e save ficam separados para o grupo com spec falhando também gravar.
+      - name: Restore Sprockets cache
+        id: sprockets-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: tmp/cache/assets
+          key: sprockets-${{ hashFiles('app/assets/**', 'vendor/assets/**', 'lib/assets/**', 'Gemfile.lock', 'config/initializers/assets.rb') }}
+          restore-keys: sprockets-
+
       # A lista explícita de arquivos dispensa o padrão do .rspec, então os `.feature` do turnip
       # (spec/acceptance) ficam de fora sem `--exclude-pattern`. O relatório JSON alimenta a
       # atualização de spec/rspec_timings.json.
@@ -148,6 +160,13 @@ jobs:
           echo "$(wc -l < "$RUNNER_TEMP/spec_files") arquivos no grupo ${{ matrix.group }}"
           mapfile -t spec_files < "$RUNNER_TEMP/spec_files"
           bundle exec rspec --format documentation --format json --out tmp/rspec_timings.json "${spec_files[@]}"
+
+      - name: Save Sprockets cache
+        if: always() && steps.sprockets-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: tmp/cache/assets
+          key: ${{ steps.sprockets-cache.outputs.cache-primary-key }}
 
       - name: Upload spec timings
         if: always()
