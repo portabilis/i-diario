@@ -349,6 +349,36 @@ RSpec.describe DailyFrequenciesController, type: :controller do
       end
     end
 
+    context 'when the student is exempted from the discipline' do
+      render_views
+
+      before do
+        stub_view_assets
+        record_frequency_on('2017-02-28')
+        exempted_enrollment = StudentEnrollmentClassroom.last.student_enrollment
+        create(:student_enrollment_classroom, classrooms_grade: classrooms_grade)
+        GeneralConfiguration.current.update!(type_of_teaching: true)
+        create(:student_enrollment_exempted_discipline,
+               student_enrollment: exempted_enrollment, discipline: discipline, steps: '1')
+      end
+
+      # A linha travada não envia campo nenhum: o select de tipo de ensino de uma aula extra sem
+      # o student_id faz a validação do aluno falhar e desfaz o lançamento da turma inteira.
+      it 'does not render the type of teaching of the extra classes on the ignored row' do
+        get :edit_multiple, params: params
+
+        page = Nokogiri::HTML(response.body)
+        ignored_row = page.at_css('tr.nested-fields[data-ignore-student="true"]')
+        launchable_row = page.at_css('tr.nested-fields[data-ignore-student="false"]')
+
+        expect(ignored_row).to be_present
+        expect(launchable_row).to be_present
+        expect(ignored_row.at_css('[data-id="type_of_teaching"]')).to be_present
+        expect(ignored_row.at_css('[data-id="type_of_teaching_input"]')).to be_nil
+        expect(launchable_row.at_css('[data-id="type_of_teaching_input"]')).to be_present
+      end
+    end
+
     context 'when the frequency date belongs to a step of the classroom calendar' do
       render_views
 

@@ -63,7 +63,7 @@
           </label>
           <% end %>
 
-          <% if @general_configuration.type_of_teaching == true && index != 0 && active && (in_active_search.blank? || allow_active_search_freq) %>
+          <% if @general_configuration.type_of_teaching == true && index != 0 && !ignore_student %>
             <span class='hidden'>
               <%= f.input :type_of_teaching, as: :select2, elements: TypesOfTeaching.to_select_specific_values(false, @general_configuration.types_of_teaching).to_json,
                           label: false, required: false,
