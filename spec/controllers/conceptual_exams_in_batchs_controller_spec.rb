@@ -62,7 +62,7 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
     end
   end
 
-  # O layout referencia os pacotes do webpack, que não são compilados no ambiente de teste.
+  # O layout referencia os pacotes do webpack, que o CI não compila antes dos specs.
   before do
     allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
     allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
