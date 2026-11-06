@@ -362,7 +362,7 @@ RSpec.describe DailyFrequenciesController, type: :controller do
                student_enrollment: exempted_enrollment, discipline: discipline, steps: '1')
       end
 
-      # A linha travada não envia campo nenhum: o select de tipo de ensino de uma aula extra sem
+      # A linha travada não envia a modalidade das aulas seguintes: o select de uma aula extra sem
       # o student_id faz a validação do aluno falhar e desfaz o lançamento da turma inteira.
       it 'does not render the type of teaching of the extra classes on the ignored row' do
         get :edit_multiple, params: params
