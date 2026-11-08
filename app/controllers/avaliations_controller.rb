@@ -554,12 +554,10 @@ class AvaliationsController < ApplicationController
   def fetch_disciplines_by_classroom
     return if current_user.current_role_is_admin_or_employee?
 
-    classrooms = [@avaliation.classroom] if @avaliation&.classroom
+    classroom_id = (@avaliation.classroom || current_user_classroom).id
 
-    classrooms ||= @avaliation_multiple_creator_form.avaliations.map(&:classroom)
-
-    @disciplines = @disciplines.by_classroom_id(classrooms.map(&:id)).not_descriptor
-    @grades = @classroom_grades.by_classroom_id(classrooms.map(&:id)).map(&:grade).uniq
+    @disciplines = @disciplines.by_classroom_id(classroom_id).not_descriptor
+    @grades = @classroom_grades.by_classroom_id(classroom_id).map(&:grade).uniq
   end
 
   def grades
