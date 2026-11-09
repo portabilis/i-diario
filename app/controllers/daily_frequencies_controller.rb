@@ -320,6 +320,7 @@ class DailyFrequenciesController < ApplicationController
 
     if @daily_frequencies.any?
       authorize @daily_frequencies.first
+      authorize_each_classroom_reach(@daily_frequencies)
 
       classroom_dates = @daily_frequencies.map { |daily_frequency|
         [daily_frequency.classroom_id, daily_frequency.frequency_date]
@@ -362,12 +363,16 @@ class DailyFrequenciesController < ApplicationController
     @daily_frequency = DailyFrequency.find(params[:id])
 
     authorize @daily_frequency
+    authorize_classroom_reach(@daily_frequency.classroom_id)
 
     respond_with @daily_frequency
   end
 
   def history_multiple
     @daily_frequencies = DailyFrequency.where(id: params[:daily_frequencies_ids])
+
+    authorize(DailyFrequency, :history?)
+    authorize_each_classroom_reach(@daily_frequencies)
 
     respond_with @daily_frequencies
   end

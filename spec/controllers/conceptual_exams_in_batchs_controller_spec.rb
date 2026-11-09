@@ -62,7 +62,10 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
     end
   end
 
+  # O layout referencia os pacotes do webpack, que o CI não compila antes dos specs.
   before do
+    allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+    allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
     sign_in(user)
     allow(controller).to receive(:authorize).and_return(true)
     allow(controller).to receive(:current_user_classroom).and_return(classroom)
@@ -85,6 +88,220 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
 
         expect(response).to have_http_status(:ok)
         expect(assigns(:conceptual_exams)).to be_a(ActiveRecord::Relation)
+      end
+    end
+
+    context 'when checking the teacher link with the classroom' do
+      let(:current_teacher) { create(:teacher) }
+
+      before do
+        allow(controller).to receive(:current_teacher).and_return(current_teacher)
+        allow(controller).to receive(:current_teacher_id).and_return(current_teacher.id)
+        allow(controller).to receive(:require_specific_teacher).and_call_original
+      end
+
+      it 'redirects with an alert when the teacher has no link with the classroom' do
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_specific_teacher'))
+      end
+
+      it 'redirects with an alert when the link does not allow absence by discipline' do
+        create(
+          :teacher_discipline_classroom,
+          classroom: classroom,
+          teacher: current_teacher,
+          discipline: discipline,
+          allow_absence_by_discipline: 0
+        )
+
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_specific_teacher'))
+      end
+
+      it 'redirects with an alert when the link has no absence by discipline value' do
+        create(
+          :teacher_discipline_classroom,
+          classroom: classroom,
+          teacher: current_teacher,
+          discipline: discipline,
+          allow_absence_by_discipline: nil
+        )
+
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_specific_teacher'))
+      end
+
+      it 'renders the list when the link allows absence by discipline' do
+        create(
+          :teacher_discipline_classroom,
+          classroom: classroom,
+          teacher: current_teacher,
+          discipline: discipline,
+          allow_absence_by_discipline: 1
+        )
+
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(response).to have_http_status(:ok)
+        expect(flash[:alert]).to be_nil
+      end
+    end
+  end
+
+  describe 'POST #create' do
+    render_views
+
+    let(:create_params) do
+      {
+        locale: 'pt-BR',
+        conceptual_exam: {
+          unity_id: unity.id,
+          classroom_id: classroom_id,
+          recorded_at: recorded_at,
+          step_id: step_id
+        }
+      }
+    end
+    let(:classroom_id) { classroom.id }
+    let(:recorded_at) { Date.current.to_s }
+    let(:classroom_step_id) { StepsFetcher.new(classroom).steps.first.id }
+
+    context 'when the step does not belong to the classroom calendar' do
+      let(:step_id) { create(:school_calendar_step).id }
+
+      it 'returns to the form with the entered classroom and an error message' do
+        post :create, params: create_params
+
+        expect(response).to render_template(:new)
+        expect(flash.now[:error]).to eq(I18n.t('conceptual_exams_in_batchs.messages.step_not_found'))
+        expect(response.body).to include(I18n.t('conceptual_exams_in_batchs.messages.step_not_found'))
+        expect(assigns(:conceptual_exam).classroom_id).to eq(classroom.id)
+      end
+    end
+
+    context 'when the step is blank' do
+      let(:step_id) { '' }
+
+      it 'returns to the form with an error message' do
+        post :create, params: create_params
+
+        expect(response).to render_template(:new)
+        expect(flash.now[:error]).to eq(I18n.t('conceptual_exams_in_batchs.messages.step_not_found'))
+      end
+    end
+
+    context 'when the classroom has no school calendar for the year' do
+      let(:classroom_without_school_calendar) { create(:classroom) }
+      let(:classroom_id) { classroom_without_school_calendar.id }
+      let(:step_id) { '' }
+
+      it 'returns to the form with an error message' do
+        expect(StepsFetcher.new(classroom_without_school_calendar).school_calendar).to be_nil
+
+        post :create, params: create_params
+
+        expect(response).to render_template(:new)
+        expect(flash.now[:error]).to eq(I18n.t('conceptual_exams_in_batchs.messages.step_not_found'))
+      end
+    end
+
+    context 'when the classroom is blank' do
+      let(:classroom_id) { '' }
+      let(:step_id) { '' }
+
+      it 'returns to the form with an error message instead of the generic error' do
+        post :create, params: create_params
+
+        expect(response).to render_template(:new)
+        expect(flash.now[:error]).to eq(I18n.t('conceptual_exams_in_batchs.messages.classroom_not_found'))
+      end
+    end
+
+    context 'when the recorded date is blank' do
+      let(:recorded_at) { '' }
+      let(:step_id) { classroom_step_id }
+
+      it 'returns to the form with the entered classroom, step and the date message' do
+        post :create, params: create_params
+
+        expect(response).to render_template(:new)
+        expect(flash.now[:error]).to eq(I18n.t('errors.messages.not_school_term_day'))
+        expect(assigns(:conceptual_exam).classroom_id).to eq(classroom.id)
+        expect(assigns(:conceptual_exam).step_id.to_i).to eq(classroom_step_id)
+      end
+    end
+
+    context 'when the recorded date does not exist' do
+      let(:recorded_at) { '31/02/2026' }
+      let(:step_id) { classroom_step_id }
+
+      it 'returns to the form with the date message instead of the generic error' do
+        post :create, params: create_params
+
+        expect(response).to render_template(:new)
+        expect(flash.now[:error]).to eq(I18n.t('errors.messages.not_school_term_day'))
+      end
+    end
+
+    context 'when the recorded date is not a school day of the step' do
+      let(:recorded_at) { (Date.current + 10.years).to_s }
+      let(:step_id) { classroom_step_id }
+
+      it 'returns to the form with the entered classroom and the date message' do
+        post :create, params: create_params
+
+        expect(response).to render_template(:new)
+        expect(flash.now[:error]).to eq(I18n.t('errors.messages.not_school_term_day'))
+        expect(assigns(:conceptual_exam).classroom_id).to eq(classroom.id)
+      end
+    end
+  end
+
+  describe 'PUT #create_or_update_multiple' do
+    render_views
+
+    let(:update_params) do
+      {
+        locale: 'pt-BR',
+        conceptual_exam: {
+          unity_id: unity.id,
+          classroom_id: classroom.id,
+          recorded_at: Date.current.to_s,
+          step_id: step_id,
+          conceptual_exam_values_attributes: {}
+        }
+      }
+    end
+
+    context 'when the step does not belong to the classroom calendar' do
+      let(:step_id) { create(:school_calendar_step).id }
+
+      it 'returns to the form with an error message without building the exams' do
+        expect(ConceptualExamsInBatchs::CreateOrUpdateMultiple).not_to receive(:new)
+
+        put :create_or_update_multiple, params: update_params
+
+        expect(response).to render_template(:new)
+        expect(flash.now[:error]).to eq(I18n.t('conceptual_exams_in_batchs.messages.step_not_found'))
+      end
+    end
+
+    context 'when the step is blank' do
+      let(:step_id) { '' }
+
+      it 'returns to the form with an error message without building the exams' do
+        expect(ConceptualExamsInBatchs::CreateOrUpdateMultiple).not_to receive(:new)
+
+        put :create_or_update_multiple, params: update_params
+
+        expect(response).to render_template(:new)
+        expect(flash.now[:error]).to eq(I18n.t('conceptual_exams_in_batchs.messages.step_not_found'))
       end
     end
   end

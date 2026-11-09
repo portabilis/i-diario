@@ -1,4 +1,5 @@
 class DailyFrequenciesInBatchsController < ApplicationController
+  include ClassroomReach
   include DateValidation
   include MissingAbsenceJustificationHandling
 
@@ -290,6 +291,7 @@ class DailyFrequenciesInBatchsController < ApplicationController
 
     if @daily_frequencies.any?
       authorize @daily_frequencies.first
+      authorize_each_classroom_reach(@daily_frequencies)
 
       worker_calls = @daily_frequencies.map { |daily_frequency|
         {
@@ -333,12 +335,16 @@ class DailyFrequenciesInBatchsController < ApplicationController
     @daily_frequency = DailyFrequency.find(params[:id])
 
     authorize @daily_frequency
+    authorize_classroom_reach(@daily_frequency.classroom_id)
 
     respond_with @daily_frequency
   end
 
   def history_multiple
     @daily_frequencies = DailyFrequency.where(id: params[:daily_frequencies_ids])
+
+    authorize(DailyFrequency, :history?)
+    authorize_each_classroom_reach(@daily_frequencies)
 
     respond_with @daily_frequencies
   end

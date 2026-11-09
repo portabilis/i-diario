@@ -318,8 +318,8 @@ class ComplementaryExamsController < ApplicationController
 
   def set_options_by_user
     if current_user.current_role_is_admin_or_employee?
-      @classrooms ||= [current_user_classroom]
-      @disciplines ||= [current_user_discipline]
+      @classrooms ||= [current_user_classroom].compact
+      @disciplines ||= [current_user_discipline].compact
     else
       fetch_linked_by_teacher
     end
@@ -341,8 +341,8 @@ class ComplementaryExamsController < ApplicationController
 
   def set_filters
     normalize_filter_param
-    params[:filter][:by_classroom_id] ||= current_user_classroom.id
-    params[:filter][:by_discipline_id] ||= current_user_discipline.id
+    params[:filter][:by_classroom_id] ||= current_user_classroom&.id
+    params[:filter][:by_discipline_id] ||= current_user_discipline&.id
 
     @step_id = nil
     @step_classroom = nil

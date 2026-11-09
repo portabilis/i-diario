@@ -3,8 +3,11 @@ ENV["RAILS_ENV"] ||= 'test'
 require 'spec_helper'
 require File.expand_path("../../config/environment", __FILE__)
 require 'rspec/rails'
-require 'simplecov'
-SimpleCov.start
+# Cobertura só sob demanda (COVERAGE=1): na suíte dividida em grupos cada job mediria só uma parte.
+if ENV['COVERAGE'] == '1'
+  require 'simplecov'
+  SimpleCov.start
+end
 
 # Previous content of test helper now starts here
 # Requires supporting ruby files with custom matchers and macros, etc, in
