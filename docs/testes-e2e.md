@@ -199,8 +199,8 @@ Para rodar localmente sobre a mesma base:
 
 ```bash
 gh release download e2e-base -R portabilis/i-diario-portabilis -p demo.backup
-createdb -h localhost -U idiario idiario_demo
-pg_restore -h localhost -U idiario -d idiario_demo --no-owner --no-privileges demo.backup
+docker compose exec -T postgres createdb -U idiario idiario_demo
+docker compose exec -T postgres pg_restore -U idiario -d idiario_demo --no-owner --no-privileges < demo.backup
 ```
 
 Depois registre a rede no banco principal como o passo "Register entity" do workflow, defina a senha da conta como o passo "Set E2E password" e aponte o `.env.e2e` para `http://demo.localhost:3000`.
