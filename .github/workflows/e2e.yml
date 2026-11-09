@@ -231,7 +231,9 @@ jobs:
             echo "::warning::ROCKETCHAT_WEBHOOK ausente - o E2E $OUTCOME e ninguém será avisado."
             exit 0
           fi
-          # Valor fora do formato faria o curl ecoar um pedaço dele no log como nome de host.
+          # O mascaramento do GitHub só cobre o valor inteiro do secret: nada aqui pode imprimir parte da URL.
+          # Por isso o formato é conferido antes, o curl roda sem mensagem de erro própria (que traz o host)
+          # e o log recebe só o status HTTP.
           case "$ROCKETCHAT_WEBHOOK" in
             https://*/hooks/*) ;;
             *)
@@ -240,5 +242,10 @@ jobs:
               ;;
           esac
           payload=$(printf '{"text":":rotating_light: E2E do i-Diário %s - %s"}' "$OUTCOME" "$RUN_URL")
-          curl -sS --fail --max-time 30 -H 'Content-Type: application/json' -d "$payload" "$ROCKETCHAT_WEBHOOK" \
-            || echo "::warning::Falha ao postar no Rocket.Chat; o resultado segue na aba Actions."
+          status=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' \
+            -H 'Content-Type: application/json' -d "$payload" "$ROCKETCHAT_WEBHOOK") || true
+          if [ "$status" = 200 ]; then
+            echo "Aviso enviado ao Rocket.Chat (HTTP $status)."
+          else
+            echo "::warning::Rocket.Chat recusou o aviso (HTTP ${status:-000}; 000 é falha de rede ou DNS); o resultado segue na aba Actions."
+          fi

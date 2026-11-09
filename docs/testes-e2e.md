@@ -184,7 +184,8 @@ gh workflow run e2e.yml --ref main -f motivo="conferir correção do filtro de t
 - Aba **Actions > E2E**: o resultado de cada execução.
 - Artefato `e2e-report` de cada execução (30 dias): relatório HTML do Playwright (`playwright-report/index.html`), screenshots e traces das falhas (`test-results/`) e o log do Rails.
   Para abrir um trace: `npx playwright show-trace test-results/<pasta-do-teste>/trace.zip`.
-- Quando a execução falha, um aviso com o link do run vai para o Rocket.Chat pelo webhook do secret `ROCKETCHAT_WEBHOOK`; sem o secret, o job só registra um aviso no log.
+- Quando a execução falha, um aviso com o link do run vai para o Rocket.Chat pelo webhook do secret `ROCKETCHAT_WEBHOOK`, que guarda a URL completa do webhook de entrada (`https://<servidor>/hooks/<id>/<token>`).
+  Sem o secret, com um valor fora desse formato ou com o envio recusado, o job só registra um aviso no log, com o status HTTP; o log nunca mostra a URL.
 
 ### A base de demonstração
 
