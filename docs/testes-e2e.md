@@ -45,6 +45,7 @@ E2E_USER_PASSWORD='sua_senha' npx playwright test
 | `E2E_BASE_URL` | `http://entity.localhost:3000` | URL base da aplicação |
 | `E2E_USER_EMAIL` | `admin@example.com` | Email de login |
 | `E2E_USER_PASSWORD` | *(obrigatório)* | Senha de login |
+| `E2E_TEACHER_EMAIL` | *(opcional)* | Email do professor do E2E; liga a sessão do professor e os specs que dependem dela |
 
 ## Executando os testes
 
@@ -81,8 +82,11 @@ npx playwright test --headed
 ```
 spec/e2e/
 ├── .auth/                      # Estado de sessão salvo (gitignored)
-│   └── user.json
-├── auth.setup.js               # Setup de autenticação (login uma única vez)
+│   ├── user.json
+│   └── teacher.json
+├── auth.setup.js               # Setup de autenticação (login uma única vez, um por usuário)
+├── support/
+│   └── teacher.js              # E-mail e caminho da sessão do professor do E2E
 └── command_palette.spec.js     # Testes da paleta de comandos
 playwright.config.js            # Configuração do Playwright
 .env.e2e.example                # Exemplo de variáveis de ambiente
@@ -97,6 +101,35 @@ O fluxo é:
 1. O projeto `setup` executa `auth.setup.js` (faz login e salva `storageState`)
 2. O projeto `chromium` depende do `setup` e usa o `storageState` salvo
 3. Cada teste inicia já autenticado — basta navegar para a página desejada
+
+## Professor do E2E
+
+As telas de avaliação conceitual só abrem pelo perfil de professor, e o perfil é coluna de `users`, não de sessão.
+Por isso o E2E tem uma segunda sessão, a do professor, semeada pelo `rake e2e:seed`.
+
+O rake cria, na entidade de `ENTITY_DOMAIN` e dentro de uma transação, um professor com `api_code` próprio, o usuário de `E2E_TEACHER_EMAIL` com a senha de `E2E_USER_PASSWORD`, um papel de nível professor com as features de avaliação conceitual, o vínculo do professor com duas disciplinas da turma (com lançamento de faltas por componente), o perfil apontando para a turma, a primeira disciplina e o ano dela, e um lançamento de avaliação conceitual com conceito só na segunda disciplina.
+
+```bash
+ENTITY_DOMAIN=demo.localhost E2E_TEACHER_EMAIL=professor.e2e@example.com E2E_USER_PASSWORD='a_mesma_do_admin' bundle exec rake e2e:seed
+
+# No fluxo com Docker
+docker-compose exec puma bundle exec rake e2e:seed ENTITY_DOMAIN=demo.localhost E2E_TEACHER_EMAIL=professor.e2e@example.com E2E_USER_PASSWORD='a_mesma_do_admin'
+```
+
+O rake é idempotente: rodar de novo não duplica registro e devolve o lançamento ao estado inicial, sem os conceitos que um spec tenha gravado.
+Ele recusa rodar fora de `development` e `test`.
+Rode depois de restaurar a base e antes do projeto `setup` do Playwright: a sessão é gravada pelo teste `autenticação do professor do E2E`, que só roda com `E2E_TEACHER_EMAIL` definida.
+
+O spec que usa a sessão do professor começa com três linhas:
+
+```javascript
+const { TEACHER_STATE, TEACHER_EMAIL, TEACHER_SKIP_MESSAGE } = require('./support/teacher');
+
+test.skip(!TEACHER_EMAIL, TEACHER_SKIP_MESSAGE);
+test.use({ storageState: TEACHER_STATE });
+```
+
+Sem `E2E_TEACHER_EMAIL`, esse teste de setup e os specs do professor pulam com a mensagem que pede o `rake e2e:seed`.
 
 ## Criando novos testes
 
@@ -130,8 +163,8 @@ test.describe('Nome da funcionalidade', () => {
 - **Esperas**: use `await expect(locator).toBeVisible()` em vez de `waitForTimeout`
 - **Foco**: se o teste envia teclas, garanta que o elemento correto está focado com `await expect(locator).toBeFocused()`
 - **Isolamento**: cada teste deve ser independente — não dependa do estado de testes anteriores
-- **Perfil do usuário**: o `storageState` é de um usuário só, e o perfil dele é coluna de `users`, não de sessão.
-  Spec que troca o perfil (unidade, ano, turma, professor, disciplina) precisa ler o perfil que encontrou no começo e devolvê-lo no `afterAll`, rodar isolado (`npx playwright test <arquivo>`) e nunca junto de outro spec que também troque o perfil: dois arquivos assim, em workers diferentes, atropelam o perfil um do outro
+- **Perfil do usuário**: há duas sessões, cada uma de um usuário (o administrador do E2E e o professor do E2E), e o perfil é coluna de `users`, não de sessão.
+  Spec que troca o perfil (unidade, ano, turma, professor, disciplina) precisa ler o perfil que encontrou no começo e devolvê-lo no `afterAll`, rodar isolado (`npx playwright test <arquivo>`) e nunca junto de outro spec que também troque o perfil: dois arquivos assim, em workers diferentes, atropelam o perfil um do outro.
 - **Idioma**: descreva os testes em português (consistente com o projeto), mas escreva código em inglês
 
 ### 3. Dicas de debug
