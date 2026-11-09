@@ -59,7 +59,7 @@
           <input type="text" class="form-control iep-skill-add" autocomplete="off"
                  id="<%= "#{f.object_name}_add_skill".parameterize(separator: '_') %>"
                  placeholder="<%= t("#{label_scope}.add_skill_placeholder") %>">
-          <span class="help-block iep-skill-add-warning" style="display: none;"><%= t("#{label_scope}.already_in_list") %></span>
+          <span class="iep-skill-add-warning" role="alert" style="display: none;"><%= t("#{label_scope}.already_in_list") %></span>
         </div>
       <% end %>
     </div>
