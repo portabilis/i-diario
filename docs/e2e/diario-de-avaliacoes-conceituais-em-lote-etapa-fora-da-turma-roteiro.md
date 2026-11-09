@@ -34,7 +34,7 @@ formulário com aviso, em vez de derrubar a tela.
 - O vínculo do professor com a turma tem `allow_absence_by_discipline` maior que zero, que o seed grava nos dois
   vínculos da turma; sem ele `require_specific_teacher` devolve para a tela inicial com o aviso "Este recurso foi
   desenvolvido apenas para professores de áreas especificas"
-  (`app/controllers/conceptual_exams_in_batchs_controller.rb:343-352`).
+  (`app/controllers/conceptual_exams_in_batchs_controller.rb:350-359`).
 - A disciplina do perfil tem avaliação conceitual no exame da turma, que o seed garante ao escolher uma turma com
   `exam_rules.score_type` conceitual; senão `new` (`app/controllers/conceptual_exams_in_batchs_controller.rb:43-60`)
   redireciona para a lista de avaliações conceituais com "A disciplina selecionada não possui nota conceitual".
@@ -119,7 +119,7 @@ Conferido na tela com a sessão do professor semeado, na turma "3° Ano 1 - M" (
 
 | Achado | Decisão | Evidência |
 |---|---|---|
-| A tela só abre com o vínculo que permite lançar faltas por componente, e a base de demonstração não tem nenhum | O pré-requisito fica no roteiro e o seed do professor grava o vínculo com `allow_absence_by_discipline = 1` | `app/controllers/conceptual_exams_in_batchs_controller.rb:343-352` e `app/services/e2e_teacher_seeder.rb` |
+| A tela só abre com o vínculo que permite lançar faltas por componente, e a base de demonstração não tem nenhum | O pré-requisito fica no roteiro e o seed do professor grava o vínculo com `allow_absence_by_discipline = 1` | `app/controllers/conceptual_exams_in_batchs_controller.rb:350-359` e `app/services/e2e_teacher_seeder.rb` |
 | A etapa vazia e a etapa de outro calendário chegam ao mesmo `nil` | CT-06 e CT-07 exercitam os dois caminhos de tela, e o caso de outra turma com etapa real fica no spec de controller | `app/services/steps_fetcher.rb:33-37` |
 | O `PUT create_or_update_multiple` tem a mesma guarda, porque compartilha o `before_action` | Sem CT próprio: a guarda é uma só para as duas actions, e o `PUT` da tela de edição em lote é o CT-03 do roteiro do alcance da turma | `app/controllers/conceptual_exams_in_batchs_controller.rb:10` e `368-381` |
 | Turma vazia e data vazia ou impossível chegam ao mesmo retorno ao formulário | Ficam no spec de controller, com o aviso de cada campo: o mesmo envio as alcança pela tela, e uma sessão de E2E a mais só repetiria a espera | `spec/controllers/conceptual_exams_in_batchs_controller_spec.rb` e `app/controllers/conceptual_exams_in_batchs_controller.rb:368-395` |
