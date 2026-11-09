@@ -206,17 +206,19 @@ jobs:
           retention-days: 30
           if-no-files-found: ignore
 
-      # Sem o secret, só um aviso no log: o resultado continua na aba Actions.
+      # Inclui o cancelamento porque é assim que termina o job que estoura o timeout; não há cancelamento
+      # por concurrency aqui. Sem o secret, só um aviso no log: o resultado continua na aba Actions.
       - name: Notify Rocket.Chat on failure
-        if: failure()
+        if: failure() || cancelled()
         env:
           ROCKETCHAT_WEBHOOK: ${{ secrets.ROCKETCHAT_WEBHOOK }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME: ${{ job.status == 'cancelled' && 'foi cancelado (timeout ou cancelamento manual)' || 'falhou' }}
         run: |
           if [ -z "$ROCKETCHAT_WEBHOOK" ]; then
-            echo "::warning::ROCKETCHAT_WEBHOOK ausente - o E2E falhou e ninguém será avisado."
+            echo "::warning::ROCKETCHAT_WEBHOOK ausente - o E2E $OUTCOME e ninguém será avisado."
             exit 0
           fi
-          payload=$(printf '{"text":":rotating_light: E2E do i-Diário falhou - %s"}' "$RUN_URL")
+          payload=$(printf '{"text":":rotating_light: E2E do i-Diário %s - %s"}' "$OUTCOME" "$RUN_URL")
           curl -sS --fail --max-time 30 -H 'Content-Type: application/json' -d "$payload" "$ROCKETCHAT_WEBHOOK" \
             || echo "::warning::Falha ao postar no Rocket.Chat; o resultado segue na aba Actions."
