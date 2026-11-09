@@ -62,7 +62,10 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
     end
   end
 
+  # O layout referencia os pacotes do webpack, que o CI não compila antes dos specs.
   before do
+    allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+    allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
     sign_in(user)
     allow(controller).to receive(:authorize).and_return(true)
     allow(controller).to receive(:current_user_classroom).and_return(classroom)
@@ -336,6 +339,195 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
         expect(
           ConceptualExamValue.where(conceptual_exam_id: exam_both_disciplines.id).pluck(:discipline_id)
         ).to eq([other_discipline.id])
+      end
+    end
+  end
+
+  describe '#current_teacher_discipline_classroom' do
+    let(:memory_store) { ActiveSupport::Cache::MemoryStore.new }
+    let(:other_entity) { build(:entity, id: entity.id + 1) }
+
+    before do
+      allow(Rails).to receive(:cache).and_return(memory_store)
+    end
+
+    it 'does not reuse the link cached by another entity for the same classroom and teacher ids' do
+      allow(controller).to receive(:current_entity).and_return(other_entity)
+      controller.send(:current_teacher_discipline_classroom)
+
+      teacher_discipline_classrooms.each { |link| link.update!(allow_absence_by_discipline: 0) }
+      allow(controller).to receive(:current_entity).and_return(entity)
+
+      expect(controller.send(:current_teacher_discipline_classroom).allow_absence_by_discipline).to eq(0)
+    end
+  end
+
+  # A turma e a disciplina chegam no pedido: sem o alcance por turma e sem a conferência da
+  # disciplina do perfil, o lote grava e apaga em turma alheia e em disciplina que a tela não
+  # oferece. O rescue_from Exception da ApplicationController também redireciona para a raiz, e
+  # sem flash[:error]: os exemplos de negação conferem o flash para não passar quando a action
+  # estoura em vez de negar
+  describe 'classroom reach and discipline of the profile' do
+    def sign_in_as(other_user, teacher: nil)
+      sign_out(user)
+      sign_in(other_user)
+      allow(controller).to receive(:current_teacher).and_return(teacher)
+      allow(controller).to receive(:current_teacher_id).and_return(teacher&.id)
+    end
+
+    def expect_denied(message = I18n.t('pundit.default'))
+      expect(response).to redirect_to(root_path)
+      expect(flash[:error]).to eq(message)
+    end
+
+    def value_of(discipline_id)
+      exam_both_disciplines.conceptual_exam_values.find_by(discipline_id: discipline_id)
+    end
+
+    def create_params
+      {
+        locale: 'pt-BR',
+        conceptual_exam: {
+          classroom_id: classroom.id,
+          step_id: exam_both_disciplines.step_id,
+          recorded_at: exam_both_disciplines.recorded_at,
+          discipline_id: discipline.id
+        }
+      }
+    end
+
+    def multiple_values_params(value_discipline_id, value)
+      {
+        locale: 'pt-BR',
+        conceptual_exam: {
+          classroom_id: classroom.id,
+          step_id: exam_both_disciplines.step_id,
+          recorded_at: exam_both_disciplines.recorded_at,
+          conceptual_exam_values_attributes: {
+            '0' => {
+              student_id: exam_both_disciplines.student_id,
+              discipline_id: value_discipline_id,
+              value: value
+            }
+          }
+        }
+      }
+    end
+
+    context 'when the current teacher has no link to the classroom' do
+      let(:unlinked_teacher) { create(:teacher) }
+
+      before do
+        sign_in_as(
+          create(:user, :with_user_role_teacher, admin: false, teacher: unlinked_teacher),
+          teacher: unlinked_teacher
+        )
+      end
+
+      it 'denies the exclusion and keeps the concepts of both disciplines' do
+        delete :destroy_multiple, params: params
+
+        expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
+        expect(
+          ConceptualExamValue.where(conceptual_exam_id: exam_both_disciplines.id).count
+        ).to eq(2)
+      end
+
+      it 'denies the write and keeps the concept of the discipline' do
+        original_value = value_of(discipline.id).value
+
+        put :create_or_update_multiple, params: multiple_values_params(discipline.id, original_value.to_i + 1)
+
+        expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
+        expect(value_of(discipline.id).reload.value).to eq(original_value)
+      end
+
+      it 'denies the launch of the whole classroom' do
+        post :create, params: create_params
+
+        expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
+      end
+
+      it 'denies the exclusion when the classroom comes in a list with a classroom of the teacher' do
+        own_classroom = create(:classroom, unity: unity, school_calendar: school_calendar)
+        create(
+          :teacher_discipline_classroom,
+          teacher: unlinked_teacher,
+          classroom: own_classroom,
+          discipline: discipline
+        )
+
+        delete :destroy_multiple, params: params.deep_merge(
+          conceptual_exam: { classroom_id: [own_classroom.id, classroom.id] }
+        )
+
+        expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
+        expect(
+          ConceptualExamValue.where(conceptual_exam_id: exam_both_disciplines.id).count
+        ).to eq(2)
+      end
+    end
+
+    context 'when the current teacher is linked but sends the discipline of another profile' do
+      before do
+        sign_in_as(create(:user, :with_user_role_teacher, admin: false, teacher: teacher), teacher: teacher)
+      end
+
+      it 'denies the exclusion and keeps the concept of the other discipline' do
+        delete :destroy_multiple, params: params.deep_merge(conceptual_exam: { discipline_id: other_discipline.id })
+
+        expect_denied
+        expect(value_of(other_discipline.id)).to be_present
+      end
+
+      it 'denies the write and keeps the concept of the other discipline' do
+        original_value = value_of(other_discipline.id).value
+
+        put :create_or_update_multiple, params: multiple_values_params(other_discipline.id, original_value.to_i + 1)
+
+        expect_denied
+        expect(value_of(other_discipline.id).reload.value).to eq(original_value)
+      end
+    end
+
+    context 'when the current teacher is linked and sends the discipline of the profile' do
+      before do
+        sign_in_as(create(:user, :with_user_role_teacher, admin: false, teacher: teacher), teacher: teacher)
+      end
+
+      it 'destroys the concepts of the discipline and keeps the concept of the other' do
+        delete :destroy_multiple, params: params
+
+        expect(flash[:success]).to eq(I18n.t('conceptual_exams_in_batchs.messages.destroy_success'))
+        expect(
+          ConceptualExamValue.where(conceptual_exam_id: exam_both_disciplines.id).pluck(:discipline_id)
+        ).to eq([other_discipline.id])
+      end
+
+      it 'saves the values of the discipline of the profile' do
+        original_value = value_of(discipline.id).value
+
+        put :create_or_update_multiple, params: multiple_values_params(discipline.id, original_value.to_i + 1)
+
+        expect(flash[:success]).to eq(I18n.t('conceptual_exams_in_batchs.messages.create_success'))
+        expect(value_of(discipline.id).reload.value).to eq(original_value + 1)
+      end
+    end
+
+    # A policy da tela é conferida de verdade aqui: alcançar a turma não basta sem a permissão
+    context 'when the role has no permission on conceptual exams' do
+      before do
+        allow(controller).to receive(:authorize).and_call_original
+        sign_in_as(create(:user, :with_user_role_teacher, admin: false, teacher: teacher), teacher: teacher)
+      end
+
+      it 'denies the exclusion and keeps both concepts' do
+        delete :destroy_multiple, params: params
+
+        expect_denied
+        expect(
+          ConceptualExamValue.where(conceptual_exam_id: exam_both_disciplines.id).count
+        ).to eq(2)
       end
     end
   end

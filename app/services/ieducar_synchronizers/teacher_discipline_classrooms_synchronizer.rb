@@ -163,7 +163,7 @@ class TeacherDisciplineClassroomsSynchronizer < BaseSynchronizer
     teacher_discipline_classroom.save! if teacher_discipline_classroom.changed?
 
     if teacher_discipline_classroom.new_record?
-      cache_key = "last_teacher_discipline_classroom-#{classroom_id}-#{teacher_id}"
+      cache_key = "last_teacher_discipline_classroom-#{Entity.current.id}-#{classroom_id}-#{teacher_id}"
       Rails.cache.delete(cache_key)
     end
 
