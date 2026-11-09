@@ -32,7 +32,9 @@ jobs:
   e2e:
     name: Playwright
 
-    runs-on: [self-hosted, linux, x64]
+    # Rails, Postgres e Chromium no mesmo job chegam a 2 GB de pico; o label `e2e` marca o runner com
+    # memória para isso. Sem runner com o label, o job fica na fila até o GitHub desistir dele.
+    runs-on: [self-hosted, e2e]
     timeout-minutes: 90
 
     env:
