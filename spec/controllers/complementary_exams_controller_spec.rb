@@ -49,6 +49,38 @@ RSpec.describe ComplementaryExamsController, type: :controller do
         expect(assigns(:classrooms)).not_to be_nil
       end
     end
+
+    context 'when the user has no current classroom nor discipline' do
+      # A requisição roda na conexão da entidade e não enxerga registro criado na conexão padrão.
+      around(:each) do |example|
+        entity.using_connection { example.run }
+      end
+
+      before do
+        allow(controller).to receive(:current_user_classroom).and_return(nil)
+        allow(controller).to receive(:current_user_discipline).and_return(nil)
+      end
+
+      it 'renders the listing empty for an administrator' do
+        create(:complementary_exam, :with_teacher_discipline_classroom, unity: unity)
+
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(response).to have_http_status(:ok)
+        expect(assigns(:complementary_exams).to_a).to be_empty
+      end
+
+      context 'with a teacher' do
+        let(:user) { create(:user, :with_user_role_teacher) }
+
+        it 'renders the listing from the classrooms linked to the teacher' do
+          get :index, params: { locale: 'pt-BR' }
+
+          expect(response).to have_http_status(:ok)
+          expect(assigns(:classrooms)).to eq([classroom])
+        end
+      end
+    end
   end
 
   describe 'student with more than one enrollment in the classroom' do

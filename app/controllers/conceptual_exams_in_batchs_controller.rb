@@ -11,6 +11,7 @@ class ConceptualExamsInBatchsController < ApplicationController
   before_action :require_specific_teacher
   before_action :authorize_classroom_change, only: %i[create create_or_update_multiple destroy_multiple]
   before_action :set_classroom_and_step, only: %i[create create_or_update_multiple]
+  before_action :require_valid_recorded_at, only: :create
 
   def index
     normalize_filter_param
@@ -57,12 +58,7 @@ class ConceptualExamsInBatchsController < ApplicationController
 
     return if performed?
 
-    @conceptual_exam = ConceptualExam.new(
-      unity_id: current_unity.id,
-      classroom_id: current_user_classroom.id,
-      recorded_at: Date.current
-    ).localized
-
+    @conceptual_exam = build_conceptual_exam
     authorize @conceptual_exam
   end
 
@@ -76,11 +72,7 @@ class ConceptualExamsInBatchsController < ApplicationController
                            resource_params[:discipline_id]
                          )
 
-    unless date_on_step && is_school_day
-      flash[:error] = I18n.t('errors.messages.not_school_term_day')
-
-      return redirect_to new_conceptual_exams_in_batch_path
-    end
+    return render_form_with_error(I18n.t('errors.messages.not_school_term_day')) unless date_on_step && is_school_day
 
     @recorded_at = resource_params[:recorded_at]
     @conceptual_exams = []
@@ -278,7 +270,7 @@ class ConceptualExamsInBatchsController < ApplicationController
   helper_method :old_values
 
   def steps_current_classroom
-    steps_fetcher(current_user_classroom).steps
+    steps_fetcher(@classroom || current_user_classroom).steps
   end
   helper_method :steps_current_classroom
 
@@ -367,7 +359,7 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def current_teacher_discipline_classroom
-    cache_key = "#{current_user_classroom.id}_#{current_teacher.id}"
+    cache_key = "teacher_discipline_classroom_#{current_entity.id}_#{current_user_classroom.id}_#{current_teacher.id}"
 
     Rails.cache.fetch(cache_key, expires_in: 30.minutes) do
       TeacherDisciplineClassroom.by_classroom(current_user_classroom)
@@ -381,9 +373,54 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def set_classroom_and_step
-    @classroom = Classroom.find(resource_params[:classroom_id])
+    @classroom = Classroom.find_by(id: resource_params[:classroom_id])
+
+    return render_form_with_error(t('conceptual_exams_in_batchs.messages.classroom_not_found')) if @classroom.blank?
+
     @steps_fetcher = steps_fetcher(@classroom)
     @step = @steps_fetcher.step_by_id(resource_params[:step_id])
+
+    # step_by_id devolve nil quando a turma está sem calendário escolar ou quando o id
+    # enviado não pertence às etapas do calendário da turma
+    return if @step.present?
+
+    render_form_with_error(t('conceptual_exams_in_batchs.messages.step_not_found'))
+  end
+
+  # A data chega de um campo de texto livre: vazia ou impossível, ela vira nil no cast e
+  # levanta Date::Error na busca da etapa por data e no SchoolDayChecker
+  def require_valid_recorded_at
+    return if parsed_recorded_at.present?
+
+    render_form_with_error(I18n.t('errors.messages.not_school_term_day'))
+  end
+
+  def parsed_recorded_at
+    resource_params[:recorded_at].to_s.to_date
+  rescue ArgumentError
+    nil
+  end
+
+  # A turma do perfil é o valor inicial da tela nova; depois de um envio recusado, o
+  # formulário volta com a turma, a etapa e a data que vieram nos parâmetros
+  def build_conceptual_exam(classroom_id: current_user_classroom.id, recorded_at: Date.current, step_id: nil)
+    ConceptualExam.new(
+      unity_id: current_unity.id,
+      classroom_id: classroom_id,
+      recorded_at: recorded_at,
+      step_id: step_id
+    ).localized
+  end
+
+  def render_form_with_error(message)
+    flash.now[:error] = message
+    @conceptual_exam = build_conceptual_exam(
+      classroom_id: @classroom&.id,
+      recorded_at: resource_params[:recorded_at],
+      step_id: resource_params[:step_id]
+    )
+
+    render :new
   end
 
   # A feature autoriza a tela e o alcance autoriza a turma que chega no pedido. A turma é a

@@ -23,6 +23,13 @@ module ClassroomReach
     raise Pundit::NotAuthorizedError
   end
 
+  # O lote vem da requisição e pode misturar turmas: cada turma do conjunto precisa estar no alcance
+  def authorize_each_classroom_reach(records)
+    records.distinct.pluck(:classroom_id).each do |classroom_id|
+      authorize_classroom_reach(classroom_id)
+    end
+  end
+
   def reachable_classrooms
     return Classroom.by_unity_id(current_user.current_user_role.unity_id) if current_user.employee?
 

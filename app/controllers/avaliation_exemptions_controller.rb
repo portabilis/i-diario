@@ -1,4 +1,6 @@
 class AvaliationExemptionsController < ApplicationController
+  include ClassroomReach
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -60,6 +62,7 @@ class AvaliationExemptionsController < ApplicationController
     @avaliation_exemption = AvaliationExemption.find(params[:id]).localized
 
     authorize @avaliation_exemption
+    authorize_classroom_reach(@avaliation_exemption.classroom_id)
 
     fetch_collections
     set_options_by_user
@@ -71,6 +74,7 @@ class AvaliationExemptionsController < ApplicationController
     @avaliation_exemption.current_user = current_user
 
     authorize @avaliation_exemption
+    authorize_classroom_reach(@avaliation_exemption.classroom_id)
 
     if @avaliation_exemption.update_attributes(avaliation_exemption_params)
       respond_with @avaliation_exemption, location: avaliation_exemptions_path
@@ -85,6 +89,7 @@ class AvaliationExemptionsController < ApplicationController
     @avaliation_exemption = AvaliationExemption.find(params[:id])
 
     authorize @avaliation_exemption
+    authorize_classroom_reach(@avaliation_exemption.classroom_id)
 
     @avaliation_exemption.destroy
 
@@ -96,6 +101,7 @@ class AvaliationExemptionsController < ApplicationController
     @avaliation_exemption = AvaliationExemption.find(params[:id]).localized
 
     authorize @avaliation_exemption
+    authorize_classroom_reach(@avaliation_exemption.classroom_id)
 
     respond_with @avaliation_exemption
   end
@@ -151,8 +157,8 @@ class AvaliationExemptionsController < ApplicationController
   def set_options_by_user
     return fetch_linked_by_teacher unless current_user.current_role_is_admin_or_employee?
 
-    @classrooms ||= [current_user_classroom]
-    @disciplines ||= [current_user_discipline]
+    @classrooms ||= [current_user_classroom].compact
+    @disciplines ||= [current_user_discipline].compact
   end
 
   def fetch_linked_by_teacher
@@ -169,8 +175,8 @@ class AvaliationExemptionsController < ApplicationController
 
   def set_filters
     normalize_filter_param
-    params[:filter][:by_classroom] ||= current_user_classroom.id
-    params[:filter][:by_discipline] ||= current_user_discipline.id
+    params[:filter][:by_classroom] ||= current_user_classroom&.id
+    params[:filter][:by_discipline] ||= current_user_discipline&.id
 
     @filter = OpenStruct.new(params[:filter])
   end

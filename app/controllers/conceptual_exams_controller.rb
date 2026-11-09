@@ -391,7 +391,7 @@ class ConceptualExamsController < ApplicationController
   def missing_disciplines
     missing_disciplines = []
 
-    grades = @classrooms.first.grades
+    grades = @conceptual_exam.classroom.grades
     current_step = @conceptual_exam.step_number.to_s
 
     disciplines_in_grade_ids = SchoolCalendarDisciplineGrade.where(
