@@ -27,16 +27,17 @@ formulário com aviso, em vez de derrubar a tela.
 ## Pré-requisitos
 
 - Aplicação acessível na URL de `E2E_BASE_URL`, com o banco da base de demonstração.
-- Sessão autenticada em `spec/e2e/.auth/user.json` (não recriar o login).
-- O perfil precisa ter turma, disciplina e professor correntes, senão os `before_action` de
-  `require_current_classroom` e `require_current_teacher` redirecionam para a tela inicial.
-- O vínculo do professor com a turma precisa permitir lançar faltas por componente
-  (`teacher_discipline_classrooms.allow_absence_by_discipline` diferente de zero), senão `require_specific_teacher`
-  devolve para a tela inicial com o aviso "Este recurso foi desenvolvido apenas para professores de áreas
-  especificas" (`app/controllers/conceptual_exams_in_batchs_controller.rb:343-352`).
-- A disciplina do perfil precisa ter avaliação conceitual no exame da turma, senão `new`
-  (`app/controllers/conceptual_exams_in_batchs_controller.rb:43-60`) redireciona para a lista de avaliações
-  conceituais com "A disciplina selecionada não possui nota conceitual".
+- Sessão do professor em `spec/e2e/.auth/teacher.json`, gravada pelo projeto `setup` do Playwright com
+  `E2E_TEACHER_EMAIL` definida (não recriar o login).
+- O professor é semeado pelo `rake e2e:seed`: o perfil dele tem turma, disciplina e professor correntes, senão os
+  `before_action` de `require_current_classroom` e `require_current_teacher` redirecionam para a tela inicial.
+- O vínculo do professor com a turma tem `allow_absence_by_discipline` maior que zero, que o seed grava nos dois
+  vínculos da turma; sem ele `require_specific_teacher` devolve para a tela inicial com o aviso "Este recurso foi
+  desenvolvido apenas para professores de áreas especificas"
+  (`app/controllers/conceptual_exams_in_batchs_controller.rb:343-352`).
+- A disciplina do perfil tem avaliação conceitual no exame da turma, que o seed garante ao escolher uma turma com
+  `exam_rules.score_type` conceitual; senão `new` (`app/controllers/conceptual_exams_in_batchs_controller.rb:43-60`)
+  redireciona para a lista de avaliações conceituais com "A disciplina selecionada não possui nota conceitual".
 
 ## Cenários
 
@@ -44,7 +45,7 @@ formulário com aviso, em vez de derrubar a tela.
 
 #### CT-06: enviar o formulário com a etapa vazia volta ao formulário com a mensagem
 
-- **Dado que** o professor abriu o novo lançamento em lote
+- **Dado que** o professor abriu o novo lançamento em lote, que nasce com a turma do perfil e a etapa vazia
 - **Quando** envia o formulário sem etapa escolhida, que é o estado em que o formulário fica depois de trocar a
   turma
 - **Então** a tela volta ao formulário com a mensagem `Selecione uma etapa do calendário letivo da turma informada.`
@@ -60,14 +61,17 @@ o comportamento consertado do defeituoso.
 - URL do formulário: `/diario-de-avaliacoes-conceituais-em-lote/novo`
 - Envio: `POST /diario-de-avaliacoes-conceituais-em-lote`, campo de etapa em `#conceptual_exam_step_id`
 - Botão: `#btn-save` ("Criar")
-- Formulário renderizado na resposta: `form#new_conceptual_exam`
+- Formulário renderizado na resposta: `form#new_conceptual_exam`, na própria URL da coleção
 - Mensagem: `#flash-messages` com o texto `Selecione uma etapa do calendário letivo da turma informada.`
   (`config/locales/views/conceptual_exams_in_batchs.yml`, chave `conceptual_exams_in_batchs.messages.step_not_found`)
+- A turma do perfil e a data do formulário continuam preenchidas na resposta
 - O campo Etapa é um select2 sobre um input hidden (`app/inputs/select2_input.rb`), então o `required: true` de
   `_form.html.erb:23-24` não é aplicado pelo navegador: o envio vazio é caminho de tela, não parâmetro adulterado
 - Trocar a turma limpa a etapa e recarrega a lista de etapas da turma escolhida
   (`app/assets/javascripts/views/conceptual_exams_in_batchs/new.js:5-10`), que é como o formulário chega ao envio
   vazio
+- Asserção: status da resposta menor que 400, caminho final `/diario-de-avaliacoes-conceituais-em-lote`,
+  `#flash-messages` contendo a mensagem e `form#new_conceptual_exam` visível
 
 #### CT-07: enviar o formulário com a etapa de outro calendário volta ao formulário com a mensagem
 
@@ -85,31 +89,22 @@ calendário (`spec/controllers/conceptual_exams_in_batchs_controller_spec.rb`).
 
 - O input hidden é preenchido pelo próprio jQuery da página com um id que nenhum calendário tem, como um select
   desatualizado enviaria
-- Os mesmos seletores, URL e espera do CT-06
+- Os mesmos seletores, URL, espera e asserções do CT-06
 
 ### Não regressão
 
 Não há: a guarda só age no caso em que a etapa não existe para a turma, e o envio com etapa válida não passa por ela.
-O caminho com etapa válida não tem spec próprio hoje, e fica fora deste roteiro pela restrição de dado abaixo.
+O caminho com etapa válida tem cobertura no CT-03 do roteiro do alcance da turma
+(`docs/e2e/lancamento-conceitual-em-lote-alcance-da-turma-roteiro.md`).
 
-## Restrições de dado
+## Navegação desta fase
 
-A tela do lançamento em lote não abre no app deste run, e nenhum dos dois cenários se reproduz sem ela:
+Conferido na tela com a sessão do professor semeado, na turma "3° Ano 1 - M" (2026):
 
-- `require_specific_teacher` devolve para a raiz porque a base de demonstração não tem nenhum vínculo de
-  `teacher_discipline_classrooms` com `allow_absence_by_discipline` diferente de zero;
-- o `new` recusa a disciplina sem avaliação conceitual, e a turma do perfil tem exame com regra de nota numérica
-  (`exam_rules.score_type` com `ScoreTypes::NUMERIC` no lugar de `ScoreTypes::CONCEPT`).
-
-A navegação para `/diario-de-avaliacoes-conceituais-em-lote/novo` com a sessão do E2E responde com `302` para `/`,
-e a raiz mostra o aviso de professor de áreas específicas.
-Sem a tela não há como enviar o formulário, então o par antes x depois também não se reproduz.
-
-Os cenários estão escritos em `spec/e2e/diario-de-avaliacoes-conceituais-em-lote-etapa-fora-da-turma.spec.js` e
-ficam em `test.skip` enquanto as duas condições de dado não valerem, com o aviso que a raiz mostrou no motivo do
-pulo.
-Quando a base de demonstração tiver um vínculo de professor com a turma que permita lançar faltas por componente e
-uma turma com avaliação conceitual, os dois cenários voltam a rodar sozinhos.
+- `/diario-de-avaliacoes-conceituais-em-lote/novo` abre o formulário, com a turma do perfil já escolhida, a etapa
+  vazia e a data de hoje;
+- o "Criar" com a etapa vazia responde na URL da coleção, com o `form#new_conceptual_exam` visível, a turma e a data
+  mantidas e o aviso `Selecione uma etapa do calendário letivo da turma informada.` em `#flash-messages`.
 
 ## Autovalidação do roteiro
 
@@ -119,16 +114,14 @@ uma turma com avaliação conceitual, os dois cenários voltam a rodar sozinhos.
   2. "a turma está sem calendário escolar", e a etapa vazia que o formulário envia, rastreiam em CT-06: os três
      casos chegam ao mesmo `nil` de `StepsFetcher#step_by_id`.
 - Cenários com rastreio: 2 de 2.
-- Cenários navegados: 0 de 2, pela restrição de dado descrita acima.
-- Divergências contra o critério de aceite: não observáveis enquanto a tela não abrir para o perfil do E2E, e a
-  guarda cobre os três casos num ponto só (`app/controllers/conceptual_exams_in_batchs_controller.rb:368-381`).
+- Cenários navegados: 2 de 2.
+- Divergências contra o critério de aceite: nenhuma.
 
 | Achado | Decisão | Evidência |
 |---|---|---|
-| A tela redireciona para `/` antes de renderizar, com o aviso de professor de área específica | CT-06 e CT-07 ficam em `test.skip` enquanto o vínculo do perfil tiver `allow_absence_by_discipline` zero | `app/controllers/conceptual_exams_in_batchs_controller.rb:343-352` e a navegação para `/diario-de-avaliacoes-conceituais-em-lote/novo` respondendo `302` para `/` |
-| Mesmo passando o vínculo, a turma do perfil usa regra de nota numérica e o `new` devolveria para a lista de avaliações conceituais | O pré-requisito entra no roteiro, e o motivo do pulo é o aviso que a raiz mostrou | `app/controllers/conceptual_exams_in_batchs_controller.rb:43-60` e `exam_rules.score_type` da turma do perfil |
+| A tela só abre com o vínculo que permite lançar faltas por componente, e a base de demonstração não tem nenhum | O pré-requisito fica no roteiro e o seed do professor grava o vínculo com `allow_absence_by_discipline = 1` | `app/controllers/conceptual_exams_in_batchs_controller.rb:343-352` e `app/services/e2e_teacher_seeder.rb` |
 | A etapa vazia e a etapa de outro calendário chegam ao mesmo `nil` | CT-06 e CT-07 exercitam os dois caminhos de tela, e o caso de outra turma com etapa real fica no spec de controller | `app/services/steps_fetcher.rb:33-37` |
-| O `PUT create_or_update_multiple` tem a mesma guarda, porque compartilha o `before_action` | Sem CT próprio: a tela que envia o `PUT` é a edição em lote, que só abre a partir da listagem, e a mesma restrição de dado a bloqueia; a guarda é uma só para as duas actions | `app/controllers/conceptual_exams_in_batchs_controller.rb:10` e `368-381` |
+| O `PUT create_or_update_multiple` tem a mesma guarda, porque compartilha o `before_action` | Sem CT próprio: a guarda é uma só para as duas actions, e o `PUT` da tela de edição em lote é o CT-03 do roteiro do alcance da turma | `app/controllers/conceptual_exams_in_batchs_controller.rb:10` e `368-381` |
 | Turma vazia e data vazia ou impossível chegam ao mesmo retorno ao formulário | Ficam no spec de controller, com o aviso de cada campo: o mesmo envio as alcança pela tela, e uma sessão de E2E a mais só repetiria a espera | `spec/controllers/conceptual_exams_in_batchs_controller_spec.rb` e `app/controllers/conceptual_exams_in_batchs_controller.rb:368-395` |
 
 ## Fora de escopo (não automatizado)
@@ -136,5 +129,4 @@ uma turma com avaliação conceitual, os dois cenários voltam a rodar sozinhos.
 | Cenário | Motivo |
 |---|---|
 | Turma sem calendário escolar | Exige uma turma do perfil sem `school_calendar` para o ano, dado que a base de demonstração não tem, e o resultado é o mesmo `nil` do CT-06 |
-| `PUT create_or_update_multiple` com a etapa inválida | A tela de edição em lote só abre pela listagem, bloqueada pela mesma restrição de dado; a guarda é a mesma e o spec de controller cobre as duas actions |
-| Envio com etapa válida | Não muda com a guarda, e o caminho feliz não tem hoje spec de controller nem de tela: cobri-lo pede o mesmo dado que a base de demonstração não tem |
+| Envio com a turma vazia e com a data vazia ou impossível | O aviso de cada campo fica no spec de controller: o mesmo retorno ao formulário os alcança, e a tela não oferece o envio sem turma |

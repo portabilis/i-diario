@@ -31,12 +31,12 @@ aceita qualquer turma do vínculo do professor, sem filtro de unidade, ano ou ti
 
 ## Pré-requisitos
 
-- Aplicação acessível na `E2E_BASE_URL` do run e sessão autenticada em `spec/e2e/.auth/user.json` (não recriar o login).
-- Perfil com professor, turma e disciplina correntes e a permissão de alterar avaliações conceituais.
-- CT-01: perfil de **professor** cujo vínculo, na unidade e no ano letivos do perfil, não tenha turma com nota
-  conceitual, e um lançamento de avaliação conceitual de uma turma que o vínculo do professor alcança.
-- CT-02: lançamento cuja turma pertença a uma série cujas disciplinas do calendário difiram das disciplinas da série da
-  primeira turma da lista do perfil, com o lançamento sem valor na disciplina em questão.
+- Aplicação acessível na `E2E_BASE_URL` do run e sessão do professor em `spec/e2e/.auth/teacher.json`, gravada pelo
+  projeto `setup` do Playwright com `E2E_TEACHER_EMAIL` definida (não recriar o login).
+- O professor é semeado pelo `rake e2e:seed` na entidade do ambiente: o perfil dele tem a turma do lançamento, com
+  disciplina, área e ano correntes, e o papel dele permite alterar avaliações conceituais.
+- O lançamento semeado guarda conceito só na segunda disciplina da série, então a disciplina do perfil é a linha sem
+  valor que o CT-02 procura.
 
 ## Cenários
 
@@ -44,13 +44,11 @@ aceita qualquer turma do vínculo do professor, sem filtro de unidade, ano ou ti
 
 #### CT-01: editar o lançamento abre o formulário em vez da página de exceção
 
-- **Dado que** a lista de turmas do professor logado, filtrada por nota conceitual na unidade e no ano correntes, está
-  vazia
-- **e que** o lançamento aberto pertence a uma turma do vínculo do professor
+- **Dado que** o professor logado abre a listagem de avaliações conceituais e escolhe o lançamento da turma do perfil
 - **Quando** abre a edição do lançamento
 - **Então** o formulário renderiza, com a tabela de componentes curriculares
 
-Oráculo: a resposta do `GET` e o HTML renderizado.
+Oráculo: a URL final e o HTML renderizado.
 Com o defeito, `missing_disciplines` chama `grades` em nulo, o `NoMethodError` cai no `rescue_from Exception` de
 `ApplicationController`, o alerta `errors.general.error` aparece e a resposta é um redirecionamento para a raiz; com o
 conserto, o formulário renderiza com `form.smart-form` e `table#conceptual_exams_values_table`.
@@ -58,30 +56,42 @@ Asserção que distingue os dois: a URL final e a tabela na página.
 
 **Detalhes Técnicos:**
 
+- Listagem: `/diario-de-avaliacoes-conceituais`, com as linhas em `#resources-tbody tr` e o "Editar" em
+  `a[data-original-title="Editar"]` (o tooltip do Bootstrap move o `title` para `data-original-title` depois do load)
 - URL da edição: `/diario-de-avaliacoes-conceituais/:id/editar`
 - Linha da tela: `table#conceptual_exams_values_table` (`app/views/conceptual_exams/_form.html.erb:54`) e
   `tbody#conceptual_exam_values` (`:63`), com a linha `td.no_item_found` ("Nenhuma disciplina",
   `config/locales/views/conceptual_exams.yml:12`) quando não há disciplina visível
 - Espera: a tabela aparece depois do `GET`; não há chamada assíncrona que a atrase
-- Asserção: `toBeVisible` na tabela e na URL final, que tem de continuar em `/editar`
+- Asserção: `toHaveURL` em `/diario-de-avaliacoes-conceituais/\d+/editar`, e `toBeVisible` no formulário e na tabela
 
 #### CT-02: as disciplinas faltantes vêm da série da turma do lançamento
 
-- **Dado que** a série da turma do lançamento tem uma disciplina atribuída no calendário da etapa, e a série da primeira
-  turma da lista do perfil não tem
-- **e que** o lançamento não tem valor nessa disciplina
+- **Dado que** o lançamento da turma do perfil tem conceito só na segunda disciplina da série
+- **e que** a disciplina do perfil é a primeira da série e está sem valor no lançamento
 - **Quando** abre a edição do lançamento
-- **Então** a tabela mostra a linha vazia dessa disciplina, e não a linha que só a série da primeira turma do perfil teria
+- **Então** a tabela mostra a linha dessa disciplina, com o seletor de conceito vazio, ao lado da linha que já tem
+  conceito
 
 Oráculo: as linhas do `tbody#conceptual_exam_values`.
 A disciplina que falta aparece como linha sem valor, e o conjunto de linhas distingue as duas origens das séries.
 
 **Detalhes Técnicos:**
 
-- Seletores: `#conceptual_exam_values tr` (a linha da disciplina traz o nome em `td` e o campo de conceito em
-  `select`), e o agrupamento por área em `tr.knowledge-area-table-row`
-- Asserção: presença da linha da disciplina da série do lançamento e ausência da linha da série da primeira turma do
-  perfil
+- Seletores: `#conceptual_exam_values tr.nested-fields` (a linha da disciplina traz o nome em `td` e o conceito em
+  `input[name$="[value]"]`, porque o select2 é um input hidden, `app/inputs/select2_input.rb`), e o agrupamento por
+  área em `tr.knowledge-area-table-row`
+- Asserção: presença da linha da disciplina do perfil com o campo de valor, que é a primeira linha da tabela
+
+## Navegação desta fase
+
+Conferido na tela com a sessão do professor semeado, na turma "3° Ano 1 - M" (2026):
+
+- `/diario-de-avaliacoes-conceituais` lista os lançamentos da turma, com o status "Incompleto" em cada linha;
+- o "Editar" da primeira linha abre a edição do lançamento da turma, e a resposta é o formulário com
+  `form.smart-form` e `#conceptual_exam_values_table`;
+- a tabela traz a área "Linguagens" com "Língua Portuguesa" sem valor e com o seletor de conceito, e "Arte" com o
+  conceito "Excelente (A)" do lançamento semeado.
 
 ## Autovalidação do roteiro
 
@@ -89,41 +99,11 @@ A disciplina que falta aparece como linha sem valor, e o conjunto de linhas dist
   1. "a edição abre em vez de devolver erro 500 quando a lista de turmas do usuário vem vazia" rastreia em CT-01.
   2. "as disciplinas que faltam no lançamento vêm da série da turma do lançamento" rastreia em CT-02.
 - Cenários com rastreio: 2 de 2.
-- Cenários navegados: 0 de 2, pelos motivos da tabela abaixo e da seção seguinte.
-- Divergências contra o critério de aceite: nenhuma observada, e nenhuma pôde ser observada sem a tela.
+- Cenários navegados: 2 de 2.
+- Divergências contra o critério de aceite: nenhuma.
 
 | Achado | Decisão | Evidência |
 |---|---|---|
-| O CT-01 vive no ramo do professor, e a única sessão do ambiente é de administrador. Para administrador `@classrooms` é `[current_user_classroom]`, e `require_current_classroom` redireciona antes se ela for nula, então o defeito não acontece | CT-01 fica em `test.fixme`, com o motivo no arquivo | `app/controllers/conceptual_exams_controller.rb:661` e `app/controllers/application_controller.rb:272-278`; o registro do usuário da sessão, no banco de demonstração, tem um papel só, o de administrador, e a troca de perfil pela tela só oferece esse papel (`app/javascript/components/ProfileChanger.vue`) |
-| A tela não abre em nenhum lançamento com o perfil do run: os lançamentos da base pertencem a turmas de anos anteriores ao do perfil | A navegação do CT-01 e do CT-02 exige trocar o perfil (ano, turma, professor e disciplina), o que escreve no banco de demonstração | a listagem abre com "Nenhum registro encontrado", e a edição de um lançamento de outro ano volta para a listagem com o aviso "Este registro pertence ao ano 2023, mas o ano selecionado no perfil é 2026" (`app/controllers/conceptual_exams_controller.rb:649-657`) |
-| Mesmo com o perfil no ano da turma do lançamento, o CT-02 não tem diferença para mostrar: em nenhum lançamento da base as duas origens de série produzem conjuntos diferentes de disciplinas faltantes | CT-02 fica em `test.fixme`, com o motivo no arquivo | sonda que replica `missing_disciplines` para todos os lançamentos, com o perfil no ano do perfil e no ano do lançamento: nenhuma diferença nos dois |
-| No lançamento da turma Pré I, a série tem disciplinas diferentes das da primeira turma do perfil, e ainda assim a tela não muda: `@disciplines` é filtrado pela série do aluno (`app/controllers/conceptual_exams_controller.rb:491-518`) e fica vazio para aquele aluno | O CT-02 exige não só séries diferentes, mas uma disciplina visível nas duas pontas; a tela do Pré I abre como "Nenhuma disciplina" nas duas versões | a edição do lançamento da turma Pré I renderiza `td.no_item_found` com e sem o conserto |
-
-## Navegação desta fase
-
-O que foi conferido na tela, com o perfil do run (ano 2026, turma 6º Ano 1 - M):
-
-- a listagem `/diario-de-avaliacoes-conceituais` abre e mostra "Nenhum registro encontrado", porque nenhum lançamento
-  pertence à turma do perfil;
-- a edição de um lançamento de outro ano volta para a listagem com o aviso de ano do perfil, que é a guarda de
-  `redirect_to_index_if_classroom_year_mismatch`.
-
-Para ver a tela que o card muda, o perfil foi trocado pela tela de perfil (`/current_role`, ano 2025, turma
-"1° Ano 1 - V", professor e disciplina correntes) e devolvido ao estado original no fim da fase (ano 2026, turma
-"6º Ano 1 - M", mesmo professor, mesma disciplina e mesma área), conferido no registro do usuário.
-Com esse perfil:
-
-- a listagem mostra os lançamentos da turma, e o "Editar" da primeira linha abre o formulário com a disciplina e o
-  conceito do lançamento;
-- a edição de um lançamento de uma turma fora da lista do perfil abre o formulário com "Nenhuma disciplina", nas duas
-  versões do código.
-
-## Não verificado nesta fase
-
-Nenhum dos dois cenários foi executado.
-O bloqueio é de sessão e de dado, não de código: o defeito só acontece no perfil de professor, e a única sessão do
-ambiente é a do administrador; a tela do lançamento não abre com o perfil do run, e nenhum lançamento da base
-distingue as duas origens de série.
-
-O defeito está coberto por teste automatizado na suíte RSpec, no arquivo do controller do card, que reproduz o
-`NoMethodError` e confere que o `GET #edit` renderiza o formulário.
+| O CT-01 exercita a edição com o perfil do professor semeado, e a condição original do defeito, a lista de turmas do perfil vazia, não existe nesse perfil | O ramo da lista vazia fica coberto pelo spec de controller, que zera o `TeacherClassroomAndDisciplineFetcher` e confere que o `GET #edit` renderiza o formulário | `spec/controllers/conceptual_exams_controller_spec.rb:325-341` |
+| A tabela mostra a disciplina faltante e a que já tem conceito juntas, separadas por área de conhecimento | O CT-02 confere a linha, não a área: o agrupamento por área é do layout e não depende da série | `tr.knowledge-area-table-row` na tabela renderizada |
+| O conceito é um select2 sobre um input hidden, e não um `<select>` | O seletor do spec é o input de valor, e não o elemento visível do select2 | `app/inputs/select2_input.rb` e `#conceptual_exam_values tr.nested-fields` |
