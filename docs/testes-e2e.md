@@ -165,7 +165,8 @@ O arquivo `playwright.config.js` define:
 ## Execução semanal no CI
 
 O workflow `.github/workflows/e2e.yml` roda a suíte inteira todo sábado às 03:00 (horário de Brasília) na `main`, separado dos testes unitários.
-O job sobe o próprio ambiente nos runners self-hosted: Postgres e Redis como serviços, a base de demonstração restaurada do zero, o Rails em `development` e o Chromium do Playwright.
+O job sobe o próprio ambiente nos runners self-hosted: Postgres e Redis como serviços, a base de demonstração restaurada do zero, o Rails em `development` e o Playwright na imagem oficial `mcr.microsoft.com/playwright`, na versão do `@playwright/test` do `yarn.lock`.
+O navegador fica no container porque, direto no host do runner, o Chromium não consegue subir os processos filhos.
 Ele roda só em runner self-hosted com o label `e2e`: Rails, Postgres e navegador juntos chegam a 2 GB de memória, mais do que os demais runners têm livre.
 Sem nenhum runner com esse label, a execução fica na fila e não roda.
 

@@ -172,8 +172,13 @@ jobs:
           yarn install --frozen-lockfile
           bin/webpack
 
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      # O Chromium roda na imagem oficial do Playwright, na versão do @playwright/test do yarn.lock: direto
+      # no host do runner, o processo zygote do Chromium não sobe e o navegador aborta antes da primeira página.
+      - name: Pull Playwright image
+        run: |
+          version=$(node -p "require('@playwright/test/package.json').version")
+          echo "PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v$version-noble" >> "$GITHUB_ENV"
+          docker pull --quiet "mcr.microsoft.com/playwright:v$version-noble"
 
       - name: Start app
         run: |
@@ -192,7 +197,14 @@ jobs:
           E2E_BASE_URL: http://${{ env.E2E_HOST }}:${{ env.E2E_PORT }}
           E2E_USER_EMAIL: e2e@example.com
           PLAYWRIGHT_HTML_OPEN: never
-        run: npx playwright test --reporter=list,html
+        # Rede do host para alcançar o Rails em 127.0.0.1; o usuário do runner para que relatório e traces
+        # fiquem apagáveis pelo checkout da execução seguinte.
+        run: |
+          docker run --rm --network host --ipc=host \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI \
+            -e E2E_BASE_URL -e E2E_USER_EMAIL -e E2E_USER_PASSWORD -e PLAYWRIGHT_HTML_OPEN \
+            -v "$PWD:/app" -w /app "$PLAYWRIGHT_IMAGE" \
+            npx playwright test --reporter=list,html
 
       - name: Upload report
         if: always()
