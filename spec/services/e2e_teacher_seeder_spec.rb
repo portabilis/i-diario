@@ -119,6 +119,27 @@ RSpec.describe E2eTeacherSeeder, type: :service do
       expect(User.find_by(email: email)).to be_nil
     end
 
+    # A turma mais recente com regra conceitual vem primeiro na ordem do service, e sem etapa no ano
+    # dela o seed precisa descartá-la e seguir para a próxima.
+    context 'when the newest conceptual classroom has no step for the current date' do
+      let!(:classroom_without_step) do
+        classroom = create(:classroom, unity: unity, year: Date.current.year + 1)
+        create(
+          :classrooms_grade,
+          classroom: classroom,
+          grade: grade,
+          exam_rule: create(:exam_rule, :score_type_concept)
+        )
+
+        classroom
+      end
+
+      it 'skips it and seeds the classroom that has step, enrollment and two disciplines' do
+        expect(seeder.seed).to eq(classroom)
+        expect(User.find_by!(email: email).current_classroom_id).to eq(classroom.id)
+      end
+    end
+
     def record_counts
       {
         users: User.count,
