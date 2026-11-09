@@ -1,4 +1,6 @@
 class ConceptualExamsInBatchsController < ApplicationController
+  include ClassroomReach
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -7,6 +9,7 @@ class ConceptualExamsInBatchsController < ApplicationController
   before_action :adjusted_period
   before_action :require_allow_to_modify_prev_years, only: %i[create update destroy_multiple]
   before_action :require_specific_teacher
+  before_action :authorize_classroom_change, only: %i[create create_or_update_multiple destroy_multiple]
   before_action :set_classroom_and_step, only: %i[create create_or_update_multiple]
   before_action :require_valid_recorded_at, only: :create
 
@@ -113,6 +116,8 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def create_or_update_multiple
+    authorize_current_discipline(values_discipline_ids)
+
     conceptual_exams_creator = ConceptualExamsInBatchs::CreateOrUpdateMultiple.new(
       resource_params,
       current_teacher,
@@ -132,6 +137,8 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def destroy_multiple
+    authorize_current_discipline([params.require(:conceptual_exam)[:discipline_id]])
+
     conceptual_exams_destroyer = ConceptualExamsInBatchs::DestroyMultiple.new(params)
 
     destroyed = conceptual_exams_destroyer.call!
@@ -414,5 +421,27 @@ class ConceptualExamsInBatchsController < ApplicationController
     )
 
     render :new
+  end
+
+  # A feature autoriza a tela e o alcance autoriza a turma que chega no pedido. A turma é a
+  # escalar permitida: uma lista no valor cru passaria no exists? com uma turma alcançável e
+  # chegaria inteira ao where da exclusão
+  def authorize_classroom_change
+    authorize ConceptualExam, :update?
+    authorize_classroom_reach(resource_params[:classroom_id])
+  end
+
+  # O lote só monta conceitos da disciplina do perfil: outra disciplina no pedido não veio da tela
+  def authorize_current_discipline(discipline_ids)
+    return if discipline_ids.all? { |discipline_id| discipline_id.to_i == current_user_discipline&.id }
+
+    raise Pundit::NotAuthorizedError
+  end
+
+  def values_discipline_ids
+    values_attributes = resource_params[:conceptual_exam_values_attributes]
+    return [] if values_attributes.blank?
+
+    values_attributes.to_h.values.map { |value_attributes| value_attributes[:discipline_id] }
   end
 end
