@@ -231,6 +231,14 @@ jobs:
             echo "::warning::ROCKETCHAT_WEBHOOK ausente - o E2E $OUTCOME e ninguém será avisado."
             exit 0
           fi
+          # Valor fora do formato faria o curl ecoar um pedaço dele no log como nome de host.
+          case "$ROCKETCHAT_WEBHOOK" in
+            https://*/hooks/*) ;;
+            *)
+              echo "::warning::ROCKETCHAT_WEBHOOK não é a URL completa do webhook (https://.../hooks/...) - o E2E $OUTCOME e ninguém será avisado."
+              exit 0
+              ;;
+          esac
           payload=$(printf '{"text":":rotating_light: E2E do i-Diário %s - %s"}' "$OUTCOME" "$RUN_URL")
           curl -sS --fail --max-time 30 -H 'Content-Type: application/json' -d "$payload" "$ROCKETCHAT_WEBHOOK" \
             || echo "::warning::Falha ao postar no Rocket.Chat; o resultado segue na aba Actions."
