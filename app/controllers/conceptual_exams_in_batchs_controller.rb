@@ -352,7 +352,7 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def current_teacher_discipline_classroom
-    cache_key = "#{current_user_classroom.id}_#{current_teacher.id}"
+    cache_key = "teacher_discipline_classroom_#{current_entity.id}_#{current_user_classroom.id}_#{current_teacher.id}"
 
     Rails.cache.fetch(cache_key, expires_in: 30.minutes) do
       TeacherDisciplineClassroom.by_classroom(current_user_classroom)

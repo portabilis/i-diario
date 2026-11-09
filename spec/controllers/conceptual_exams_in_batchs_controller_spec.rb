@@ -342,4 +342,23 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
       end
     end
   end
+
+  describe '#current_teacher_discipline_classroom' do
+    let(:memory_store) { ActiveSupport::Cache::MemoryStore.new }
+    let(:other_entity) { build(:entity, id: entity.id + 1) }
+
+    before do
+      allow(Rails).to receive(:cache).and_return(memory_store)
+    end
+
+    it 'does not reuse the link cached by another entity for the same classroom and teacher ids' do
+      allow(controller).to receive(:current_entity).and_return(other_entity)
+      controller.send(:current_teacher_discipline_classroom)
+
+      teacher_discipline_classrooms.each { |link| link.update!(allow_absence_by_discipline: 0) }
+      allow(controller).to receive(:current_entity).and_return(entity)
+
+      expect(controller.send(:current_teacher_discipline_classroom).allow_absence_by_discipline).to eq(0)
+    end
+  end
 end
