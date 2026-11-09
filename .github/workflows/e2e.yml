@@ -92,16 +92,14 @@ jobs:
           curl -sSfL --max-time 300 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/octet-stream' \
             -o tmp/e2e-base/demo.backup "$ASSET_URL"
 
-      # Restauração com --no-owner: os objetos do dump pertencem a um role que não existe no CI. O pg_restore
-      # sai com erro por extensões de servidor ausentes (pg_repack), então a conferência é pela contagem de
-      # usuários, não pelo código de saída.
+      # Restauração com --no-owner: os objetos do dump pertencem a um role que não existe no CI.
       - name: Restore database
         env:
           PG: ${{ job.services.postgres.id }}
         run: |
           docker cp tmp/e2e-base/demo.backup "$PG":/tmp/demo.backup
           docker exec "$PG" createdb -U idiario "$E2E_DATABASE"
-          docker exec "$PG" pg_restore -U idiario -d "$E2E_DATABASE" --no-owner --no-privileges -j 2 /tmp/demo.backup || true
+          docker exec "$PG" pg_restore -U idiario -d "$E2E_DATABASE" --no-owner --no-privileges -j 2 /tmp/demo.backup
           users=$(docker exec "$PG" psql -U idiario -d "$E2E_DATABASE" -Atc 'SELECT count(*) FROM users')
           echo "Usuários na base restaurada: $users"
           test "$users" -gt 0
