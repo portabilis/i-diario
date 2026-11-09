@@ -15,6 +15,8 @@ RSpec.describe StudentAverageCalculator, type: :service do
   let(:teacher) { create(:teacher) }
   let(:step) { classroom.calendar.classroom_steps.first }
   let(:average_calculation_type) { AverageCalculationTypes::ARITHMETIC }
+  let(:maximum_score) { 10 }
+  let(:number_of_decimal_places) { 2 }
   # Configuração por escola da unidade da turma no ano do calendário: o TestSettingFetcher a consulta
   # antes da configuração geral do ano. Duas casas decimais só batem com o truncamento desta.
   let!(:test_setting) do
@@ -24,8 +26,8 @@ RSpec.describe StudentAverageCalculator, type: :service do
       year: step.school_calendar.year,
       unities: [classroom.unity_id],
       grades: Classroom.find(classroom.id).grade_ids,
-      maximum_score: 10,
-      number_of_decimal_places: 2,
+      maximum_score: maximum_score,
+      number_of_decimal_places: number_of_decimal_places,
       average_calculation_type: average_calculation_type
     )
     if average_calculation_type == AverageCalculationTypes::SUM
@@ -163,6 +165,20 @@ RSpec.describe StudentAverageCalculator, type: :service do
         create_note(7.0)
 
         expect(calculate).to eq(10.0)
+      end
+
+      context 'when an avaliation recovery score is summed with a note without exact float representation' do
+        let(:maximum_score) { 30 }
+        let(:number_of_decimal_places) { 1 }
+
+        it 'sums the notes without losing the last decimal place' do
+          create_recovery(create_note(0.8), 5.0)
+          create_note(10.0)
+          create_note(4.6)
+          create_note(9.0)
+
+          expect(calculate).to eq(28.6)
+        end
       end
     end
 

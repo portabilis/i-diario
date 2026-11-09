@@ -80,9 +80,11 @@ class StudentAverageCalculator
     end
 
     @scores = extract_note_avaliations(avaliations)
-    multiplied_scores = @scores.map { |score| score * 100 }
-    total = multiplied_scores.compact.sum
-    total/100
+    # As notas chegam como Float (note.to_f) e como BigDecimal (colunas decimal da recuperacao). Somar em
+    # BigDecimal pela representacao decimal de cada nota nao acumula erro de ponto flutuante, que o
+    # truncamento do ScoreRounder transformaria em uma casa decimal a menos. O retorno fica em Float porque
+    # o ScoreRounder le a casa decimal por to_s, e BigDecimal#to_s sai em notacao cientifica.
+    @scores.compact.sum { |score| BigDecimal(score.to_s) }.to_f
   end
 
   def extract_weight_avaliations(avaliations)
