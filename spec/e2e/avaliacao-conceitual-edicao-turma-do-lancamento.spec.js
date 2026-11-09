@@ -3,9 +3,8 @@ const { TEACHER_STATE, TEACHER_EMAIL, TEACHER_SKIP_MESSAGE } = require('./suppor
 
 // Oráculo: o HTML renderizado em /diario-de-avaliacoes-conceituais/:id/editar e as linhas da tabela de componentes
 // curriculares. Com o defeito, a action responde com o redirecionamento para a raiz e o alerta de erro, e a tabela não
-// existe; com o conserto, o formulário renderiza e a tabela mostra as disciplinas que o lançamento ainda não tem.
-// No CT-02, o oráculo é o conjunto de linhas: a disciplina da série da turma do lançamento aparece, e a que só existe
-// na série da primeira turma do perfil não aparece.
+// existe; com o conserto, o formulário renderiza e a tabela mostra as disciplinas do calendário da série.
+// No CT-02, o oráculo é a linha da disciplina do perfil, que é a primeira da tabela e a que o lançamento não tem.
 //
 // A sessão é a do professor do E2E, semeada pelo `rake e2e:seed`: o perfil dele tem a turma do lançamento, e o
 // lançamento guarda conceito só na segunda disciplina da série. A linha com seletor no CT-02 é a disciplina do perfil,
