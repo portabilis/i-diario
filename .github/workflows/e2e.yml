@@ -62,8 +62,11 @@ jobs:
         options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 3
 
     steps:
+      # Sem o token no .git/config: o job tem escrita em contents e roda gems e pacotes de terceiros.
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # A base vive como asset de um release em rascunho: rascunho não cria tag, só quem tem escrita no
       # repositório o vê, e o asset não expira. Cada execução restaura a base limpa.
