@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { TEACHER_STATE, TEACHER_EMAIL, TEACHER_SKIP_MESSAGE } = require('./support/teacher');
 
 // Oráculo: o HTML renderizado em /diario-de-avaliacoes-conceituais/:id/editar e as linhas da tabela de componentes
 // curriculares. Com o defeito, a action responde com o redirecionamento para a raiz e o alerta de erro, e a tabela não
@@ -6,41 +7,35 @@ const { test, expect } = require('@playwright/test');
 // No CT-02, o oráculo é o conjunto de linhas: a disciplina da série da turma do lançamento aparece, e a que só existe
 // na série da primeira turma do perfil não aparece.
 //
-// Os dois cenários ficam em `test.fixme` por dois bloqueios independentes, nenhum deles de código:
-//
-// 1. O defeito só acontece no perfil de professor. Para administrador e servidor, `set_options_by_user` usa
-//    `[current_user_classroom]` (app/controllers/conceptual_exams_controller.rb:661) e `require_current_classroom`
-//    (app/controllers/application_controller.rb:272-278) redireciona antes de a tela montar quando ela não existe, então
-//    a lista nunca fica vazia e a tela não quebra. A única sessão deste ambiente é a do usuário administrador do
-//    `.env.e2e`, que tem um papel só, e a troca de perfil pela tela não oferece outro.
-// 2. A tela do lançamento não abre com o perfil do run: os lançamentos da base de demonstração pertencem a turmas de
-//    anos anteriores ao do perfil, e `redirect_to_index_if_classroom_year_mismatch`
-//    (app/controllers/conceptual_exams_controller.rb:649-657) devolve para a listagem. Levar o perfil ao ano da turma é
-//    escrita no banco de demonstração, que a suíte não faz.
-//
-// Quem for habilitar estes cenários precisa de um perfil de professor cujo vínculo, na unidade e no ano correntes, não
-// tenha turma com nota conceitual, e de um lançamento de uma turma que o vínculo dele alcance.
+// A sessão é a do professor do E2E, semeada pelo `rake e2e:seed`: o perfil dele tem a turma do lançamento, e o
+// lançamento guarda conceito só na segunda disciplina da série. A linha com seletor no CT-02 é a disciplina do perfil,
+// que é justamente a que o lançamento ainda não tem.
+
+test.skip(!TEACHER_EMAIL, TEACHER_SKIP_MESSAGE);
+test.use({ storageState: TEACHER_STATE });
 
 const LISTAGEM = '/diario-de-avaliacoes-conceituais';
 const LINHA = '#resources-tbody tr';
 const EDITAR = 'a[data-original-title="Editar"]';
-const FORMULARIO = 'form.smart-form.conceptual_exam';
-const TABELA = '#conceptual_exams_values_table';
-const LINHAS = '#conceptual_exam_values tr';
-const CONCEITO = '#conceptual_exam_values tr select';
+const FORMULARIO = 'form.smart-form';
+const TABELA = '#conceptual_exam_values_table';
+// A tabela de valores do lançamento individual é `#conceptual_exam_values`, e o conceito é um select2
+// sobre um input hidden (app/inputs/select2_input.rb), que não é um <select>.
+const LINHAS = '#conceptual_exam_values tr.nested-fields';
+const CONCEITO = 'input[name$="[value]"]';
 
 async function abrirEdicaoDoPrimeiroLancamento(page) {
   await page.goto(LISTAGEM);
 
   const linha = page.locator(LINHA).filter({ has: page.locator(EDITAR) }).first();
 
-  test.skip((await linha.count()) === 0, 'a turma do perfil não tem lançamento de avaliação conceitual para abrir');
+  await expect(linha).toBeVisible();
 
   await Promise.all([page.waitForNavigation(), linha.locator(EDITAR).click()]);
 }
 
 test.describe('CT-01: editar o lançamento abre o formulário em vez da página de exceção', () => {
-  test.fixme('o formulário renderiza com a tabela de componentes curriculares', async ({ page }) => {
+  test('o formulário renderiza com a tabela de componentes curriculares', async ({ page }) => {
     await abrirEdicaoDoPrimeiroLancamento(page);
 
     await expect(page).toHaveURL(/\/diario-de-avaliacoes-conceituais\/\d+\/editar$/);
@@ -50,7 +45,7 @@ test.describe('CT-01: editar o lançamento abre o formulário em vez da página 
 });
 
 test.describe('CT-02: as disciplinas faltantes vêm da série da turma do lançamento', () => {
-  test.fixme('a tabela mostra a disciplina da série do lançamento', async ({ page }) => {
+  test('a tabela mostra a disciplina da série do lançamento', async ({ page }) => {
     await abrirEdicaoDoPrimeiroLancamento(page);
 
     const linhaDaDisciplina = page.locator(LINHAS).filter({ has: page.locator(CONCEITO) }).first();
