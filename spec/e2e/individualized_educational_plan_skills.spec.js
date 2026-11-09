@@ -123,6 +123,8 @@ test.describe.serial('Plano Educacional Individualizado - habilidades entre as e
   test('CT-02: habilidade repetida é recusada com aviso, ignorando maiúsculas e acentos, também na edição', async ({ page }) => {
     test.skip(!planPath, 'o rascunho não foi criado');
     await openPlan(page, planPath);
+    // O tema pode forçar o cinza das dicas (.help-block) com !important; o aviso é erro e fica vermelho mesmo assim.
+    await page.addStyleTag({ content: '.help-block { color: #595959 !important; }' });
     await step(page, 4).click();
 
     const list = pane(page, 4).locator('.iep-component-panel:visible .iep-skill-list');
@@ -134,7 +136,8 @@ test.describe.serial('Plano Educacional Individualizado - habilidades entre as e
     await field.press('Enter');
     await expect(warning).toBeVisible();
     await expect(warning).toHaveText('Esta habilidade já está na lista.');
-    await expect(warning).toHaveCSS('color', 'rgb(185, 74, 72)'); // vermelho, não o cinza do help-block
+    await expect(warning).toHaveCSS('color', 'rgb(185, 74, 72)');
+    await expect(warning).toHaveAttribute('role', 'alert');
     await expect(field).toHaveValue('HABILIDADE E2E UM');
     await expect(list.locator('.iep-skill-item:visible')).toHaveCount(3);
 
