@@ -87,4 +87,22 @@ RSpec.describe ExamRecordReport, type: :report do
       expect(report.send(:score_without_note?, 'BA')).to eq(false)
     end
   end
+
+  describe '#localize_score' do
+    subject(:report) { ExamRecordReport.new(:landscape) }
+
+    it 'formats the score with one decimal place when there is no test setting' do
+      expect(report.send(:localize_score, 8)).to eq('8,0')
+    end
+
+    it 'formats the score with the decimal places of the test setting' do
+      report.instance_variable_set(:@test_setting, build(:test_setting, number_of_decimal_places: 2))
+
+      expect(report.send(:localize_score, 8)).to eq('8,00')
+    end
+
+    it 'returns a non numeric score unchanged' do
+      expect(report.send(:localize_score, 'N')).to eq('N')
+    end
+  end
 end

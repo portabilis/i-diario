@@ -1,10 +1,9 @@
 class SchoolDaysCounterWorker
   include Sidekiq::Worker
 
-  sidekiq_options unique: :until_and_while_executing,
-                  unique_args: ->(args) { args },
+  sidekiq_options lock: :until_and_while_executing,
                   queue: :low,
-                  on_conflict: { client: :log, server: :reject }
+                  on_conflict: { client: :log, server: :log }
 
   def perform(entity_id, school_calendar_id)
     Entity.find(entity_id).using_connection do
@@ -32,7 +31,7 @@ class SchoolDaysCounterWorker
 
       school_days_to_removes = (current_school_days - school_days)
 
-      UnitySchoolDay.where(school_day: school_days_to_removes).destroy_all
+      UnitySchoolDay.by_unity_id(school_calendar.unity_id).where(school_day: school_days_to_removes).destroy_all
 
       school_days.each do |school_day|
         UnitySchoolDay.find_or_create_by!(unity_id: school_calendar.unity_id, school_day: school_day)

@@ -11,8 +11,14 @@ module Ieducar
       %(duplicate key value violates unique constraint "nota_componente_curricular_pkey"),
       %(duplicate key value violates unique constraint "parecer_geral_pkey")
     ].freeze
-    IEDUCAR_ERRORS = ['Exception: SQLSTATE', '500 Internal Server Error'].freeze
+    IEDUCAR_ERRORS = ['Exception: SQLSTATE'].freeze
     MAX_RETRY_COUNT = 10
+    SCORE_POSTING_TYPES = [
+      ApiPostingTypes::NUMERICAL_EXAM,
+      ApiPostingTypes::CONCEPTUAL_EXAM,
+      ApiPostingTypes::SCHOOL_TERM_RECOVERY,
+      ApiPostingTypes::FINAL_RECOVERY
+    ].freeze
 
     extend Ieducar::SendPostPerformer
     include Ieducar::SendPostPerformer
@@ -24,17 +30,21 @@ module Ieducar
       args = msg['args'][0..-3]
 
       performer(*args) do |posting, _, _|
-        Honeybadger.notify(ex)
-
-        if !posting.error_message?
-          custom_error = "args: #{msg['args'].inspect}, error: #{ex.message}"
-
-          posting.add_error!(
-            I18n.t('ieducar_api.error.messages.post_error'),
-            custom_error
-          )
-        end
+        register_post_failure(posting, msg['args'], ex)
       end
+    end
+
+    # Envio que esgotou as tentativas avisa o tracker uma vez e grava o motivo no próprio envio, que
+    # é o que faz o lançamento mostrar o aviso em vez de sumir em silêncio.
+    def self.register_post_failure(posting, args, error)
+      Honeybadger.notify(error, context: { args: args })
+
+      return if posting.error_message?
+
+      posting.add_error!(
+        I18n.t('ieducar_api.error.messages.post_error'),
+        "args: #{args.inspect}, error: #{error.message}"
+      )
     end
 
     def perform(entity_id, posting_id, params, info, queue, retry_count)
@@ -66,13 +76,17 @@ module Ieducar
             retry
           end
 
-          if IEDUCAR_ERRORS.any? { |ieducar_error| error.message.include?(ieducar_error) }
+          if error.is_a?(IeducarApi::Base::NetworkException)
+            return if delayed_retry(error, entity_id, posting_id, params, info, queue, retry_count)
+
+            self.class.register_post_failure(
+              posting, [entity_id, posting_id, params, info, queue, retry_count], error
+            )
+          elsif IEDUCAR_ERRORS.any? { |ieducar_error| error.message.include?(ieducar_error) }
             raise IeducarException, "#{information} Erro: #{error.message}"
+          else
+            raise StandardError, "#{information} Erro: #{error.message}"
           end
-
-          return if delayed_retry(error, entity_id, posting_id, params, info, queue, retry_count)
-
-          raise StandardError, "#{information} Erro: #{error.message}"
         end
       end
     end
@@ -141,35 +155,24 @@ module Ieducar
       params[:faltas] || params[:notas] || params[:pareceres]
     end
 
-    # Faltas por componente também chegam como ABSENCE, e os jobs enfileirados antes da migração
-    # ainda vão chegar até a fila drenar. Os dois carregam `resource`; só a v2 é achatada.
-    def general_absence_payload?(params)
-      params = params.with_indifferent_access
+    # Recebe a configuration, e não o `to_api` dos demais clientes: o hash legado não expõe o
+    # api_security_token, que é como a API v2 autentica.
+    def api(posting, params)
+      configuration = posting.ieducar_api_configuration
 
-      params[:resource].blank? && params[:turma_id].present?
+      return IeducarApi::PostScores.new(configuration) if SCORE_POSTING_TYPES.include?(posting.post_type)
+      return IeducarApi::PostOpinions.for_payload(configuration, params) if descriptive_exam?(posting)
+      return unless posting.post_type == ApiPostingTypes::ABSENCE
+
+      if params.with_indifferent_access[:componente_id].present?
+        IeducarApi::PostDisciplineAbsences.new(configuration)
+      else
+        IeducarApi::PostGeneralAbsences.new(configuration)
+      end
     end
 
-    def api(posting, params)
-      case posting.post_type
-      when ApiPostingTypes::NUMERICAL_EXAM
-        IeducarApi::PostExams.new(posting.to_api)
-      when ApiPostingTypes::CONCEPTUAL_EXAM
-        IeducarApi::PostExams.new(posting.to_api)
-      when ApiPostingTypes::DESCRIPTIVE_EXAM
-        IeducarApi::PostDescriptiveExams.new(posting.to_api)
-      when ApiPostingTypes::ABSENCE
-        if general_absence_payload?(params)
-          # Recebe a configuration, e não o `to_api` dos demais ramos: o hash legado não expõe o
-          # api_security_token, que é como a API v2 autentica.
-          IeducarApi::PostGeneralAbsences.new(posting.ieducar_api_configuration)
-        else
-          IeducarApi::PostAbsences.new(posting.to_api)
-        end
-      when ApiPostingTypes::FINAL_RECOVERY
-        IeducarApi::FinalRecoveries.new(posting.to_api)
-      when ApiPostingTypes::SCHOOL_TERM_RECOVERY
-        IeducarApi::PostRecoveries.new(posting.to_api)
-      end
+    def descriptive_exam?(posting)
+      posting.post_type == ApiPostingTypes::DESCRIPTIVE_EXAM
     end
   end
 end

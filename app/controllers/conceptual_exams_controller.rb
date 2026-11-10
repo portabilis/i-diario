@@ -1,5 +1,6 @@
 class ConceptualExamsController < ApplicationController
   include DateValidation
+  include ClassroomReach
 
   has_scope :page, default: 1
   has_scope :per, default: 10
@@ -91,7 +92,8 @@ class ConceptualExamsController < ApplicationController
   def update
     set_options_by_user
     @conceptual_exam = ConceptualExam.find(params[:id])
-    @conceptual_exam.assign_attributes(resource_params)
+    authorize_classroom_reach(@conceptual_exam.classroom_id)
+    @conceptual_exam.assign_attributes(teacher_disciplines_resource_params)
     @conceptual_exam.teacher_id = current_teacher_id
     @conceptual_exam.current_user = current_user
 
@@ -111,6 +113,7 @@ class ConceptualExamsController < ApplicationController
 
   def destroy
     @conceptual_exam = ConceptualExam.find(params[:id]).localized
+    authorize_classroom_reach(@conceptual_exam.classroom_id)
     @conceptual_exam.unity_id = @conceptual_exam.classroom.unity_id
     @classroom = @conceptual_exam.classroom
     @conceptual_exam.step_id = find_step_id
@@ -134,6 +137,7 @@ class ConceptualExamsController < ApplicationController
     @conceptual_exam = ConceptualExam.find(params[:id]).localized
 
     authorize @conceptual_exam
+    authorize_classroom_reach(@conceptual_exam.classroom_id)
 
     respond_with @conceptual_exam
   end
@@ -280,6 +284,7 @@ class ConceptualExamsController < ApplicationController
     @conceptual_exam.step_id = find_step_id
 
     authorize @conceptual_exam
+    authorize_classroom_reach(@conceptual_exam.classroom_id)
 
     return if redirect_to_index_if_classroom_year_mismatch
 
@@ -306,6 +311,44 @@ class ConceptualExamsController < ApplicationController
         :_destroy
       ]
     )
+  end
+
+  # O lançamento guarda num registro só os conceitos de todos os professores da turma, e o
+  # formulário de edição envia também as linhas ocultas das disciplinas dos outros. Só passam
+  # os valores das disciplinas que o editar mostra ao professor, apuradas no lançamento salvo
+  def teacher_disciplines_resource_params
+    permitted = resource_params
+    values_attributes = permitted[:conceptual_exam_values_attributes]
+    return permitted if values_attributes.blank?
+
+    values_attributes = values_attributes.values if values_attributes.is_a?(ActionController::Parameters)
+    discipline_ids = teacher_discipline_ids
+
+    permitted.merge(
+      conceptual_exam_values_attributes: values_attributes.select do |value_attributes|
+        (value_discipline_ids(value_attributes) - discipline_ids).empty?
+      end
+    )
+  end
+
+  # Mesmo portão do editar (fetch_collections): sem a etapa no calendário da turma, vale o
+  # conjunto de set_options_by_user, que é o que o editar mostra
+  def teacher_discipline_ids
+    fetch_unities_classrooms_disciplines_by_teacher if @conceptual_exam.step.present?
+    @disciplines.map(&:id)
+  end
+
+  # Disciplinas que o valor enviado alcança: a informada e, para valor existente, a gravada,
+  # que é a que vale ao atualizar. Id de valor de outro lançamento não alcança nenhuma
+  def value_discipline_ids(value_attributes)
+    discipline_ids = [value_attributes[:discipline_id].to_i]
+    return discipline_ids if value_attributes[:id].blank?
+
+    persisted_value = @conceptual_exam.conceptual_exam_values.find do |conceptual_exam_value|
+      conceptual_exam_value.id == value_attributes[:id].to_i
+    end
+
+    discipline_ids << (persisted_value ? persisted_value.discipline_id : 0)
   end
 
   def find_step_id
@@ -348,7 +391,7 @@ class ConceptualExamsController < ApplicationController
   def missing_disciplines
     missing_disciplines = []
 
-    grades = @classrooms.first.grades
+    grades = @conceptual_exam.classroom.grades
     current_step = @conceptual_exam.step_number.to_s
 
     disciplines_in_grade_ids = SchoolCalendarDisciplineGrade.where(
@@ -377,9 +420,8 @@ class ConceptualExamsController < ApplicationController
     end
   end
 
+  # Professor sem disciplina no lançamento não vê nenhuma linha: as que restam são de outros professores
   def mark_not_existing_disciplines_as_invisible
-    return if @disciplines.blank?
-
     @conceptual_exam.conceptual_exam_values.each do |conceptual_exam_value|
       discipline_exists = @disciplines.any? do |discipline|
         conceptual_exam_value.discipline.id == discipline.id
@@ -390,8 +432,6 @@ class ConceptualExamsController < ApplicationController
   end
 
   def mark_persisted_disciplines_as_invisible
-    return if @disciplines.blank?
-
     @conceptual_exam.conceptual_exam_values.each do |conceptual_exam_value|
       discipline_exists = @disciplines.any? do |discipline|
         conceptual_exam_value.new_record?
@@ -678,7 +718,7 @@ class ConceptualExamsController < ApplicationController
   end
 
   def set_filters
-    params[:filter] ||= {}
+    normalize_filter_param
     params[:filter][:by_classroom_id] ||= current_user_classroom.id
 
     @step_id = nil

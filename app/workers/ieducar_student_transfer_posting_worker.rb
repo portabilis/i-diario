@@ -5,10 +5,9 @@ class IeducarStudentTransferPostingWorker
 
   sidekiq_options queue: :critical,
                   retry: 3,
-                  unique: :until_and_while_executing,
-                  unique_args: ->(args) { args },
+                  lock: :until_and_while_executing,
                   dead: false,
-                  on_conflict: { client: :log, server: :reject }
+                  on_conflict: { client: :log, server: :log }
 
   # Disparado pelo Sidekiq após todas as retries terem falhado.
   # Envia um único callback de erro com a mensagem técnica da última exceção,
@@ -68,8 +67,7 @@ class IeducarStudentTransferPostingWorker
       fetcher.post_to_ieducar!
 
       if fetcher.all_postings_sent
-        message_key = fetcher.last_step_skipped ? 'success_last_step_open' : 'success'
-        send_confirmation_webhook(status: 'success', message_key: message_key)
+        send_confirmation_webhook(status: 'success', message_key: 'success')
       else
         send_confirmation_webhook(status: 'error', message_key: 'partial_failure')
       end

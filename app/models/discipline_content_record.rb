@@ -112,6 +112,8 @@ class DisciplineContentRecord < ActiveRecord::Base
   end
 
   def uniqueness_of_class_number
+    return unless content_record.present? && content_record.record_date.present?
+
     discipline_content_record = DisciplineContentRecord.by_teacher_id(content_record.teacher_id)
                                                        .by_classroom_id(content_record.classroom_id)
                                                        .by_discipline_id(discipline_id)

@@ -20,6 +20,10 @@ class IeducarApiConfiguration < ActiveRecord::Base
 
   def start_synchronization(user = nil, entity_id = nil, full_synchronization = false, current_years = true, period = nil)
     transaction do
+      # A trava na linha da configuração serializa as chamadas simultâneas: sem ela, duas leem que
+      # não há sincronização iniciada e as duas tentam criar a sua, e a segunda esbarra no índice único.
+      lock!
+
       synchronization = IeducarApiSynchronization.started.first
 
       return synchronization if synchronization

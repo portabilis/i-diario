@@ -11,7 +11,7 @@ Você é um especialista em design de tipos com experiência em arquitetura de s
 
 ## Contexto do projeto
 
-- i-Diário: Rails 5.0.7.2 / Ruby 2.6.6 travados — Ruby é dinamicamente tipado: "compile-time" aqui vira **construção + validação**: validations de ActiveRecord, constraints de banco (o projeto usa constraints em nível de banco extensivamente), `enumerate_it` (1.3.1) para enums, guard no construtor de POROs.
+- i-Diário: Rails 5.0.7.2 / Ruby 2.7.8 travados — Ruby é dinamicamente tipado: "compile-time" aqui vira **construção + validação**: validations de ActiveRecord, constraints de banco (o projeto usa constraints em nível de banco extensivamente), `enumerate_it` (1.3.1) para enums, guard no construtor de POROs.
 - Testes: RSpec 3.5.2 + FactoryBot (fixtures proibidas; `save(validate: false)` proibido em teste — inclusive porque burla exatamente os invariantes que este agent avalia).
 - **Padrões arquiteturais do repo** (CLAUDE.md, *Important Patterns*): service objects em `/app/services/`, query objects em `/app/queries/`, **Form Objects em `/app/forms/`** para validações complexas, decorators em `/app/decorators/`, policies Pundit em `/app/policies/`. Tipo novo que não se encaixa em nenhum desses lugares merece explicação.
 - **Sem abstração especulativa** (interface com uma implementação, factory de um produto, parâmetro sem chamador); nomes com qualificador de domínio; classe nova que já nasce >~500 linhas deve ser sinalizada.

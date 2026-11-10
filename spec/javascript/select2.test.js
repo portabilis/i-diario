@@ -5,22 +5,18 @@
 // Testes de caracterização de app/assets/javascripts/select2.js.
 //
 // Esse arquivo inicializa todos os select2 do sistema, então qualquer alteração nele precisa
-// provar que o comportamento observável continua igual. Os testes carregam o jQuery e o underscore
-// vendorizados e espionam `$.fn.select2`.
+// provar que o comportamento observável continua igual. Os testes carregam o ambiente comum de
+// plugins (spec/javascript/support/vendor_environment.js) e espionam `$.fn.select2`.
 
 const fs = require('fs');
 const path = require('path');
 
-const VENDOR_PATH = path.resolve(__dirname, '../../vendor/assets/javascripts');
+const { loadVendorEnvironment } = require('./support/vendor_environment');
 const SCRIPT_PATH = path.resolve(__dirname, '../../app/assets/javascripts/select2.js');
 
 const scriptSource = fs.readFileSync(SCRIPT_PATH, 'utf-8');
 
 let select2Calls;
-
-function loadIntoWindow(file) {
-  window.eval(fs.readFileSync(file, 'utf-8'));
-}
 
 // Substitui o plugin real por um espião: o que importa aqui é QUAIS opções o arquivo passa.
 function stubSelect2Plugin() {
@@ -54,13 +50,7 @@ function optionsFor(id) {
   return call && call.args[0];
 }
 
-beforeAll(async () => {
-  loadIntoWindow(path.join(VENDOR_PATH, 'jquery.js'));
-  loadIntoWindow(path.join(VENDOR_PATH, 'underscore.js'));
-
-  // deixa o `ready` do jQuery resolver; a partir daqui os callbacks rodam na hora
-  await new Promise((resolve) => setTimeout(resolve, 0));
-});
+beforeAll(() => loadVendorEnvironment());
 
 describe('which inputs are initialized', () => {
   beforeEach(() => {
@@ -193,8 +183,7 @@ describe('the initial value of multiple fields', () => {
 });
 
 describe('the change handler of the empty element', () => {
-  // O corpo do handler lê `element.val` do objeto de evento, que é sempre undefined: o ramo nunca
-  // executa. O teste trava só o que é observável — em quais elementos o handler é registrado.
+  // O select2 dispara o change com `val` no próprio evento; é por ele que o handler decide limpar.
   it('binds a change handler on the same inputs it initializes', () => {
     runScript(`
       <input id="campo" class="select2" type="hidden">
@@ -207,11 +196,29 @@ describe('the change handler of the empty element', () => {
     expect($._data($('#remoto')[0], 'events')).toBeUndefined();
   });
 
-  it('does not clear the value on change (dead branch kept as is)', () => {
+  it('does not clear the value on a change triggered without val', () => {
     runScript(`<input id="campo" class="select2" type="hidden" value="empty">`);
 
     const before = select2Calls.length;
     window.jQuery('#campo').trigger('change');
+
+    expect(select2Calls).toHaveLength(before);
+  });
+
+  it('clears the value when select2 reports the empty option', () => {
+    runScript(`<input id="campo" class="select2" type="hidden" value="empty">`);
+
+    window.jQuery('#campo').trigger({ type: 'change', val: 'empty' });
+
+    const clearCall = select2Calls.find((call) => call.id === 'campo' && call.args[0] === 'val');
+    expect(clearCall.args).toEqual(['val', '']);
+  });
+
+  it('does not clear the value when select2 reports another option', () => {
+    runScript(`<input id="campo" class="select2" type="hidden" value="1">`);
+
+    const before = select2Calls.length;
+    window.jQuery('#campo').trigger({ type: 'change', val: '1' });
 
     expect(select2Calls).toHaveLength(before);
   });

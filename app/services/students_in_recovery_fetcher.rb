@@ -14,6 +14,8 @@ class StudentsInRecoveryFetcher
   end
 
   def fetch
+    return [] if step.blank?
+
     @students = []
 
     recovery_type = exam_rule.recovery_type

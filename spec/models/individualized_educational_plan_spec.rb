@@ -9,6 +9,7 @@ RSpec.describe IndividualizedEducationalPlan, type: :model do
     it { expect(subject).to have_many(:iep_curricular_plannings).dependent(:destroy) }
     it { expect(subject).to have_many(:iep_periodic_evaluations).dependent(:destroy) }
     it { expect(subject).to have_many(:iep_versions).dependent(:destroy) }
+    it { expect(subject).to have_many(:iep_medications).dependent(:destroy) }
   end
 
   describe 'validations' do
@@ -102,17 +103,187 @@ RSpec.describe IndividualizedEducationalPlan, type: :model do
     end
   end
 
+  describe 'iep_medications_attributes' do
+    let(:required_message) do
+      I18n.t('activerecord.errors.models.individualized_educational_plan.medication_required')
+    end
+
+    it 'ignores completely blank medication rows' do
+      plan = build(:individualized_educational_plan, uses_medication: true)
+      plan.iep_medications_attributes = [
+        { name: 'Metilfenidato', dosage: '10 mg', schedule: '07h30' },
+        { name: '', dosage: '', schedule: '' }
+      ]
+
+      expect { plan.save! }.to change(IepMedication, :count).by(1)
+    end
+
+    it 'keeps the medications in the order they were added' do
+      plan = build(:individualized_educational_plan, uses_medication: true)
+      plan.iep_medications_attributes = [{ name: 'Risperidona' }, { name: 'Metilfenidato' }]
+      plan.save!
+
+      expect(described_class.find(plan.id).iep_medications.map(&:name)).to eq(%w[Risperidona Metilfenidato])
+    end
+
+    it 'requires a named medication when the answer is "yes"' do
+      plan = build(:individualized_educational_plan, uses_medication: true)
+      plan.iep_medications_attributes = [{ name: '', dosage: '', schedule: '' }]
+
+      expect(plan).not_to be_valid
+      expect(plan.errors[:base]).to include(required_message)
+      # A linha vazia é descartada; uma nova é montada para o formulário destacar o campo.
+      expect(plan.iep_medications.size).to eq(1)
+      expect(plan.iep_medications.first.errors[:name]).to be_present
+    end
+
+    it 'highlights the name of the existing row without a name' do
+      plan = build(:individualized_educational_plan, uses_medication: true)
+      plan.iep_medications_attributes = [{ name: '', dosage: '5 mg' }]
+
+      expect(plan).not_to be_valid
+      expect(plan.iep_medications.size).to eq(1)
+      expect(plan.iep_medications.first.errors[:name].size).to eq(1)
+    end
+
+    it 'rejects a row with dosage or schedule but no name' do
+      plan = build(:individualized_educational_plan, uses_medication: true)
+      plan.iep_medications_attributes = [{ name: 'Metilfenidato' }, { name: '', dosage: '5 mg' }]
+
+      expect(plan).not_to be_valid
+      expect(plan.errors[:'iep_medications.name']).to be_present
+    end
+
+    it 'does not check the medications when the medication section was not changed' do
+      plan = create(:individualized_educational_plan)
+      plan.update_column(:uses_medication, true)
+
+      expect(plan.reload.update(characterization: 'Novo perfil')).to eq(true)
+    end
+
+    it 'discards the medications on save unless the answer is "yes"' do
+      plan = create(:individualized_educational_plan, uses_medication: true,
+                                                      iep_medications_attributes: [{ name: 'Metilfenidato' }])
+
+      plan.reload.update!(uses_medication: nil)
+
+      expect(plan.reload.iep_medications).to be_empty
+    end
+
+    it 'keeps the medications when the plan is archived' do
+      plan = create(:individualized_educational_plan, uses_medication: false)
+      medication = create(:iep_medication, iep: plan)
+
+      plan.reload.discard
+
+      expect(plan.reload.iep_medications).to contain_exactly(medication)
+    end
+  end
+
   describe 'finalization' do
     let(:plan) { create(:individualized_educational_plan) }
 
-    it 'is not finalized without an active version' do
-      expect(plan.finalized?).to eq(false)
+    # A publicação congela os responsáveis via i-Educar; a chamada externa é stubada.
+    before do
+      allow(IeducarApiConfiguration).to receive(:current).and_return(double(to_api: {}))
+      allow(IeducarApi::Students).to receive(:new).and_return(double(fetch_by_id: {}))
     end
 
-    it 'is finalized when there is an active version' do
-      create(:iep_version, :current, iep: plan)
+    def publish(plan)
+      IndividualizedEducationalPlanPublisher.publish!(
+        plan, name: 'Versão 1', published_by: create(:user), classroom: create(:classroom)
+      )
+    end
+
+    it 'is in progress while it was never published' do
+      expect(plan.finalized?).to eq(false)
+      expect(plan.status).to eq(IepStatuses::IN_PROGRESS)
+    end
+
+    it 'is finalized once a version is published' do
+      publish(plan)
 
       expect(plan.reload.finalized?).to eq(true)
+      expect(plan.status).to eq(IepStatuses::FINALIZED)
+    end
+
+    it 'goes back to in progress when a draft is saved after the publication' do
+      publish(plan)
+      plan.reload.characterization = 'Novo perfil'
+
+      expect(plan.save_draft).to eq(true)
+      expect(plan.draft_changed?).to eq(true)
+      expect(plan.reload.finalized?).to eq(false)
+      expect(plan.active_version).to be_present
+    end
+
+    it 'stays finalized when the draft changes nothing' do
+      publish(plan)
+      plan.reload
+
+      expect(plan.save_draft).to eq(true)
+      expect(plan.draft_changed?).to eq(false)
+      expect(plan.reload.finalized?).to eq(true)
+    end
+
+    # O navegador devolve o texto com \r\n e campo vazio como "": isso não é edição.
+    it 'stays finalized when the draft only differs by the form round-trip' do
+      plan.update!(characterization: "linha 1\nlinha 2", school_history: nil)
+      publish(plan)
+      plan.reload.assign_attributes(characterization: "linha 1\r\nlinha 2", school_history: '')
+
+      expect(plan.save_draft).to eq(true)
+      expect(plan.draft_changed?).to eq(false)
+      expect(plan.reload.finalized?).to eq(true)
+    end
+
+    # O select2 reenvia os ids marcados como string separada por vírgula em todo salvamento.
+    it 'stays finalized when the multi-selects are sent back unchanged' do
+      options = create_list(:iep_option, 2, :communication_profile)
+      plan.update!(communication_profile_option_ids: options.map(&:id))
+      publish(plan)
+      plan.reload.communication_profile_option_ids = options.map(&:id).join(',')
+
+      expect(plan.save_draft).to eq(true)
+      expect(plan.draft_changed?).to eq(false)
+      expect(plan.reload.finalized?).to eq(true)
+      expect(plan.communication_profile_option_ids).to match_array(options.map(&:id))
+    end
+
+    it 'goes back to in progress when a nested record changes' do
+      publish(plan)
+      plan.reload.iep_review_dates_attributes = { '0' => { review_date: Date.current } }
+
+      expect(plan.save_draft).to eq(true)
+      expect(plan.reload.finalized?).to eq(false)
+    end
+
+    it 'does not save a draft that the publication would refuse' do
+      plan.elaborated_at = nil
+
+      expect(plan.save_draft).to eq(false)
+      expect(plan.errors[:elaborated_at]).to be_present
+    end
+
+    it 'does not create a version when a draft is saved' do
+      expect { plan.save_draft }.not_to change(IepVersion, :count)
+    end
+
+    describe '.by_status' do
+      let!(:in_progress) { create(:individualized_educational_plan) }
+      let!(:finalized) { create(:individualized_educational_plan).tap { |plan| publish(plan) } }
+
+      it 'filters the plans in progress' do
+        expect(described_class.by_status(IepStatuses::IN_PROGRESS)).to contain_exactly(in_progress)
+      end
+
+      it 'filters the finalized plans' do
+        expect(described_class.by_status(IepStatuses::FINALIZED)).to contain_exactly(finalized)
+      end
+
+      it 'returns nothing for a value outside the enumeration' do
+        expect(described_class.by_status('other')).to be_empty
+      end
     end
 
     it 'active_version returns the current version' do

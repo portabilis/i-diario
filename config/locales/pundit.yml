@@ -1,3 +1,5 @@
 pt-BR:
  pundit:
     default: 'Você não possui permissão para realizar esta ação.'
+    classroom_reach:
+      teacher_without_link: 'Você não tem mais vínculo com esta turma. Para corrigir algum lançamento, procure a secretaria da escola.'

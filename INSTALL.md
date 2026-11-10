@@ -18,6 +18,7 @@ Para executar o projeto é necessário a utilização de alguns softwares.
 - [Postgres](https://www.postgresql.org/)
 - [Redis](https://redis.io/)
 - [Git](https://git-scm.com/downloads)
+- [ImageMagick](https://imagemagick.org/) com suporte a WebP, que redimensiona e converte o brasão da instituição
 
 ### Docker
 
@@ -47,7 +48,7 @@ Aguarde a instalação finalizar até algo similar aparecer na tela:
 
 ```log
 idiario-puma             | * Puma version: 6.5.0 ("Sky's Version")
-idiario-puma             | * Ruby version: ruby 2.6.6p146 (2020-03-31 revision 67876) [x86_64-linux]
+idiario-puma             | * Ruby version: ruby 2.7.8p225 (2023-03-30 revision 1f4d455848) [x86_64-linux]
 idiario-puma             | *  Min threads: 0
 idiario-puma             | *  Max threads: 5
 idiario-puma             | *  Environment: development
@@ -81,7 +82,7 @@ Instale as dependências:
 
 ```bash
 apt update
-apt install -y curl wget git build-essential libpq-dev shared-mime-info rbenv postgresql postgresql-contrib redis
+apt install -y curl wget git build-essential libpq-dev shared-mime-info imagemagick rbenv postgresql postgresql-contrib redis
 ```
 
 Instale e configure o OpenSSL, é necessária uma configuração especial devido a versão do Ruby:
@@ -106,11 +107,11 @@ echo 'eval "$(rbenv init -)"' >> ~/.bashrc
 source ~/.bashrc
 ```
 
-Instale e configure o Ruby, garanta que a versão exibida ao final é a `2.6.6`:
+Instale e configure o Ruby, garanta que a versão exibida ao final é a `2.7.8`:
 
 ```bash
-RUBY_CONFIGURE_OPTS="--with-openssl-dir=/opt/openssl-1.1" rbenv install 2.6.6
-rbenv global 2.6.6
+RUBY_CONFIGURE_OPTS="--with-openssl-dir=/opt/openssl-1.1" rbenv install 2.7.8
+rbenv global 2.7.8
 source ~/.bashrc
 ruby -v
 ```
@@ -232,3 +233,13 @@ Após configurada a integração, será exibido dois botões:
   Este botão apenas é exibido para o usuário `admin`.
 
 _Nota: é recomendada que a sincronização seja executada diariamente para manter o i-Diário atualizado com o i-Educar_
+
+### Brasão da instituição
+
+O brasão enviado em `Configurações > Entidade` é gravado em WebP, limitado a 400 px no maior lado, com uma versão PNG do mesmo tamanho para os relatórios em PDF.
+Brasões enviados antes dessa otimização continuam funcionando com o arquivo original; para convertê-los, rode:
+
+```bash
+bundle exec rake entity_logo:optimize             # todas as entidades
+bundle exec rake entity_logo:optimize TENANT=nome # só a entidade com esse nome
+```

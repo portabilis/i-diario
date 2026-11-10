@@ -86,6 +86,25 @@ RSpec.describe StudentsInRecoveryFetcher, type: :service do
       end
     end
 
+    # Duas turmas da mesma escola podem ter etapas com ids diferentes, porque a etapa vem do
+    # calendário da turma. A etapa de outro calendário resolve para nil no StepsFetcher.
+    context 'when the step does not belong to the classroom calendar' do
+      subject do
+        described_class.new(
+          ieducar_api_configuration,
+          classroom.id,
+          discipline.id,
+          other_classroom.calendar.classroom_steps.first.id,
+          '2017-03-01'
+        )
+      end
+
+      let(:other_classroom) { create(:classroom, :with_classroom_semester_steps) }
+
+      it 'returns no students without raising' do
+        expect(subject.fetch).to eq([])
+      end
+    end
   end
 
 end

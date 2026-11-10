@@ -111,6 +111,20 @@ class Discipline < ApplicationRecord
     end
   end
 
+  # O agrupador de área do conhecimento só existe no i-Diário (api_code "grouper:<id>"). No envio
+  # de faltas por componente com a área, o i-Educar distribui a falta pelos componentes dela e
+  # ignora o componente informado, mas exige um código inteiro: vai o de um componente real da área.
+  def absence_posting_api_code
+    return api_code unless grouper?
+
+    @absence_posting_api_code ||= Discipline.not_grouper
+                                            .where(knowledge_area_id: knowledge_area_id)
+                                            .order(:id)
+                                            .limit(1)
+                                            .pluck(:api_code)
+                                            .first
+  end
+
   def self.grouped_by_knowledge_area
     joins(:knowledge_area)
       .select(
@@ -133,6 +147,18 @@ class Discipline < ApplicationRecord
           disciplines
         end
       end.flatten
+  end
+
+  # Na área de conhecimento que agrupa descritores, a agrupadora e os descritores aparecem na tela
+  # como uma disciplina só (o nome da área), e o registro pode estar gravado em qualquer uma delas
+  def self.ids_with_grouped_area(discipline_ids)
+    grouped_knowledge_area_ids = joins(:knowledge_area)
+                                 .where(id: discipline_ids, knowledge_areas: { group_descriptors: true })
+                                 .select(:knowledge_area_id)
+
+    where(id: discipline_ids)
+      .or(where(knowledge_area_id: grouped_knowledge_area_ids))
+      .pluck(:id)
   end
 
   private

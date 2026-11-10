@@ -104,7 +104,7 @@ Todas observadas nos relatórios daqui, não deduzidas.
 
 **Texto que ocupa a célula quase inteira quebra diferente do Prawn.** A célula de tabela do Prawn soma 1pt de tolerância à largura útil antes de quebrar o texto (`FPTolerance` do prawn-table) e aplica o ajuste de espaço entre pares de letras da Helvetica. O pluto desenha a borda do lado de dentro da célula e não aplica esse ajuste. Um nome que no Prawn cabe numa linha quebra no pluto, e a linha da tabela fica mais alta que a do relatório migrado. Na migração de relatório com texto quebrando em célula, calibre o espaçamento lateral para igualar o início do texto e essa largura útil, medindo as bordas nos dois PDFs: no Prawn a borda é um traço centrado na posição da coluna, no pluto uma área preenchida.
 
-**O pluto não converte JPEG CMYK.** A imagem sai com as cores trocadas, sem erro nem aviso; o chrome converte e mascara o problema. `EntityConfiguration#logo_base64_data_uri` repassa os bytes originais do brasão, sem normalizar o colorspace, e o `EntityLogoUploader` aceita JPEG — um brasão CMYK sai errado no pluto. É lacuna conhecida, a corrigir em `EntityConfiguration#fetch_logo_data` (normalizar para sRGB; o `mini_magick` já está no `Gemfile.lock`).
+**O pluto não converte JPEG CMYK.** A imagem sai com as cores trocadas, sem erro nem aviso; o chrome converte e mascara o problema. O `EntityLogoUploader` grava a versão `pdf` do brasão em PNG sRGB, e é ela que `EntityConfiguration#logo_base64_data_uri` entrega. Brasão gravado antes dessa versão existir ainda sai com os bytes originais, e um JPEG CMYK nesse caso sai errado até ser reprocessado com `rake entity_logo:optimize`.
 
 ## Conferir o motor de um PDF
 

@@ -1,4 +1,4 @@
-require 'spec_helper'
+require 'rails_helper'
 
 RSpec.describe TransferNotesController, type: :controller do
   let(:entity) { Entity.find_by(domain: 'test.host') }
@@ -55,6 +55,238 @@ RSpec.describe TransferNotesController, type: :controller do
       expect(controller).to receive(:authorize).with(TransferNote, :index?).and_return(true)
 
       existing_request(transfer_note.student_id)
+    end
+  end
+
+  # current_notes cria a nota do aluno na avaliação da turma, a partir da turma e do aluno
+  # enviados na requisição
+  describe '#current_notes authorization' do
+    let(:transfer_note) { create(:transfer_note, :with_teacher_discipline_classroom) }
+    let(:steps) { transfer_note.classroom.calendar.classroom_steps }
+
+    let!(:avaliation) do
+      create(
+        :avaliation,
+        classroom: transfer_note.classroom,
+        discipline: transfer_note.discipline,
+        teacher_id: transfer_note.teacher_id,
+        test_date: Date.current
+      )
+    end
+
+    def teacher_user(teacher_record)
+      create(:user, :with_user_role_teacher, admin: false, teacher: teacher_record).tap do |created_user|
+        create(
+          :role_permission,
+          role: created_user.current_user_role.role,
+          feature: 'transfer_notes',
+          permission: Permissions::READ
+        )
+      end
+    end
+
+    def request_current_notes(teacher_record)
+      allow(controller).to receive(:require_current_classroom).and_return(true)
+      allow(controller).to receive(:require_current_teacher).and_return(true)
+      allow(controller).to receive(:current_teacher).and_return(teacher_record)
+      allow(controller).to receive(:current_teacher_id).and_return(teacher_record.id)
+
+      get :current_notes, params: {
+        locale: 'pt-BR',
+        classroom_id: transfer_note.classroom_id,
+        discipline_id: transfer_note.discipline_id,
+        student_id: transfer_note.student_id,
+        step_id: steps.last.id,
+        recorded_at: Date.current,
+        format: :json
+      }
+    end
+
+    context 'when the current teacher is linked to the classroom' do
+      it 'returns the notes of the student' do
+        sign_in(teacher_user(transfer_note.teacher))
+
+        request_current_notes(transfer_note.teacher)
+
+        expect(response).to have_http_status(:ok)
+        expect(DailyNote.count).to eq(1)
+      end
+    end
+
+    context 'when the current teacher has no link to the classroom' do
+      it 'denies the request and writes nothing' do
+        other_teacher = create(:teacher)
+        sign_in(teacher_user(other_teacher))
+
+        expect { request_current_notes(other_teacher) }.not_to change(DailyNote, :count)
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+      end
+    end
+
+    context 'when the role has no permission on transfer notes' do
+      it 'denies the request even for a teacher linked to the classroom' do
+        sign_in(create(:user, :with_user_role_teacher, admin: false, teacher: transfer_note.teacher))
+
+        request_current_notes(transfer_note.teacher)
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.default'))
+      end
+    end
+  end
+
+  # A nota de transferência vem pelo id da requisição: sem o alcance da turma, o id trocado
+  # edita, apaga e lê nota de turma de outro professor
+  describe 'classroom reach of the transfer note' do
+    let!(:transfer_note) { create(:transfer_note, :with_teacher_discipline_classroom) }
+
+    before do
+      allow(controller).to receive(:require_current_classroom).and_return(true)
+      allow(controller).to receive(:require_current_teacher).and_return(true)
+      allow(controller).to receive(:require_allow_to_modify_prev_years).and_return(true)
+    end
+
+    def teacher_user(teacher_record)
+      create(
+        :user,
+        :with_user_role_teacher,
+        admin: false,
+        teacher: teacher_record,
+        current_unity_id: transfer_note.classroom.unity_id,
+        current_school_year: transfer_note.classroom.year,
+        current_classroom_id: transfer_note.classroom_id,
+        current_discipline_id: transfer_note.discipline_id
+      ).tap do |created_user|
+        create(
+          :role_permission,
+          role: created_user.user_roles.first.role,
+          feature: 'transfer_notes',
+          permission: Permissions::CHANGE
+        )
+      end
+    end
+
+    def sign_in_teacher(teacher_record)
+      allow(controller).to receive(:current_teacher).and_return(teacher_record)
+      allow(controller).to receive(:current_teacher_id).and_return(teacher_record.id)
+
+      sign_in(teacher_user(teacher_record))
+    end
+
+    context 'when the current teacher has no link to the classroom' do
+      let(:teacher_without_link) { create(:teacher) }
+
+      before { sign_in_teacher(teacher_without_link) }
+
+      it 'denies reading the note' do
+        get :edit, params: { locale: 'pt-BR', id: transfer_note.id }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+      end
+
+      it 'denies the history of the note' do
+        get :history, params: { locale: 'pt-BR', id: transfer_note.id }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+      end
+
+      it 'denies the update and keeps the note of the student' do
+        daily_note_student = transfer_note.daily_note_students.first
+
+        put :update, params: {
+          locale: 'pt-BR',
+          id: transfer_note.id,
+          transfer_note: {
+            daily_note_students_attributes: { '0' => { id: daily_note_student.id, note: '9' } }
+          }
+        }
+
+        expect(daily_note_student.reload.note).to eq(5)
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+      end
+
+      it 'denies the destruction of the note' do
+        note_id = transfer_note.id
+
+        expect do
+          delete :destroy, params: { locale: 'pt-BR', id: note_id }
+        end.not_to change(TransferNote, :count)
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
+      end
+    end
+
+    context 'when the current teacher is linked to the classroom' do
+      before { sign_in_teacher(transfer_note.teacher) }
+
+      it 'returns the history of the note' do
+        get :history, params: { locale: 'pt-BR', id: transfer_note.id }
+
+        expect(response).to have_http_status(:ok)
+      end
+    end
+  end
+
+  describe '#current_notes' do
+    let(:user) { create(:user, :with_user_role_administrator) }
+    let!(:transfer_note) { create(:transfer_note, :with_teacher_discipline_classroom) }
+    let(:other_classroom) { create(:classroom, :with_classroom_semester_steps) }
+
+    before do
+      sign_in(user)
+      allow(controller).to receive(:require_current_classroom).and_return(true)
+      allow(controller).to receive(:require_current_teacher).and_return(true)
+      allow(controller).to receive(:authorize).and_return(true)
+    end
+
+    context 'when the step does not belong to the classroom calendar' do
+      it 'returns unprocessable entity with a message' do
+        get :current_notes, params: {
+          locale: 'pt-BR',
+          classroom_id: transfer_note.classroom_id,
+          discipline_id: transfer_note.discipline_id,
+          step_id: other_classroom.calendar.classroom_steps.first.id,
+          student_id: transfer_note.student_id,
+          recorded_at: Date.current,
+          format: :json
+        }
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(JSON.parse(response.body)['error']).to eq(
+          I18n.t('errors.general.step_not_in_classroom_calendar')
+        )
+      end
+    end
+  end
+
+  describe '#edit' do
+    let(:user) { create(:user, :with_user_role_administrator) }
+    let!(:transfer_note) { create(:transfer_note, :with_teacher_discipline_classroom) }
+    let(:profile_classroom) { create(:classroom, :with_classroom_semester_steps) }
+
+    before do
+      sign_in(user)
+      allow(controller).to receive(:current_user_classroom).and_return(profile_classroom)
+      allow(controller).to receive(:require_current_classroom).and_return(true)
+      allow(controller).to receive(:require_current_teacher).and_return(true)
+      allow(controller).to receive(:authorize).and_return(true)
+    end
+
+    context 'when the note belongs to a classroom other than the profile one' do
+      it 'loads the step from the classroom of the note' do
+        get :edit, params: { id: transfer_note.id, locale: 'pt-BR' }
+
+        expect(response).to have_http_status(:ok)
+        expect(assigns(:transfer_note).step_id).to eq(
+          transfer_note.classroom.calendar.classroom_steps.first.id
+        )
+      end
     end
   end
 end

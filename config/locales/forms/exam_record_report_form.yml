@@ -14,3 +14,9 @@ pt-BR:
           attributes:
             daily_notes:
               must_have_daily_notes: "Nenhum resultado foi encontrado para os dados informados"
+            discipline_id:
+              not_taught_by_teacher: "não é lecionada pelo professor do perfil nesta turma"
+            school_calendar_step_id:
+              not_belongs_to_classroom_calendar: "não pertence ao calendário da turma selecionada"
+            school_calendar_classroom_step_id:
+              not_belongs_to_classroom_calendar: "não pertence ao calendário da turma selecionada"

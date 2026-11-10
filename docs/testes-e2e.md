@@ -130,6 +130,8 @@ test.describe('Nome da funcionalidade', () => {
 - **Esperas**: use `await expect(locator).toBeVisible()` em vez de `waitForTimeout`
 - **Foco**: se o teste envia teclas, garanta que o elemento correto está focado com `await expect(locator).toBeFocused()`
 - **Isolamento**: cada teste deve ser independente — não dependa do estado de testes anteriores
+- **Perfil do usuário**: o `storageState` é de um usuário só, e o perfil dele é coluna de `users`, não de sessão.
+  Spec que troca o perfil (unidade, ano, turma, professor, disciplina) precisa ler o perfil que encontrou no começo e devolvê-lo no `afterAll`, rodar isolado (`npx playwright test <arquivo>`) e nunca junto de outro spec que também troque o perfil: dois arquivos assim, em workers diferentes, atropelam o perfil um do outro
 - **Idioma**: descreva os testes em português (consistente com o projeto), mas escreva código em inglês
 
 ### 3. Dicas de debug
@@ -150,7 +152,8 @@ await page.pause(); // adicione no teste
 O arquivo `playwright.config.js` define:
 
 - **testDir**: `./spec/e2e` — diretório dos testes
-- **timeout**: 30s por teste
+- **timeout**: 60s por teste (o setup de autenticação tem teto próprio de 90s, definido em `auth.setup.js`)
+- **workers**: 2 navegadores em paralelo
 - **retries**: 1 retry em caso de falha
 - **screenshot**: captura automática em falhas
 - **trace**: captura de trace no primeiro retry
@@ -173,6 +176,9 @@ A aplicação pode estar lenta para responder. Verifique se o Docker está rodan
 curl -s -o /dev/null -w "%{http_code}" http://entity.localhost:3000
 # Deve retornar 200 ou 302
 ```
+
+O setup de autenticação tem teto próprio: 90s para o teste inteiro e até 60s de espera pelo menu lateral depois do clique em Acessar, dentro desses 90s (um `goto` inicial lento encurta essa espera).
+Se o app responde ao `curl` acima e o teto ainda estoura, a causa costuma ser credencial inválida ou app indisponível, não a lentidão da primeira requisição.
 
 ### Mini-profiler interceptando cliques
 

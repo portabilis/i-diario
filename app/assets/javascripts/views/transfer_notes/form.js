@@ -153,8 +153,8 @@ $(function () {
     }
   };
 
-  function handlefetchStudentOldNotesError() {
-    flashMessages.error('Ocorreu um erro ao buscar as notas do aluno na turma anterior.');
+  function handlefetchStudentOldNotesError(xhr) {
+    flashMessages.error((xhr.responseJSON && xhr.responseJSON.error) || 'Ocorreu um erro ao buscar as notas do aluno na turma anterior.');
   };
 
   function fetchStudentCurrentNotes() {
@@ -195,8 +195,8 @@ $(function () {
     }
   };
 
-  function handlefetchStudentCurrentNotesError() {
-    flashMessages.error('Ocorreu um erro ao buscar as notas do aluno na turma atual.');
+  function handlefetchStudentCurrentNotesError(xhr) {
+    flashMessages.error((xhr.responseJSON && xhr.responseJSON.error) || 'Ocorreu um erro ao buscar as notas do aluno na turma atual.');
   };
 
   function removeStudentOldNotes() {

@@ -1,5 +1,9 @@
 class OldStepsConceptualValuesController < ApplicationController
+  include ClassroomReach
+
   respond_to :json
+
+  before_action :authorize_conceptual_values_reading
 
   def index
     classroom = Classroom.find(params[:classroom_id])
@@ -12,6 +16,11 @@ class OldStepsConceptualValuesController < ApplicationController
   end
 
   private
+
+  def authorize_conceptual_values_reading
+    authorize(ConceptualExam)
+    authorize_classroom_reach(params[:classroom_id])
+  end
 
   def log_unreachable_step(classroom, student)
     Rails.logger.warn(

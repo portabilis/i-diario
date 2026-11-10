@@ -16,6 +16,6 @@ class SchoolTermTypeStep < ApplicationRecord
     elements = undiscarded.where(school_term_type_id: school_term_type_ids).map { |step|
       { id: step.id, name: step.to_s, text: step.to_s }
     }
-    elements.insert(0, id: 'empty', name: '<option></option>', text: '')
+    elements.insert(0, id: Select2Input::EMPTY_ELEMENT_ID, name: '<option></option>', text: '')
   end
 end

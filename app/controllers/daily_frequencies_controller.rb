@@ -1,4 +1,7 @@
 class DailyFrequenciesController < ApplicationController
+  include ClassroomReach
+  include MissingAbsenceJustificationHandling
+
   before_action :require_current_classroom
   before_action :require_teacher
   before_action :set_number_of_classes, only: [:new, :form, :create, :edit_multiple]
@@ -184,6 +187,10 @@ class DailyFrequenciesController < ApplicationController
   end
 
   def create_or_update_multiple
+    authorize DailyFrequency
+    authorize_classroom_reach(daily_frequency_params[:classroom_id])
+    students_without_absence_justification = []
+
     begin
       daily_frequency_record = nil
       daily_frequency_attributes = daily_frequency_params
@@ -254,6 +261,10 @@ class DailyFrequenciesController < ApplicationController
             daily_frequency_attributes
           )
 
+          students_without_absence_justification |= remove_missing_absence_justifications(
+            daily_frequency_students_params
+          )
+
           daily_frequency_record.assign_attributes(daily_frequency_students_params)
 
           daily_frequency_record.save!
@@ -267,6 +278,11 @@ class DailyFrequenciesController < ApplicationController
     end
 
     flash[:success] = t('.daily_frequency_success')
+
+    warn_students_without_absence_justification(
+      students_without_absence_justification,
+      daily_frequency_record.classroom_id
+    )
 
     UniqueDailyFrequencyStudentsCreator.call_worker(
       current_entity.id,
@@ -304,31 +320,35 @@ class DailyFrequenciesController < ApplicationController
 
     if @daily_frequencies.any?
       authorize @daily_frequencies.first
+      authorize_each_classroom_reach(@daily_frequencies)
 
       classroom_dates = @daily_frequencies.map { |daily_frequency|
         [daily_frequency.classroom_id, daily_frequency.frequency_date]
       }.uniq
 
-      @daily_frequencies.each(&:destroy)
+      # Fora da janela de lançamento da etapa o model interrompe o destroy; nada foi apagado, então
+      # não há consolidado a refazer nem reenvio a forçar. O erro de validação segue no registro e
+      # o responder o transforma no alerta da tela.
+      if @daily_frequencies.map(&:destroy).all?
+        classroom_dates.each do |classroom_id, frequency_date|
+          UniqueDailyFrequencyStudentsCreator.call_worker(
+            current_entity.id,
+            classroom_id,
+            frequency_date,
+            current_teacher_id
+          )
+        end
 
-      classroom_dates.each do |classroom_id, frequency_date|
-        UniqueDailyFrequencyStudentsCreator.call_worker(
-          current_entity.id,
-          classroom_id,
-          frequency_date,
-          current_teacher_id
-        )
-      end
-
-      # Registro excluído não é visto pelo filtro incremental (updated_at); força o reenvio da turma.
-      classroom_dates.group_by(&:first).each do |classroom_id, dates|
-        AutomaticAbsencePostingEnqueuer.call(
-          entity_id: current_entity.id,
-          classroom_id: classroom_id,
-          frequency_dates: dates.map(&:last),
-          teacher_id: current_teacher_id,
-          force_posting: true
-        )
+        # Registro excluído não é visto pelo filtro incremental (updated_at); força o reenvio da turma.
+        classroom_dates.group_by(&:first).each do |classroom_id, dates|
+          AutomaticAbsencePostingEnqueuer.call(
+            entity_id: current_entity.id,
+            classroom_id: classroom_id,
+            frequency_dates: dates.map(&:last),
+            teacher_id: current_teacher_id,
+            force_posting: true
+          )
+        end
       end
 
       respond_with @daily_frequencies.first, location: new_daily_frequency_path
@@ -343,12 +363,16 @@ class DailyFrequenciesController < ApplicationController
     @daily_frequency = DailyFrequency.find(params[:id])
 
     authorize @daily_frequency
+    authorize_classroom_reach(@daily_frequency.classroom_id)
 
     respond_with @daily_frequency
   end
 
   def history_multiple
     @daily_frequencies = DailyFrequency.where(id: params[:daily_frequencies_ids])
+
+    authorize(DailyFrequency, :history?)
+    authorize_each_classroom_reach(@daily_frequencies)
 
     respond_with @daily_frequencies
   end
@@ -625,5 +649,19 @@ class DailyFrequenciesController < ApplicationController
         daily_frequency_student[:absence_justification_student_id] = existing_justifications[student_id]
       end
     end
+  end
+
+  def remove_missing_absence_justifications(daily_frequency_students_params)
+    students_attributes = daily_frequency_students_params[:students_attributes].values
+    missing_ids = missing_absence_justification_student_ids(
+      students_attributes.map { |attributes| attributes[:absence_justification_student_id] }
+    )
+
+    missing_attributes = students_attributes.select do |attributes|
+      missing_ids.include?(attributes[:absence_justification_student_id].to_i)
+    end
+    missing_attributes.each { |attributes| attributes[:absence_justification_student_id] = nil }
+
+    missing_attributes.map { |attributes| attributes[:student_id].to_i }
   end
 end
