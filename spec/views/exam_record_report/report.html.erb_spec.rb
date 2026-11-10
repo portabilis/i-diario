@@ -72,6 +72,24 @@ RSpec.describe 'exam_record_report/report', type: :view do
     expect(rendered.scan('<div class="page">').size).to eq(2)
   end
 
+  it 'leaves the logo cell empty when the entity has no logo' do
+    expect(rendered).not_to include('class="logo-image"')
+    expect(rendered).not_to include('background-image')
+  end
+
+  context 'when the entity has a logo and the report header is printed on every page' do
+    let(:logo_data_uri) { 'data:image/png;base64,iVBORw0KGgo=' }
+    let(:second_page) { first_page.merge(number: 'Página 2 de 2') }
+    let(:report_data) { super().deep_merge(header: { logo_data_uri: logo_data_uri }) }
+
+    it 'declares the logo once in the stylesheet and references it on every page' do
+      expect(rendered.scan(logo_data_uri).size).to eq(1)
+      expect(rendered).to include(%(background-image: url("#{logo_data_uri}")))
+      expect(rendered.scan('<div class="logo-image"></div>').size).to eq(2)
+      expect(rendered).not_to include('<img')
+    end
+  end
+
   context 'when the report has the lowest note recovery, a social name and a student in dependence' do
     let(:first_page) do
       super().merge(

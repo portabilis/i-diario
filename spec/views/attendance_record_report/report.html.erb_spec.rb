@@ -62,6 +62,18 @@ RSpec.describe 'attendance_record_report/report', type: :view do
     expect(rendered.scan('class="legend"').size).to eq(1)
   end
 
+  context 'when the entity has a logo and the report header is printed on every page' do
+    let(:logo_data_uri) { 'data:image/png;base64,iVBORw0KGgo=' }
+    let(:events_page) { super().merge(show_report_header: true) }
+    let(:report_data) { super().deep_merge(header: { logo_data_uri: logo_data_uri }) }
+
+    it 'declares the logo once in the stylesheet and references it on every page' do
+      expect(rendered.scan(logo_data_uri).size).to eq(1)
+      expect(rendered.scan('<div class="logo-image"></div>').size).to eq(2)
+      expect(rendered).not_to include('<img')
+    end
+  end
+
   it 'prints the student row with its cells, absences, frequency percentage and the classes given' do
     expect(rendered).to include('Ana')
     expect(rendered).to include('<td>.</td><td>F</td>')
