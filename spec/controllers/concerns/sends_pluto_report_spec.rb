@@ -60,6 +60,31 @@ RSpec.describe SendsPlutoReport, type: :model do
     end
   end
 
+  context 'when the report service answers success with an error message instead of a PDF' do
+    let(:service_response) do
+      instance_double(RestClient::Response, body: 'Internal server error.', code: 200,
+                                            headers: { content_type: 'text/plain' })
+    end
+
+    before do
+      allow(ReportGenerator).to receive(:call).and_return(service_response)
+    end
+
+    it 'notifies with the response and the report context, warns the user and does not publish' do
+      result = report_controller.send_pluto_report('relatorio', layout: 'report_landscape',
+                                                                error_context: error_context)
+
+      expect(result).to eq(false)
+      expect(Honeybadger).to have_received(:notify).with(
+        an_instance_of(SendsPlutoReport::InvalidReportResponse)
+          .and(having_attributes(message: 'status 200, text/plain: Internal server error.')),
+        context: error_context
+      )
+      expect(report_controller.flash.now[:alert]).to eq(I18n.t('errors.general.report_generation_failed'))
+      expect(report_controller.sent).to be_nil
+    end
+  end
+
   [
     RestClient::Exceptions::OpenTimeout,
     RestClient::Exceptions::ReadTimeout,
