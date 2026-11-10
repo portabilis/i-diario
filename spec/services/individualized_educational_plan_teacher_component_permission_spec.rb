@@ -119,19 +119,50 @@ RSpec.describe IndividualizedEducationalPlanTeacherComponentPermission, type: :s
       expect(scope.touched_lines_authorized?).to eq(false)
     end
 
+    # Edição só de habilidades (skills_touched?)
+    it 'blocks adding a skill to another component line' do
+      line = create(:iep_curricular_planning, iep: plan, discipline: other_discipline, long_term_goal: 'De outro')
+      plan.reload
+      plan.iep_curricular_plannings.detect { |r| r.id == line.id }.iep_planned_skills.build(description: 'Invadida')
+
+      expect(scope.touched_lines_authorized?).to eq(false)
+    end
+
+    it 'blocks classifying a skill of another component section 5 line' do
+      line = create(:iep_periodic_evaluation, iep: plan, discipline: other_discipline, period_report: 'De outro')
+      skill = create(:iep_skill_evaluation, iep_periodic_evaluation: line, status: nil)
+      plan.reload
+      plan.iep_periodic_evaluations.detect { |r| r.id == line.id }
+          .iep_skill_evaluations.detect { |s| s.id == skill.id }.status = IepSkillStatuses::ACQUIRED
+
+      expect(scope.touched_lines_authorized?).to eq(false)
+    end
+
+    it 'allows adding and classifying skills in the own lines' do
+      planning = create(:iep_curricular_planning, iep: plan, discipline: own_discipline, long_term_goal: 'Minha')
+      evaluation = create(:iep_periodic_evaluation, iep: plan, discipline: own_discipline, period_report: 'Minha')
+      skill = create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation, status: nil)
+      plan.reload
+      plan.iep_curricular_plannings.detect { |r| r.id == planning.id }.iep_planned_skills.build(description: 'Nova')
+      plan.iep_periodic_evaluations.detect { |r| r.id == evaluation.id }
+          .iep_skill_evaluations.detect { |s| s.id == skill.id }.status = IepSkillStatuses::ACQUIRED
+
+      expect(scope.touched_lines_authorized?).to eq(true)
+    end
+
     # Seção 5 (avaliações periódicas)
     it 'checks section 5 (periodic evaluations) lines too' do
-      line = create(:iep_periodic_evaluation, iep: plan, discipline: other_discipline, acquired_skills: 'De outro')
+      line = create(:iep_periodic_evaluation, iep: plan, discipline: other_discipline, period_report: 'De outro')
       plan.reload
-      plan.iep_periodic_evaluations.detect { |r| r.id == line.id }.acquired_skills = 'Invadido'
+      plan.iep_periodic_evaluations.detect { |r| r.id == line.id }.period_report = 'Invadido'
 
       expect(scope.touched_lines_authorized?).to eq(false)
     end
 
     it 'allows changing the own section 5 line' do
-      line = create(:iep_periodic_evaluation, iep: plan, discipline: own_discipline, acquired_skills: 'Minha')
+      line = create(:iep_periodic_evaluation, iep: plan, discipline: own_discipline, period_report: 'Minha')
       plan.reload
-      plan.iep_periodic_evaluations.detect { |r| r.id == line.id }.acquired_skills = 'Atualizada'
+      plan.iep_periodic_evaluations.detect { |r| r.id == line.id }.period_report = 'Atualizada'
 
       expect(scope.touched_lines_authorized?).to eq(true)
     end

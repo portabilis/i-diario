@@ -1,22 +1,17 @@
+<%# Linha da seção 5 (avaliação periódica) de um componente: tabela de habilidades com a
+    situação de cada uma, o planejamento da mesma revisão como referência e os textos.
+    Locals: f, hidden (opcional), view_only (opcional) %>
 <% view_only = local_assigns[:view_only] %>
 <div class="iep-component-panel nested-fields" data-key="<%= f.index %>"
      <%= 'style="display:none;"'.html_safe if local_assigns[:hidden] %>>
   <%= render 'component_fields_header', f: f, view_only: view_only %>
 
-  <div class="row textarea">
-    <div class="col col-sm-6">
-      <%= f.input :acquired_skills, label: t('.acquired_skills'), input_html: { rows: 3, class: 'form-control', readonly: view_only } %>
-    </div>
-    <div class="col col-sm-6">
-      <%= f.input :in_progress_skills, label: t('.in_progress_skills'), input_html: { rows: 3, class: 'form-control', readonly: view_only } %>
-    </div>
-  </div>
+  <%= render 'skill_evaluations', f: f, view_only: view_only %>
+
+  <%= render 'planning_reference', planning: f.object.planning, dom_key: f.index %>
 
   <div class="row textarea">
-    <div class="col col-sm-6">
-      <%= f.input :not_acquired_skills, label: t('.not_acquired_skills'), input_html: { rows: 3, class: 'form-control', readonly: view_only } %>
-    </div>
-    <div class="col col-sm-6">
+    <div class="col col-sm-12">
       <%= f.input :period_report, label: t('.period_report'), input_html: { rows: 3, class: 'form-control', readonly: view_only } %>
     </div>
   </div>

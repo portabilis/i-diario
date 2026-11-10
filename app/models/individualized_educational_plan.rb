@@ -18,8 +18,10 @@ class IndividualizedEducationalPlan < ApplicationRecord
   # Ordem importa: o Rails destrói as associações na ordem de declaração das has_many.
   # Planejamentos/avaliações vêm ANTES de iep_review_dates para saírem primeiro — assim a
   # revisão é destruída sem filhos apontando pra ela (evita erro de FK e o guard da revisão).
-  has_many :iep_curricular_plannings, dependent: :destroy
-  has_many :iep_periodic_evaluations, dependent: :destroy
+  # inverse_of: a linha enxerga o plano em memória (IepPeriodicEvaluation#planning lê as linhas
+  # da seção 4 pelo plano, inclusive as ainda não salvas do formulário).
+  has_many :iep_curricular_plannings, dependent: :destroy, inverse_of: :iep
+  has_many :iep_periodic_evaluations, dependent: :destroy, inverse_of: :iep
   has_many :iep_review_dates, dependent: :destroy
 
   # Ordem de cadastro: é a ordem exibida no formulário, no PDF e na versão publicada.
@@ -50,8 +52,9 @@ class IndividualizedEducationalPlan < ApplicationRecord
   accepts_nested_attributes_for :iep_periodic_evaluations, allow_destroy: true,
     reject_if: ->(attrs) { attrs['id'].blank? && IepPeriodicEvaluation.new(attrs.except('id', '_destroy')).empty_content? }
 
-  # Remove no save a linha já salva que foi esvaziada no formulário. Em before_validation
-  # para rodar antes da validação abaixo, que precisa enxergar a linha já marcada como removida.
+  # Remove no save a linha esvaziada no formulário: a já salva é apagada e a nova (como a linha
+  # da seção 5 espelhada da seção 4 só para exibição) não é gravada. Em before_validation para
+  # rodar antes da validação abaixo, que precisa enxergar a linha já marcada como removida.
   # Fica de fora do arquivamento: ali o save grava só discarded_at, e a poda apagaria de vez a
   # linha de seção que o arquivamento existe para preservar.
   before_validation :prune_empty_section_lines, unless: :discarded_at_changed?
@@ -157,7 +160,7 @@ class IndividualizedEducationalPlan < ApplicationRecord
 
   def prune_empty_section_lines
     (iep_curricular_plannings + iep_periodic_evaluations).each do |line|
-      line.mark_for_destruction if line.persisted? && !line.marked_for_destruction? && line.empty_content?
+      line.mark_for_destruction if !line.marked_for_destruction? && line.empty_content?
     end
   end
 

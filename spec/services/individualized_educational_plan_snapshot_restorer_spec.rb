@@ -35,14 +35,24 @@ RSpec.describe IndividualizedEducationalPlanSnapshotRestorer, type: :service do
       'curricular_plannings' => [
         { 'review_number' => 1, 'review_date' => '2026-04-01',
           'component_type' => 'discipline', 'component_name' => 'Portugues',
-          'long_term_goal' => 'Meta de longo prazo',
+          'long_term_goal' => 'Meta de longo prazo', 'stage_objectives' => 'Objetivos da etapa',
+          'skills' => [{ 'iep_planned_skill_id' => 71, 'description' => 'Ler palavras' },
+                       { 'iep_planned_skill_id' => 72, 'description' => 'Escrever o nome' }],
           'instructional_accommodations' => ['Tempo extra'],
           'environmental_accommodations' => [], 'assessment_accommodations' => [] }
       ],
       'periodic_evaluations' => [
         { 'review_number' => 2, 'review_date' => '2026-08-01',
           'component_type' => 'knowledge_area', 'component_name' => 'Linguagem',
-          'acquired_skills' => 'Habilidades adquiridas' }
+          'acquired_skills' => "Habilidades adquiridas\nOutra adquirida", 'in_progress_skills' => 'Em processo' },
+        { 'review_number' => 1, 'review_date' => '2026-04-01',
+          'component_type' => 'discipline', 'component_name' => 'Portugues',
+          'skills' => [{ 'iep_skill_evaluation_id' => 91, 'iep_planned_skill_id' => 71, 'description' => 'Ler palavras',
+                         'status' => 'acquired', 'from_planning' => true },
+                       { 'iep_skill_evaluation_id' => 92, 'iep_planned_skill_id' => 70, 'description' => 'Removida',
+                         'status' => 'in_progress', 'from_planning' => true },
+                       { 'iep_skill_evaluation_id' => 93, 'iep_planned_skill_id' => nil, 'description' => 'Extra',
+                         'status' => nil, 'from_planning' => false }] }
       ],
       'final_evaluation' => { 'annual_report' => 'Relatorio anual' }
     }
@@ -173,6 +183,60 @@ RSpec.describe IndividualizedEducationalPlanSnapshotRestorer, type: :service do
       broken['curricular_plannings'].first['review_number'] = 9 # não existe entre as review_dates
 
       expect { described_class.restore(broken) }.to raise_error(described_class::InvalidSnapshot)
+    end
+  end
+
+  describe 'skills of sections 4 and 5' do
+    it 'restores the planned skills of a section 4 line in order, readonly and with synthetic ids' do
+      skills = result.plan.iep_curricular_plannings.first.iep_planned_skills
+
+      expect(skills.map { |skill| [skill.description, skill.position] }).to eq([['Ler palavras', 1], ['Escrever o nome', 2]])
+      expect(skills).to all(be_readonly)
+      expect(skills.map(&:id)).to all(be_negative)
+    end
+
+    it 'links a section 5 skill to the restored section 4 skill by the frozen id, and unlinks the removed one' do
+      plan = result.plan
+      planning = plan.iep_curricular_plannings.first
+      evaluation = plan.iep_periodic_evaluations.detect { |line| line.discipline.present? }
+      skills = evaluation.iep_skill_evaluations
+
+      expect(skills.map { |skill| [skill.description, skill.status, skill.from_planning] })
+        .to eq([['Ler palavras', 'acquired', true], ['Removida', 'in_progress', true], ['Extra', nil, false]])
+      expect(skills.first.iep_planned_skill_id).to eq(planning.iep_planned_skills.first.id)
+      expect(skills.second).to be_unlinked
+      expect(skills.third).not_to be_unlinked
+      expect(skills).to all(be_readonly)
+    end
+
+    # A disciplina da seção 5 é o MESMO stand-in da seção 4: é o que deixa a avaliação achar o
+    # planejamento par (bloco de referência) na versão publicada.
+    it 'pairs the section 5 line with the section 4 line of the same frozen component' do
+      plan = result.plan
+      evaluation = plan.iep_periodic_evaluations.detect { |line| line.discipline.present? }
+
+      expect(evaluation.discipline).to equal(plan.iep_curricular_plannings.first.discipline)
+      expect(evaluation.planning).to equal(plan.iep_curricular_plannings.first)
+      expect(evaluation.planning.stage_objectives).to eq('Objetivos da etapa')
+    end
+
+    # Versão publicada antes da lista: os textos viram habilidades com a situação da coluna.
+    it 'converts the skill texts of an older snapshot into skill evaluations' do
+      evaluation = result.plan.iep_periodic_evaluations.detect { |line| line.knowledge_area.present? }
+
+      expect(evaluation.iep_skill_evaluations.map { |skill| [skill.description, skill.status, skill.from_planning] })
+        .to eq([['Habilidades adquiridas', 'acquired', false], ['Outra adquirida', 'acquired', false],
+                ['Em processo', 'in_progress', false]])
+      expect(evaluation.planning).to be_nil
+    end
+
+    it 'converts the skills text of an older section 4 snapshot into planned skills' do
+      content['curricular_plannings'].first.delete('skills')
+      content['curricular_plannings'].first['skills_to_develop'] = "Uma\nDuas"
+
+      skills = described_class.restore(content).plan.iep_curricular_plannings.first.iep_planned_skills
+
+      expect(skills.map(&:description)).to eq(%w[Uma Duas])
     end
   end
 end

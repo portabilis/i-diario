@@ -171,4 +171,66 @@ RSpec.describe 'individualized_educational_plans/_pdf_content', type: :view do
   def pdf_layout
     Rails.root.join('app/views/layouts/pdf_individualized_educational_plan.html.erb').read
   end
+
+  describe 'skills of sections 4 and 5' do
+    def section_text(presenter, number)
+      render partial: 'individualized_educational_plans/pdf_content', locals: { presenter: presenter }
+      rendered.split("#{number}. ")[1].split('<table>').first
+    end
+
+    let(:review) { { 'review_number' => 1, 'review_date' => '2026-03-01', 'component_name' => 'Ciências' } }
+
+    it 'prints the planned skills as a list between the objectives and the methodologies' do
+      presenter = IndividualizedEducationalPlanReportPresenter.from_snapshot(
+        'curricular_plannings' => [review.merge(
+          'stage_objectives' => 'OBJETIVOS', 'methodologies' => 'METODOLOGIAS',
+          'skills' => [{ 'iep_planned_skill_id' => 1, 'description' => 'HAB-UM' },
+                       { 'iep_planned_skill_id' => 2, 'description' => 'HAB-DOIS' }]
+        )]
+      )
+
+      section = section_text(presenter, 4)
+      positions = %w[OBJETIVOS HAB-UM HAB-DOIS METODOLOGIAS].map { |token| section.index(token) }
+
+      expect(positions).to all(be_an(Integer))
+      expect(positions).to eq(positions.sort)
+      expect(Nokogiri::HTML.fragment(section).css('ul li').map(&:text)).to eq(%w[HAB-UM HAB-DOIS])
+    end
+
+    it 'groups the evaluated skills by status, in order, before the report, skipping empty groups' do
+      presenter = IndividualizedEducationalPlanReportPresenter.from_snapshot(
+        'periodic_evaluations' => [review.merge(
+          'period_report' => 'PARECER',
+          'skills' => [{ 'description' => 'PENDENTE', 'status' => nil, 'from_planning' => true },
+                       { 'description' => 'NAO-ADQ', 'status' => 'not_acquired', 'from_planning' => false },
+                       { 'description' => 'ADQ', 'status' => 'acquired', 'from_planning' => true }]
+        )]
+      )
+
+      section = section_text(presenter, 5)
+      labels = Nokogiri::HTML.fragment(section).css('.field-label').map(&:text)
+
+      expect(labels).to eq(['Habilidades / aprendizados adquiridos', 'Habilidades não adquiridas',
+                            'Habilidades pendentes de classificação', 'Parecer descritivo do período'])
+      positions = %w[ADQ NAO-ADQ PENDENTE PARECER].map { |token| section.index(token) }
+      expect(positions).to eq(positions.sort)
+    end
+
+    # Versão publicada antes da lista: os textos saem como lista sob o mesmo rótulo.
+    it 'prints the skill texts of an older snapshot as lists under the same labels' do
+      presenter = IndividualizedEducationalPlanReportPresenter.from_snapshot(
+        'curricular_plannings' => [review.merge('skills_to_develop' => "Uma\nDuas")],
+        'periodic_evaluations' => [review.merge('in_progress_skills' => "Em processo A\nEm processo B")]
+      )
+
+      section4 = section_text(presenter, 4)
+      section5 = section_text(presenter, 5)
+
+      expect(Nokogiri::HTML.fragment(section4).css('ul li').map(&:text)).to eq(%w[Uma Duas])
+      expect(section4).to include('Habilidades a desenvolver')
+      expect(Nokogiri::HTML.fragment(section5).css('ul li').map(&:text)).to eq(['Em processo A', 'Em processo B'])
+      expect(section5).to include('Habilidades em processo')
+      expect(section5).not_to include('adquiridos')
+    end
+  end
 end
