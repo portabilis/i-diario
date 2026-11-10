@@ -27,17 +27,24 @@
 
   /* Altura útil da página: A4 paisagem (594,96pt) menos as margens declaradas acima. Os 5,67pt
      que a margem inferior reduzida acrescenta ficam vazios, abaixo da linha de assinatura.
-     A altura é mínima, não fixa: a paginação é por quantidade de alunos, e uma página cujos
-     nomes quebram em várias linhas passa da área útil. Nesse caso a grade continua na
-     folha seguinte, em vez de ter as últimas linhas cortadas. O `overflow: hidden` não recorta
-     nada com altura mínima; ele fica porque, sem ele, o motor desloca o conteúdo em frações de
-     ponto. */
+     O `padding-bottom` é a faixa do rodapé, até o topo da legenda ou, quando impressa, da
+     observação de dependência: a grade nunca entra nela. O `ExamRecordReportPaginator` reparte
+     os alunos pela altura que sobra acima dessa faixa e repete estas medidas.
+     A altura é mínima, não fixa: se a quebra do motor divergir da simulada e a grade passar da
+     área útil, a página cresce, a grade continua na folha seguinte e o rodapé desce junto, em
+     vez de cobrir a última linha. O `overflow: hidden` não recorta nada com altura mínima; ele
+     fica porque, sem ele, o motor desloca o conteúdo em frações de ponto. */
   .page {
     position: relative;
     min-height: 572.29pt;
+    padding-bottom: 31pt;
     overflow: hidden;
     page-break-after: always;
     break-after: page;
+  }
+
+  .page.with-dependence-note {
+    padding-bottom: 46pt;
   }
 
   .page:last-child {
@@ -176,8 +183,8 @@
 
   /* O título da avaliação chega do service cortado em 8 linhas, com reticências. A altura
      máxima (8 × 9,52pt) garante o limite mesmo se a quebra do motor divergir da simulada: a
-     paginação é por quantidade de alunos, e um cabeçalho mais alto empurraria a última linha de
-     aluno para baixo da legenda. Data e peso ficam fora deste bloco e aparecem sempre. */
+     paginação conta com essa altura, e um cabeçalho mais alto empurraria a grade para a faixa
+     do rodapé. Data e peso ficam fora deste bloco e aparecem sempre. */
   .grid .exam-title {
     display: block;
     max-height: 76.16pt;
@@ -217,8 +224,8 @@
     line-height: 9.24pt;
   }
 
-  /* A coluna do nome ocupa o espaço que sobra. Um nome que não caiba — em geral a segunda linha
-     de quem tem nome social — quebra e aumenta a altura da linha: cada linha de nome mede
+  /* A coluna do nome ocupa o espaço que sobra. Um nome que não caiba (em geral a segunda linha
+     de quem tem nome social) quebra e aumenta a altura da linha: cada linha de nome mede
      9,25pt, e a linha de aluno com nome em duas linhas fecha em 22,5pt. */
   .grid .student-name {
     text-align: left;
@@ -284,7 +291,7 @@
 </style>
 
 <% @report_data[:pages].each do |page| %>
-  <div class="page">
+  <div class="page<%= ' with-dependence-note' if @report_data[:any_student_with_dependence] %>">
     <% if page[:show_report_header] %>
       <%# As tabelas ficam fora da árvore de acessibilidade porque o gerador de PDF cria uma tag
           estruturada por célula, o que multiplica o tamanho do arquivo sem alterar o impresso.
