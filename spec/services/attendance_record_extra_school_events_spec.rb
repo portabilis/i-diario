@@ -59,6 +59,13 @@ RSpec.describe AttendanceRecordExtraSchoolEvents, type: :service do
       expect("#{band} #{own_page}").to eq(notes.text)
     end
 
+    it 'keeps in the band only what fits in two lines of the page width' do
+      band, = notes_with(18).band_and_page_texts
+      line_counter = ReportTextLineCounter.new(width: AttendanceRecordReportPaginator::PAGE_WIDTH)
+
+      expect(line_counter.lines_count(band)).to eq(2)
+    end
+
     it "sends a text longer than #{described_class::OWN_PAGE_TEXT_LENGTH} characters entirely to the own page" do
       notes = notes_with(19)
 
