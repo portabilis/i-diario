@@ -8,25 +8,20 @@ class ExamRecordReportData
   include ActionView::Helpers::NumberHelper
   include StudentSituationMarkers
 
-  # Quantidade de alunos impressos por página
-  STUDENT_BY_PAGE_COUNT = 25
-
-  # Quantidade de alunos com nome social necessária para reduzir 1 aluno por página
-  SOCIAL_NAME_REDUCTION_FACTOR = 3
-
   # Quantidade de colunas de avaliação por bloco (o relatório quebra a página a cada bloco)
-  EXAMS_BY_BLOCK_COUNT = 10
+  EXAMS_BY_BLOCK_COUNT = ExamRecordReportPaginator::EXAM_COLUMNS_COUNT
 
   # A tabela é sempre preenchida até este número de linhas, com linhas vazias numeradas
   MINIMUM_ROWS_COUNT = 10
 
-  # Linhas do título da avaliação no cabeçalho de coluna. Com a página cheia (25 alunos, o
-  # cabeçalho do relatório e a observação de dependência), 8 linhas é o máximo que deixa a última
-  # linha de aluno acima da legenda. O limite de altura na view repete esta medida.
+  # Linhas do título da avaliação no cabeçalho de coluna. É o máximo que ainda deixa 25 alunos de
+  # nome em uma linha na página com o cabeçalho do relatório e a observação de dependência; um
+  # título mais alto tiraria alunos de todas as páginas do bloco. O limite de altura na view
+  # repete esta medida.
   EXAM_TITLE_MAX_LINES = 8
 
-  # Largura útil do texto na coluna de avaliação de 55pt, descontados borda e padding da view
-  EXAM_TITLE_WIDTH = 51.8
+  # Largura útil do texto na coluna de avaliação, descontados borda e padding da view
+  EXAM_TITLE_WIDTH = ExamRecordReportPaginator::EXAM_COLUMN_WIDTH - ExamRecordReportPaginator::CELL_HORIZONTAL_SPACING
 
   BASE_LEGEND = "Legendas: #{NOT_ENROLLED} - Não enturmado, " \
                 "#{EXEMPTED} - Dispensado da avaliação ou da disciplina".freeze
@@ -379,23 +374,14 @@ class ExamRecordReportData
     sliced_exams = @exams.each_slice(EXAMS_BY_BLOCK_COUNT).to_a
     @school_term_recovery_scores = {}
     @recovery_position = 0
-    pages = []
 
-    sliced_exams.each_with_index do |exams_slice, index|
-      last_block = index == sliced_exams.size - 1
-      block = build_block(exams_slice, last_block)
-
-      block[:rows].each_slice(students_by_page(block[:students])).each do |rows_slice|
-        pages << {
-          exam_headers: block[:exam_headers],
-          empty_headers_count: block[:empty_headers_count],
-          rows: rows_slice
-        }
-      end
+    blocks = sliced_exams.each_with_index.map do |exams_slice, index|
+      build_block(exams_slice, index == sliced_exams.size - 1)
     end
 
+    pages = paginator.paginate(blocks)
+
     pages.each_with_index do |page, index|
-      page[:show_report_header] = @display_header_on_all_pages || index.zero?
       page[:number] = "Página #{index + 1} de #{pages.size}"
     end
 
@@ -417,9 +403,18 @@ class ExamRecordReportData
       # O preenchimento de colunas vazias não conta a coluna "Rec. geral": o bloco sempre soma 10
       # colunas de avaliação.
       empty_headers_count: EXAMS_BY_BLOCK_COUNT - exam_headers.count,
-      students: students,
       rows: build_rows(students, last_block)
     }
+  end
+
+  # A observação de dependência é impressa em todas as páginas quando algum aluno do relatório
+  # cursa dependência, e só é conhecida depois de montados todos os blocos.
+  def paginator
+    ExamRecordReportPaginator.new(
+      display_header_on_all_pages: @display_header_on_all_pages,
+      show_recovery_lowest_note: @recovery_lowest_notes.present?,
+      dependence_note: @any_student_with_dependence
+    )
   end
 
   def build_exam_column(exam, students)
@@ -488,7 +483,6 @@ class ExamRecordReportData
       score = DEPENDENCE if student_in_dependence && score_without_note?(score)
 
       student_row[:scores] << localize_score(score)
-      student_row[:social_name] = student.social_name
       student_row[:student_id] = student.id
     end
   end
@@ -496,7 +490,6 @@ class ExamRecordReportData
   def new_student_row
     {
       name: nil,
-      social_name: nil,
       student_id: nil,
       dependence: false,
       scores: []
@@ -647,14 +640,6 @@ class ExamRecordReportData
       classroom.id,
       @school_calendar_step
     ).calculate(score)
-  end
-
-  # A redução por nome social zera a quantidade a partir de 75 alunos com nome social no bloco;
-  # o piso de 1 aluno por página impede o `each_slice(0)`.
-  def students_by_page(students)
-    students_with_social_name = students.count { |_id, student| student[:social_name].present? }
-
-    [STUDENT_BY_PAGE_COUNT - (students_with_social_name / SOCIAL_NAME_REDUCTION_FACTOR), 1].max
   end
 
   # -------------------------------------------------------------------------------------------
