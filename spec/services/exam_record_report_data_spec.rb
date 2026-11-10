@@ -573,19 +573,17 @@ RSpec.describe ExamRecordReportData, type: :service do
       expect(pages.second[:rows].count).to eq(1)
     end
 
-    it 'reduces one student per page for every three students with a social name' do
+    it 'breaks the page by the height of the students with a social name, printed in two lines' do
       daily_note = create_daily_note(description: 'Prova 1')
-      info_students = Array.new(3) { |index|
+      info_students = Array.new(25) { |index|
         enroll_student(name: format('Aluno %02d', index), social_name: format('Social %02d', index))
       }
-      info_students += Array.new(22) { |index| enroll_student(name: format('Aluno 1%02d', index)) }
 
       pages = build_data(daily_notes: [daily_note], info_students: info_students)[:pages]
 
-      # 25 - (3 / 3) = 24 alunos por página, com 25 alunos no total
-      expect(pages.count).to eq(2)
-      expect(pages.first[:rows].count).to eq(24)
-      expect(pages.second[:rows].count).to eq(1)
+      # Abaixo do cabeçalho do relatório e do cabeçalho de coluna sobra altura para 19 linhas de 22,5pt
+      expect(pages.map { |page| page[:rows].count }).to eq([19, 6])
+      expect(pages.first[:rows].first[:name_lines]).to eq(['Social 00', 'Nome de registro: Aluno 00'])
     end
   end
 
