@@ -12,6 +12,7 @@ class DescriptiveExamsController < ApplicationController
     select_options_by_user
     assign_discipline_to_description_exam
     validate_opinion_type
+    return if performed?
 
     unless current_user.current_role_is_admin_or_employee?
       classroom_id = @descriptive_exam.classroom_id
@@ -38,7 +39,7 @@ class DescriptiveExamsController < ApplicationController
       assign_discipline_to_description_exam
       validate_opinion_type
 
-      render :new
+      render :new unless performed?
     end
   end
 
@@ -66,7 +67,7 @@ class DescriptiveExamsController < ApplicationController
       assign_discipline_to_description_exam
       validate_opinion_type
 
-      render :edit
+      render :edit unless performed?
     end
   end
 
@@ -182,13 +183,12 @@ class DescriptiveExamsController < ApplicationController
   def recorded_at_by_step
     @descriptive_exam.step_id = steps_fetcher.steps.first.id if opinion_type_by_year?
 
-    date = if @descriptive_exam.step_id.present?
-             steps_fetcher.step_by_id(@descriptive_exam.step_id).end_at
-           else
-             Date.current
-           end
+    step = steps_fetcher.step_by_id(@descriptive_exam.step_id) if @descriptive_exam.step_id.present?
 
-    Date.current > date ? date : Date.current
+    # Etapa em branco ou de outro calendário não tem data de fim; a validação do model barra o registro.
+    return Date.current if step.blank?
+
+    [Date.current, step.end_at].min
   end
 
   def fetch_dates_for_opinion_type_by_year
@@ -291,8 +291,9 @@ class DescriptiveExamsController < ApplicationController
       end
     end
 
+    # A regra de avaliação é a da turma do formulário; sem turma informada, vale a turma do perfil.
     if action_name.eql?('new') || action_name.eql?('find') || action_name.eql?('create')
-      @exam_rules = current_user_classroom.classrooms_grades.map(&:exam_rule)
+      @exam_rules ||= current_user_classroom.classrooms_grades.map(&:exam_rule)
     end
   end
 
@@ -334,7 +335,7 @@ class DescriptiveExamsController < ApplicationController
     end
 
     if @opinion_types.blank?
-      redirect_with_message(t('descriptive_exams.new.exam_rule_not_allow_descriptive_exam')) && return
+      return redirect_with_message(t('descriptive_exams.new.exam_rule_not_allow_descriptive_exam'))
     end
 
     @opinion_type = params.dig('descriptive_exam', 'opinion_type')

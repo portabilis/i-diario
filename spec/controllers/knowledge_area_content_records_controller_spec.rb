@@ -1,4 +1,4 @@
-require 'spec_helper'
+require 'rails_helper'
 
 RSpec.describe KnowledgeAreaContentRecordsController, type: :controller do
   let(:entity) { Entity.find_by(domain: 'test.host') }
@@ -61,6 +61,19 @@ RSpec.describe KnowledgeAreaContentRecordsController, type: :controller do
     allow(controller).to receive(:current_teacher).and_return(current_teacher)
     allow(controller).to receive(:current_teacher_id).and_return(current_teacher.id)
     request.env['REQUEST_PATH'] = ''
+  end
+
+  describe 'GET #index' do
+    context 'when the filter is a scalar value' do
+      before do
+        get :index, params: { locale: 'pt-BR', filter: 'abc' }
+      end
+
+      it 'renders the list without filter' do
+        expect(response).to have_http_status(:ok)
+        expect(assigns(:knowledge_area_content_records)).to be_a(ActiveRecord::Relation)
+      end
+    end
   end
 
   describe 'POST #create when daily activities record is required' do

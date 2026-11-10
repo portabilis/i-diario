@@ -13,6 +13,13 @@
     </div>
   <% end %>
 
+  <% if @avaliation.saved_description_over_limit_warning? %>
+    <div class="alert alert-warning fade in">
+      <i class="fa-fw fa fa-warning"></i>
+      <%= t('.description_over_limit_warning', count: Avaliation::DESCRIPTION_MAX_LENGTH) %>
+    </div>
+  <% end %>
+
   <fieldset>
       <div class="row">
         <div class="col col-sm-4">
@@ -56,7 +63,13 @@
       </div>
 
       <div class="col col-sm-4">
-        <%= f.input :description, required: true %>
+        <%= f.input :description, required: true,
+                    hint: t('.description_hint', count: Avaliation::DESCRIPTION_MAX_LENGTH),
+                    input_html: { data: {
+                      character_limit: Avaliation::DESCRIPTION_MAX_LENGTH,
+                      character_limit_allow_saved_value: @avaliation.persisted? &&
+                        !@avaliation.description_length_enforced?
+                    } } %>
       </div>
 
       <div class="col col-sm-4">

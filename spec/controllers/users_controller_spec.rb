@@ -1,4 +1,4 @@
-require 'spec_helper'
+require 'rails_helper'
 
 RSpec.describe UsersController, :type => :controller do
   let(:entity) { Entity.find_by(domain: 'test.host') }
@@ -72,6 +72,22 @@ RSpec.describe UsersController, :type => :controller do
       end
     end
 
+    describe 'GET #index with the select2 empty option as filter' do
+      let!(:other_user) { create(:user) }
+
+      it 'ignores the empty option instead of filtering by it' do
+        get :index, params: { locale: 'pt-BR', search: { status: 'empty' } }
+
+        expect(assigns(:users).total_count).to eq(User.count)
+      end
+
+      it 'keeps applying the other filters sent with the empty option' do
+        get :index, params: { locale: 'pt-BR', search: { status: 'empty', email: user.email } }
+
+        expect(assigns(:users).to_a).to eq([user])
+      end
+    end
+
     describe "PUT #update" do
       it "with correct params and a weak password" do
 
@@ -118,6 +134,49 @@ RSpec.describe UsersController, :type => :controller do
 
         put :update, params: new_params
         expect(response).to redirect_to(users_path)
+      end
+    end
+
+    describe "DELETE #destroy" do
+      let(:deleted_user) { create(:user_with_user_role) }
+
+      def destroy_params(search)
+        { locale: 'pt-BR', id: deleted_user.id, search: search }
+      end
+
+      it "keeps the filled search filters in the redirect" do
+        delete :destroy, params: destroy_params(by_name: 'Maria', status: '1')
+
+        expect(response).to redirect_to(users_path(search: { by_name: 'Maria', status: '1' }))
+      end
+
+      it "drops the blank search filters from the redirect" do
+        delete :destroy, params: destroy_params(by_name: 'Maria', by_cpf: '', email: '', login: '')
+
+        expect(response).to redirect_to(users_path(search: { by_name: 'Maria' }))
+      end
+
+      it "redirects to the plain index when every filter is blank" do
+        delete :destroy, params: destroy_params(by_name: '', by_cpf: '', email: '', login: '', status: '')
+
+        expect(response).to redirect_to(users_path)
+      end
+
+      it "redirects to the plain index when search is not a hash" do
+        delete :destroy, params: destroy_params('abc')
+
+        expect(response).to redirect_to(users_path)
+      end
+
+      it "keeps the user and flashes the alert when it still has links" do
+        create(:ieducar_api_synchronization, author: deleted_user)
+
+        delete :destroy, params: destroy_params(by_name: 'Maria')
+
+        expect(User.where(id: deleted_user.id)).to exist
+        expect(flash[:alert]).to eq(
+          I18n.t('flash.users.destroy.alert', resource_name: User.model_name.human)
+        )
       end
     end
   end

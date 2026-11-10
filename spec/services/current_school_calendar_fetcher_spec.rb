@@ -1,59 +1,45 @@
-require 'spec_helper_lite'
-require 'app/services/current_school_calendar_fetcher'
+require 'rails_helper'
 
 RSpec.describe CurrentSchoolCalendarFetcher, type: :service do
-  let(:unity) { double :unity }
-  let(:classroom) { double :classroom }
-  let(:classroom_calendar) { double :classroom_calendar }
-  let(:school_calendar) { double :school_calendar }
-  let(:school_calendar_query) { double :school_calendar_query }
-  let(:school_calendar_classroom_query) { double :school_calendar_classroom_query }
+  let(:unity) { create(:unity) }
+  let!(:calendar_2016) { create(:school_calendar, unity: unity, year: 2016) }
+  let!(:calendar_2017) { create(:school_calendar, unity: unity, year: 2017) }
 
-  before do
-    stub_classroom
-    stub_school_calendar_query
-    stub_school_calendar_classroom_query
-  end
+  before { create(:school_calendar, year: 2017) }
 
-  subject do
-    described_class.new(unity, classroom)
-  end
+  describe '#fetch' do
+    context 'when the classroom has its own calendar' do
+      let(:classroom) { create(:classroom, unity: unity, year: 2016) }
 
-  describe "#fetch" do
-    context "when has no classroom calendar" do
-      let(:classroom_calendar) { nil }
+      before do
+        create(:school_calendar_classroom, classroom: classroom, school_calendar: calendar_2016)
+      end
 
-      it "should work" do
-        expect(subject.fetch).to be(school_calendar)
+      it 'returns the unity calendar of the classroom year, ignoring the given year' do
+        expect(described_class.new(unity, classroom, 2017).fetch).to eq(calendar_2016)
       end
     end
 
-    context "when has classroom calendar" do
-      it "should work" do
-        expect(subject.fetch).to be(classroom_calendar)
+    context 'when the classroom has no calendar of its own' do
+      let(:classroom) { create(:classroom, unity: unity, year: 2016) }
+
+      it 'returns the unity calendar of the given year' do
+        expect(described_class.new(unity, classroom, 2016).fetch).to eq(calendar_2016)
+      end
+
+      it 'returns the latest unity calendar when no year is given' do
+        expect(described_class.new(unity, classroom).fetch).to eq(calendar_2017)
       end
     end
-  end
 
-  private
+    context 'without a classroom' do
+      it 'returns the unity calendar of the given year' do
+        expect(described_class.new(unity, nil, 2016).fetch).to eq(calendar_2016)
+      end
+    end
 
-  def stub_classroom
-    allow(classroom).to receive(:calendar).and_return(classroom_calendar)
-  end
-
-  def stub_school_calendar_query
-    stub_const('SchoolCalendarQuery', Class.new)
-    allow(SchoolCalendarQuery).to(
-      receive(:new).with(unity, nil).and_return(school_calendar_query)
-    )
-    allow(school_calendar_query).to receive(:school_calendar).and_return(school_calendar)
-  end
-
-  def stub_school_calendar_classroom_query
-    stub_const('SchoolCalendarClassroomQuery', Class.new)
-    allow(SchoolCalendarClassroomQuery).to(
-      receive(:new).with(unity, classroom).and_return(school_calendar_classroom_query)
-    )
-    allow(school_calendar_classroom_query).to receive(:school_calendar).and_return(classroom_calendar)
+    it 'returns nil when the unity has no calendar for the year' do
+      expect(described_class.new(unity, nil, 2015).fetch).to be_nil
+    end
   end
 end

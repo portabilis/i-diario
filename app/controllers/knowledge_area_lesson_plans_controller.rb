@@ -5,9 +5,10 @@ class KnowledgeAreaLessonPlansController < ApplicationController
   before_action :require_current_classroom, only: [:index, :new, :edit, :create, :update]
   before_action :require_current_teacher
   before_action :require_allow_to_modify_prev_years, only: [:create, :update, :destroy, :clone]
+  before_action :require_teaching_plan_classroom, only: [:teaching_plan_contents, :teaching_plan_objectives]
 
   def index
-    params[:filter] ||= {}
+    normalize_filter_param
     author_type = PlansAuthors::MY_PLANS if params[:filter].empty?
     author_type ||= (params[:filter] || []).delete(:by_author)
 
@@ -171,15 +172,7 @@ class KnowledgeAreaLessonPlansController < ApplicationController
     flash[:success] = t('.messages.copy_succeed') if @form.clone!
   end
 
-  def valid_params
-    return if params[:classroom_id].blank?
-
-    @classroom = Classroom.find_by(id: params[:classroom_id])
-  end
-
   def teaching_plan_contents
-    valid_params
-
     @teaching_plan_contents = KnowledgeAreaTeachingPlanContentsFetcher.new(
       current_teacher,
       @classroom,
@@ -192,8 +185,6 @@ class KnowledgeAreaLessonPlansController < ApplicationController
   end
 
   def teaching_plan_objectives
-    valid_params
-
     @teaching_plan_objectives = KnowledgeAreaTeachingPlanObjectivesFetcher.new(
       current_teacher,
       @classroom,
@@ -206,6 +197,16 @@ class KnowledgeAreaLessonPlansController < ApplicationController
   end
 
   private
+
+  # As duas cópias do plano de ensino leem a unidade e as etapas pela turma; sem turma o fetcher
+  # estoura NoMethodError. A recusa fica aqui porque todo caminho da cópia passa por este filtro.
+  def require_teaching_plan_classroom
+    @classroom = Classroom.find_by(id: params[:classroom_id]) if params[:classroom_id].present?
+    return if @classroom
+
+    render json: { error: t('knowledge_area_lesson_plans.teaching_plan_copy.require_classroom') },
+           status: :unprocessable_entity
+  end
 
   def fetch_linked_by_teacher
     @fetch_linked_by_teacher ||= TeacherClassroomAndDisciplineFetcher.fetch!(

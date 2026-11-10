@@ -12,7 +12,7 @@ class DisciplineContentRecordsController < ApplicationController
   before_action :allow_class_number, only: [:index, :new, :edit, :show]
 
   def index
-    params[:filter] ||= {}
+    normalize_filter_param
     author_type = PlansAuthors::MY_PLANS if params[:filter].empty?
     author_type ||= (params[:filter] || []).delete(:by_author)
 
@@ -70,9 +70,7 @@ class DisciplineContentRecordsController < ApplicationController
     if @discipline_content_record.save && validate_class_numbers
       respond_with @discipline_content_record, location: discipline_content_records_path
     else
-      set_options_by_user
-
-      render :new
+      render_new_form
     end
   end
 
@@ -131,14 +129,27 @@ class DisciplineContentRecordsController < ApplicationController
 
   private
 
+  def render_new_form
+    set_options_by_user
+
+    render :new
+  end
+
   def render_content_with_multiple_class_numbers
-    @class_numbers = resource_params[:class_number].split(',').sort
+    @class_numbers = resource_params[:class_number].to_s.split(',').sort
     @discipline_content_record.class_number = @class_numbers.first
+
+    # sem aula escolhida, a validação de presença do model devolve o erro para o formulário
+    if @class_numbers.empty?
+      @discipline_content_record.valid?
+
+      return render_new_form
+    end
 
     @class_numbers.each do |class_number|
       @discipline_content_record.class_number = class_number
 
-      return render :new if @discipline_content_record.invalid?
+      return render_new_form if @discipline_content_record.invalid?
     end
 
     multiple_content_creator = CreateMultipleContents.new(@class_numbers, @discipline_content_record)
@@ -146,9 +157,7 @@ class DisciplineContentRecordsController < ApplicationController
     if multiple_content_creator.call
       respond_with @discipline_content_record, location: discipline_content_records_path
     else
-      set_options_by_user
-
-      render :new
+      render_new_form
     end
   end
 

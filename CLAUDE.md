@@ -13,7 +13,7 @@ i-Diário is a Brazilian educational management system that replaces physical te
 - **Comments can be written in Portuguese** when explaining business logic or Brazilian educational regulations
 - **Documentation should be in Portuguese** when needed for clarity about educational concepts
 - Issues, Pull Requests and Commits should be in Portuguese
-- Issues should be created in the GitHub repository portabilis/board
+- Issues are created in the project issue repository, not in this one, which carries code only; the GitHub MCP reaches them
 - To access issues and pull requests, use the GitHub MCP
 - Git commands should not be run inside Docker containers
 - Commits should not have co-authorship
@@ -133,7 +133,7 @@ docker-compose exec puma bundle exec rake -T
 - `/app/assets/` - Frontend assets (JS, CSS, images)
 
 ### Key Technologies
-- **Ruby 2.6.6** with **Rails 5.0.7.2**
+- **Ruby 2.7.8** with **Rails 5.0.7.2**
 - **PostgreSQL 16** with structure.sql (not schema.rb)
 - **Sidekiq** for background processing
 - **Redis 7** for caching and job queues
@@ -143,16 +143,16 @@ docker-compose exec puma bundle exec rake -T
 - **jQuery** and **Backbone.js** (legacy frontend)
 - **Docker Compose** for development environment
 
-### Restrições da stack (Ruby 2.6.6 / Rails 5.0.7.2)
+### Restrições da stack (Ruby 2.7.8 / Rails 5.0.7.2)
 
 A stack é antiga: sintaxe e API modernas de Ruby/Rails **não rodam aqui**. Antes de usar um recurso recente, conferir a versão em que ele entrou.
 
-**Ruby 2.6 não tem:**
-- `filter_map`, `tally`, parâmetros numerados (`_1`, `_2`), pattern matching (`case/in`), argument forwarding (`...`) — todos Ruby 2.7
+**Ruby 2.7 não tem:**
 - Endless method (`def valor = 42`) — Ruby 3.0
 - Shorthand de hash (`{ classroom:, teacher: }`) — Ruby 3.1
 - `Data.define` — Ruby 3.2
-- Disponíveis e válidos: `&.`, `then`/`yield_self`, `Array#difference`/`#union`, `Hash#transform_keys`
+- Pattern matching (`case/in`) existe no 2.7, mas é experimental e emite aviso: não usar
+- Disponíveis e válidos: `&.`, `then`/`yield_self`, `Array#difference`/`#union`, `Hash#transform_keys`, `filter_map`, `tally`, parâmetros numerados (`_1`, `_2`), argument forwarding (`...`)
 
 **Rails 5.0 não tem:**
 - `insert_all` / `upsert_all` / `pick` — Rails 6.0
@@ -161,7 +161,7 @@ A stack é antiga: sintaxe e API modernas de Ruby/Rails **não rodam aqui**. Ant
 - **Autoloader clássico, não Zeitwerk:** o nome do arquivo precisa casar com a constante, e `require` de código de `app/` quebra o reload — usar só o autoload
 - Migration nova nasce com `ActiveRecord::Migration[5.0]`
 
-**Rubocop** (`.rubocop.yml`): `TargetRubyVersion: 2.6`, aspas simples (`Style/StringLiterals`), linha de até 120 caracteres, `Metrics/BlockLength` máx. 25. Escrever já nesse estilo evita uma rodada de correção do linter.
+**Rubocop** (`.rubocop.yml`): `TargetRubyVersion: 2.7`, aspas simples (`Style/StringLiterals`), linha de até 120 caracteres, `Metrics/BlockLength` máx. 25. Escrever já nesse estilo evita uma rodada de correção do linter.
 
 ### Important Patterns
 1. Service objects in `/app/services/` handle complex business operations
@@ -178,7 +178,7 @@ A stack é antiga: sintaxe e API modernas de Ruby/Rails **não rodam aqui**. Ant
 - A ordem de sincronização é dirigida por dependências declaradas em `config/synchronization_configs.yml` — entidade nova entra lá com as dependências corretas, não como chamada solta no worker
 - Tabela gravada por synchronizer pertence ao i-Educar: edição manual nela é sobrescrita no próximo sync. Synchronizer que passa a gravar uma tabela editável pela tela precisa dizer no PR o que passa a ser sobrescrito
 - Worker de sincronização tem retry automático (`sidekiq_options retry: 3`) — a operação precisa ser idempotente, senão o retry duplica registro
-- O worker é único por argumentos (`unique: :until_and_while_executing`, `on_conflict: { server: :reject }`): uma segunda sincronização enfileirada para a mesma entidade enquanto outra roda é **rejeitada em silêncio**, sem erro e sem registro. "Disparei e não rodou" costuma ser isso, não falha do sync
+- O worker é único por argumentos (`lock: :until_and_while_executing`, `on_conflict: { client: :log, server: :log }`; a trava é ligada em `config/initializers/sidekiq_unique_jobs.rb`, e a v7 da gem ignora `unique:` sem erro): um job com os mesmos argumentos de outro que espera na fila, ou que já está executando, é descartado com uma linha de log, sem dead set e sem notificação de falha. Não usar a estratégia `reject` no servidor: no Sidekiq 6.5 a gem empilha o job sem `notify_failure: false`, o death handler dela apaga o digest do job rejeitado, e esse digest é a trava `:RUN` do job que está executando. "Disparei e não rodou" costuma ser isso, não falha do sync
 - Validação que falha durante o sync pula o registro e segue: a tela fica sem o dado e nada estoura. Não confiar em ausência de erro como prova de que sincronizou
 
 ### Permissões (Features, Roles e Pundit) (High)
@@ -279,7 +279,7 @@ Regras explícitas que os agentes de code review devem aplicar. Mudanças que vi
 - O cabeçalho é do layout: título do relatório (via `content_for :report_title`), brasão, entidade e órgão — só isso, como nos demais relatórios. Relatório que repita esses dados na própria view sai com o bloco duplicado no PDF
 - Estilo próprio do relatório vai em `content_for :head`, que o layout injeta depois do CSS base
 - O pluto não encolhe a página para caber; elemento mais largo que a área útil (190mm) vaza para fora do papel — os layouts legados declaram `width: 210mm`, que é a folha inteira
-- O pluto não converte JPEG CMYK: `EntityConfiguration#logo_base64_data_uri` repassa os bytes originais sem normalizar colorspace, então brasão CMYK sai com as cores trocadas
+- O pluto não converte JPEG CMYK: o brasão chega a ele como PNG sRGB pela versão `pdf` do `EntityLogoUploader`, mas brasão gravado antes dessa versão existir sai com os bytes originais até passar pelo `rake entity_logo:optimize`
 - O gzip do corpo é automático no `ReportGenerator` acima de 1 MB — é o que evita 413/502 em relatório grande; header e corpo comprimido são obrigatórios juntos (um sem o outro devolve 400)
 - Migração de layout deve ser validada com PDF gerado de dados reais, não só com o HTML — e conferindo a **segunda** página, não só a primeira: cabeçalho, folgas e quebra se comportam diferente a partir dela
 
@@ -300,6 +300,7 @@ Regras explícitas que os agentes de code review devem aplicar. Mudanças que vi
 - **Playwright** for E2E browser tests (`spec/e2e/`) — see [docs/testes-e2e.md](docs/testes-e2e.md)
 - **Spec verde isolado não prova que a suíte está verde.** Em `spec/support/database_cleaner.rb` a limpeza está atrelada a tipos declarados (`:model`, `:form`, `:service`, `:controller`, `:query`, `:worker`), e o `infer_spec_type_from_file_location!` do RSpec só infere os tipos padrão do Rails — `:service`, `:form`, `:query` e `:worker` são customizados e precisam ser declarados à mão. Spec em `spec/services/` sem `type: :service` roda sem limpeza e vaza registro para os exemplos seguintes: passa sozinho e quebra junto com os outros
 - Spec novo em `spec/services/`, `spec/forms/`, `spec/queries/` ou `spec/workers/` **deve declarar o `type:`** — sem isso ele entra para o conjunto que suja o banco
+- A conexão do tenant (`entity.using_connection`, e toda request de spec de controller) entra na transação do exemplo porque `spec/support/tenant_fixture_connections.rb` materializa o pool de cada Entity antes do `enlist` dos fixtures e, para a Entity criada durante o exemplo, assina a criação do pool e entra com a conexão nova na mesma transação
 - Por isso, o resultado de um arquivo isolado se reporta como tal ("spec do arquivo verde, suíte não rodou"), nunca como "testes passando". A suíte completa é o que vale antes do push, e leva ~12 minutos:
   `docker compose run --rm ruby bundle exec rspec --exclude-pattern 'spec/acceptance/*.feature'`
 - Um único banco de teste é compartilhado por todos os checkouts/worktrees — dois runs simultâneos travam um ao outro

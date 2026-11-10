@@ -1,22 +1,6 @@
-require 'spec_helper_form'
-require 'active_record'
-require 'postgres-copy'
-require 'i18n_alchemy'
-require 'app/models/classroom'
-require 'app/models/teacher'
-require 'app/forms/observation_record_report_form'
+require 'rails_helper'
 
-RSpec.describe ObservationRecordReportForm do
-  let(:frequency_type_resolver) { double(:frequency_type_resolver) }
-  let(:observation_record_report_query) { double(:observation_record_report_query) }
-
-  before do
-    stub_classroom
-    stub_teacher
-    stub_frequency_type_resolver
-    stub_observation_record_report_query
-  end
-
+RSpec.describe ObservationRecordReportForm, type: :model do
   describe 'validations' do
     it { expect(subject).to validate_presence_of(:unity_id) }
     it { expect(subject).to validate_presence_of(:classroom_id) }
@@ -37,34 +21,64 @@ RSpec.describe ObservationRecordReportForm do
     end
 
     context 'when all attributes are valid' do
-      before do
-        subject.teacher_id = 1
-        subject.unity_id = 1
-        subject.classroom_id = 1
-        subject.start_at = Time.zone.today
-        subject.end_at = Time.zone.today
+      let(:teacher) { create(:teacher) }
+      let(:discipline) { create(:discipline) }
+      let(:classroom) do
+        create(
+          :classroom,
+          :with_classroom_semester_steps,
+          :with_teacher_discipline_classroom,
+          :by_discipline,
+          exam_rule: create(:exam_rule, :frequency_type_by_discipline),
+          discipline: discipline,
+          teacher: teacher
+        )
+      end
+      let(:current_user) do
+        create(
+          :user_with_user_role,
+          admin: false,
+          teacher_id: teacher.id,
+          current_school_year: classroom.year
+        )
       end
 
-      it 'should require observation_diary_records to be present' do
-        allow(observation_record_report_query).to(
-          receive(:observation_diary_records).and_return([])
+      subject do
+        described_class.new(
+          teacher_id: teacher.id,
+          unity_id: classroom.unity_id,
+          classroom_id: classroom.id,
+          discipline_id: discipline.id,
+          start_at: Date.current,
+          end_at: Date.current,
+          current_user_id: current_user.id
         )
-        allow(subject).to receive(:require_observation_diary_records?).and_return(true)
+      end
 
-        subject.valid?
-
+      it 'requires observation diary records in the period' do
+        expect(subject).not_to be_valid
         expect(subject.errors[:observation_diary_records]).to(
           include('Nenhum resultado foi encontrado para os dados informados')
         )
       end
-    end
 
-    context 'when any attributes is valid' do
-      it 'should not require observation_diary_records to be present' do
-        allow(observation_record_report_query).to(
-          receive(:observation_diary_records).and_return([])
+      it 'is valid when there is an observation diary record in the period' do
+        create(
+          :observation_diary_record,
+          :with_teacher_discipline_classroom,
+          :with_notes,
+          teacher: teacher,
+          classroom: classroom,
+          discipline: discipline,
+          date: Date.current
         )
 
+        expect(subject).to be_valid
+      end
+    end
+
+    context 'when any attributes is invalid' do
+      it 'should not require observation_diary_records to be present' do
         subject.valid?
 
         expect(subject.errors[:observation_diary_records]).not_to(
@@ -72,26 +86,5 @@ RSpec.describe ObservationRecordReportForm do
         )
       end
     end
-  end
-
-  def stub_classroom
-    stub_const('Classroom', Class.new)
-    allow(Classroom).to receive(:find)
-  end
-
-  def stub_teacher
-    stub_const('Teacher', Class.new)
-    allow(Teacher).to receive(:find)
-  end
-
-  def stub_frequency_type_resolver
-    stub_const('FrequencyTypeResolver', Class.new)
-    allow(FrequencyTypeResolver).to receive(:new).and_return(frequency_type_resolver)
-    allow(frequency_type_resolver).to receive(:by_discipline?).and_return(false)
-  end
-
-  def stub_observation_record_report_query
-    stub_const('ObservationRecordReportQuery', Class.new)
-    allow(ObservationRecordReportQuery).to receive(:new).and_return(observation_record_report_query)
   end
 end

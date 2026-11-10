@@ -26,7 +26,7 @@
 </template>
 
 <script>
-import axios from 'axios'
+import http from '../lib/http'
 import { EventBus  } from "../packs/event-bus.js"
 
 export default {
@@ -84,7 +84,7 @@ export default {
       ) {
         let route = this.route(selectedRole)
 
-        await axios.get(route)
+        await http.get(route)
           .then(({ data }) => {
             this.options = data.unities
 

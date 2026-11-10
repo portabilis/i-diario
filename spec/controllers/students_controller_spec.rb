@@ -1,4 +1,4 @@
-require 'spec_helper'
+require 'rails_helper'
 
 RSpec.describe StudentsController, type: :controller do
 
@@ -84,6 +84,33 @@ RSpec.describe StudentsController, type: :controller do
     it 'returns students when params are correct, including dates' do
       get :index, params: params_with_date
       expect(response.body).to include(student_enrollment_classroom.student_enrollment.student.id.to_s)
+    end
+  end
+
+  describe 'GET #in_recovery' do
+    let(:other_classroom) { create(:classroom, :with_classroom_semester_steps) }
+
+    context 'when the step is blank' do
+      it 'asks for the step instead of reporting a calendar mismatch' do
+        get :in_recovery, params: params.merge(step_id: '', date: Date.current)
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(JSON.parse(response.body)['error']).to eq(I18n.t('errors.general.require_step'))
+      end
+    end
+
+    context 'when the step does not belong to the classroom calendar' do
+      it 'returns unprocessable entity with a message' do
+        get :in_recovery, params: params.merge(
+          step_id: other_classroom.calendar.classroom_steps.first.id,
+          date: Date.current
+        )
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(JSON.parse(response.body)['error']).to eq(
+          I18n.t('errors.general.step_not_in_classroom_calendar')
+        )
+      end
     end
   end
 

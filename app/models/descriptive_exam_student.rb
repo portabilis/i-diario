@@ -31,6 +31,14 @@ class DescriptiveExamStudent < ApplicationRecord
 
   before_validation :sanitize_value_content
 
+  # O aluno descartado continua referenciado pelo lançamento, mas o default_scope de Student o
+  # esconde e a associação devolve nil; o histórico precisa do nome dele para não cair.
+  def student_including_discarded
+    return @student_including_discarded if defined?(@student_including_discarded)
+
+    @student_including_discarded = Student.with_discarded.find_by(id: student_id)
+  end
+
   private
 
   # Sanitiza conteúdo HTML permitindo apenas tags básicas (div, p, b, i, u, br)

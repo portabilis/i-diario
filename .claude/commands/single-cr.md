@@ -162,7 +162,7 @@ Agrupe TODAS as perguntas acumuladas. Tudo em Docker, tudo read-only:
   SQL
   ```
 
-- `docker compose run --rm ruby bundle exec rspec <spec:linha>` / `npm test -- <arquivo>` quando a pergunta é sobre um teste específico. Suíte com comportamento estranho (0 exemplos, cassette regravado, `create` que persiste fora da transação) é armadilha conhecida do ambiente local — não confunda com defeito do PR.
+- `docker compose run --rm ruby bundle exec rspec <spec:linha>` / `npm test -- <arquivo>` quando a pergunta é sobre um teste específico. Suíte com comportamento estranho (0 exemplos, cassette regravado) é armadilha conhecida do ambiente local — não confunda com defeito do PR.
 - Shell script no diff: `bash -n` + leitura crítica (bash 3.2 do macOS: sem `mapfile`, `source <(...)`, `${var,,}`); **não execute script que fale com rede, com a API do i-Educar, ou que escreva no banco**.
 
 Registre cada output no ledger, ao lado da pergunta, e atualize o campo **Regra/Evidência:** dos candidatos que dependiam dele. Apague o `./tmp/cr_probe_<PR>.rb` ao fim da fase.
@@ -274,7 +274,7 @@ Salvar o relatório completo em `./tmp/cr_single_<PR>.md` (path distinto do `./t
 <sub>🤖 Gerado por /single-cr (variante agente único) · ver [docs/code-review-agentico.md](https://github.com/portabilis/i-diario-portabilis/blob/main/docs/code-review-agentico.md)</sub>
 ```
 
-O CI deste repo (`.github/workflows/tests.yml`) roda em todo `pull_request` que não seja draft — **não há label para liberar**. Se o PR estiver em draft, avise no output que a suíte só roda depois de marcá-lo como ready.
+O CI deste repo (`.github/workflows/tests.yml`) não roda em `pull_request`: roda em push na `main` e na `staging` e por `workflow_dispatch`. Para rodar a suíte na branch do PR, dispare `gh workflow run tests.yml --ref <branch> -f motivo='<por quê>'` (o `motivo` é obrigatório) e acompanhe o status `rspec` no commit; avise no output se ela não foi disparada.
 
 **Fechar a fase conferindo branch, SHA e árvore:**
 

@@ -3,14 +3,13 @@
 class IeducarStudentTransferDataFetcher
   class StudentNotEnrolledError < StandardError; end
 
-  attr_reader :all_postings_sent, :last_step_skipped
+  attr_reader :all_postings_sent
 
   def initialize(student:, classroom:, transfer_date: nil)
     @student = student
     @classroom = classroom
-    @transfer_date = parse_transfer_date(transfer_date)
+    @transfer_date = Date.iso8601(transfer_date.to_s) if transfer_date.present?
     @all_postings_sent = true
-    @last_step_skipped = false
   end
 
   def post_to_ieducar!
@@ -22,10 +21,7 @@ class IeducarStudentTransferDataFetcher
     end
 
     steps.each do |step|
-      if skip_step?(step)
-        @last_step_skipped = true if step == steps.last
-        next
-      end
+      next if step_not_started?(step)
 
       post_numerical_scores_for_step(step)
       post_conceptual_scores_for_step(step)
@@ -40,70 +36,27 @@ class IeducarStudentTransferDataFetcher
 
   attr_reader :student, :classroom, :transfer_date
 
-  # Pula a etapa inteira: quando etapa ainda não começou (sem lançamentos), ou é a última
-  # etapa aberta de turma sem nota (enviá-la aprovaria o aluno).
-  def skip_step?(step)
-    future_step?(step) || skip_open_last_step?(step)
+  # Etapa que começa depois da saída do aluno não pertence ao boletim de transferência. Sem lançamento,
+  # ela iria com faltas = 0; com lançamento, levaria a frequência registrada depois da saída, porque o
+  # aluno segue enturmado no diário até a próxima sincronização.
+  def step_not_started?(step)
+    step.start_at.present? && step.start_at.to_date > reference_date
   end
 
-  # Etapa não iniciada não tem lançamentos; sem esta guarda o i-Educar receberia
-  # faltas=0 (a contagem devolve 0) como se a frequência tivesse sido zerada.
-  def future_step?(step)
-    return false if step.start_at.blank?
-
-    step.start_at.to_date > reference_date
-  end
-
-  # transfer_date quando o i-Educar informa; senão hoje (webhook dispara na transferência).
+  # O i-Educar aceita transferência com data retroativa, então a data de saída informada vale mais
+  # que o dia do processamento; sem ela, a transferência é tratada como de hoje.
   def reference_date
     @reference_date ||= transfer_date || Date.current
-  end
-
-  # Turma sem nota é aprovada no i-Educar ao receber a frequência da última etapa;
-  # se ela ainda está aberta na data de referência (reference_date < end_at),
-  # enviá-la aprovaria o aluno — por isso é retida por completo.
-  def skip_open_last_step?(step)
-    return false unless without_score_exam_rule?
-    return false unless step == steps.last
-
-    last_step_open_on_reference_date?(step)
-  end
-
-  def without_score_exam_rule?
-    exam_rule&.score_type == ScoreTypes::DONT_USE
-  end
-
-  def last_step_open_on_reference_date?(step)
-    return false if step.end_at.blank?
-
-    reference_date < step.end_at.to_date
-  end
-
-  def parse_transfer_date(value)
-    return value if value.is_a?(Date)
-    return if value.blank?
-
-    # Parse estrito ISO-8601 (o controller já valida o formato antes de enfileirar).
-    Date.iso8601(value.to_s)
-  rescue ArgumentError, TypeError => e
-    # Data inválida: notifica o Honeybadger e segue com nil (filtros passam a usar hoje).
-    Rails.logger.error(
-      "IeducarStudentTransferDataFetcher: transfer_date inválida (#{value.inspect}) " \
-      "student=#{student&.id} classroom=#{classroom&.id} - usando a data corrente como referência"
-    )
-    Honeybadger.notify(
-      e,
-      context: { student_id: student&.id, classroom_id: classroom&.id, transfer_date: value }
-    )
-    nil
   end
 
   def steps
     @steps ||= StepsFetcher.new(classroom).steps
   end
 
+  # A associação passa pelos vínculos de professor: um componente com mais de um professor na
+  # turma viria repetido, e cada nota, parecer e falta dele seria enviada mais de uma vez.
   def disciplines
-    @disciplines ||= classroom.disciplines
+    @disciplines ||= classroom.disciplines.distinct
   end
 
   def school_calendar
@@ -160,8 +113,11 @@ class IeducarStudentTransferDataFetcher
       recovery_value = fetch_school_term_recovery_score(discipline, step)
       score_data['recuperacao'] = recovery_value if recovery_value.present?
 
-      send_score_to_ieducar(step, discipline, score_data, ApiPostingTypes::NUMERICAL_EXAM)
+      send_score_to_ieducar(step.to_number, discipline, score_data)
     end
+  rescue StudentAverageCalculator::TestSettingMissingError
+    # A configuração de avaliação vale para a etapa inteira: nenhuma disciplina dela teria média
+    warn_missing_test_setting(step, 'notas numéricas')
   end
 
   def fetch_school_term_recovery_score(discipline, step)
@@ -194,20 +150,17 @@ class IeducarStudentTransferDataFetcher
     ).round(adjusted_score)
   end
 
-  def send_score_to_ieducar(step, discipline, score_data, post_type)
+  def send_score_to_ieducar(step_number, discipline, score_data)
     params = {
-      etapa: step.to_number,
-      resource: 'notas',
-      notas: {
-        classroom.api_code => {
-          student.api_code => {
-            discipline.api_code => score_data
-          }
-        }
-      }
-    }
+      etapa: step_number,
+      turma_id: classroom.api_code,
+      aluno_id: student.api_code,
+      componente_id: discipline.api_code,
+      nota: score_data['nota'],
+      recuperacao: score_data['recuperacao']
+    }.compact
 
-    send_to_ieducar(post_type, params)
+    send_v2_to_ieducar(IeducarApi::PostScores, params, "nota (componente: #{params[:componente_id]})")
   end
 
   # Conceptual scores
@@ -227,7 +180,7 @@ class IeducarStudentTransferDataFetcher
       next if exempted_discipline?(exam_value.discipline, step)
 
       score_data = { 'nota' => exam_value.value }
-      send_score_to_ieducar(step, exam_value.discipline, score_data, ApiPostingTypes::CONCEPTUAL_EXAM)
+      send_score_to_ieducar(step.to_number, exam_value.discipline, score_data)
     end
   end
 
@@ -262,20 +215,14 @@ class IeducarStudentTransferDataFetcher
 
       params = {
         etapa: step.to_number,
-        resource: 'faltas-por-componente',
-        faltas: {
-          classroom.api_code => {
-            student.api_code => {
-              discipline.api_code => {
-                'valor' => value,
-                'area_do_conhecimento' => knowledge_area
-              }
-            }
-          }
-        }
-      }
+        turma_id: classroom.api_code,
+        aluno_id: student.api_code,
+        componente_id: discipline.absence_posting_api_code,
+        faltas: value,
+        area_do_conhecimento_id: knowledge_area
+      }.compact
 
-      send_to_ieducar(ApiPostingTypes::ABSENCE, params)
+      send_discipline_absences_to_ieducar(params)
     end
   end
 
@@ -307,15 +254,12 @@ class IeducarStudentTransferDataFetcher
 
     params = {
       etapa: step.to_number,
-      resource: 'pareceres-por-etapa-geral',
-      pareceres: {
-        classroom.api_code => {
-          student.api_code => { 'valor' => exam.value }
-        }
-      }
+      turma_id: classroom.api_code,
+      aluno_id: student.api_code,
+      parecer: exam.value
     }
 
-    send_to_ieducar(ApiPostingTypes::DESCRIPTIVE_EXAM, params)
+    send_v2_to_ieducar(IeducarApi::PostOpinionsByStep, params, 'avaliação descritiva da etapa')
   end
 
   def post_descriptive_by_step_and_discipline(step)
@@ -336,17 +280,17 @@ class IeducarStudentTransferDataFetcher
 
       params = {
         etapa: step.to_number,
-        resource: 'pareceres-por-etapa-e-componente',
-        pareceres: {
-          classroom.api_code => {
-            student.api_code => {
-              discipline.api_code => { 'valor' => exam.value }
-            }
-          }
-        }
+        turma_id: classroom.api_code,
+        aluno_id: student.api_code,
+        componente_id: discipline.api_code,
+        parecer: exam.value
       }
 
-      send_to_ieducar(ApiPostingTypes::DESCRIPTIVE_EXAM, params)
+      send_v2_to_ieducar(
+        IeducarApi::PostOpinionsByStepAndDiscipline,
+        params,
+        "avaliação descritiva da etapa (componente: #{params[:componente_id]})"
+      )
     end
   end
 
@@ -361,15 +305,12 @@ class IeducarStudentTransferDataFetcher
     return unless exam&.value.present?
 
     params = {
-      resource: 'pareceres-anual-geral',
-      pareceres: {
-        classroom.api_code => {
-          student.api_code => { 'valor' => exam.value }
-        }
-      }
+      turma_id: classroom.api_code,
+      aluno_id: student.api_code,
+      parecer: exam.value
     }
 
-    send_to_ieducar(ApiPostingTypes::DESCRIPTIVE_EXAM, params)
+    send_v2_to_ieducar(IeducarApi::PostOpinionsByYear, params, 'avaliação descritiva anual')
   end
 
   def post_descriptive_by_year_and_discipline
@@ -386,17 +327,17 @@ class IeducarStudentTransferDataFetcher
       next unless exam&.value.present?
 
       params = {
-        resource: 'pareceres-anual-por-componente',
-        pareceres: {
-          classroom.api_code => {
-            student.api_code => {
-              discipline.api_code => { 'valor' => exam.value }
-            }
-          }
-        }
+        turma_id: classroom.api_code,
+        aluno_id: student.api_code,
+        componente_id: discipline.api_code,
+        parecer: exam.value
       }
 
-      send_to_ieducar(ApiPostingTypes::DESCRIPTIVE_EXAM, params)
+      send_v2_to_ieducar(
+        IeducarApi::PostOpinionsByYearAndDiscipline,
+        params,
+        "avaliação descritiva anual (componente: #{params[:componente_id]})"
+      )
     end
   end
 
@@ -420,6 +361,13 @@ class IeducarStudentTransferDataFetcher
       next unless recovery_student&.score.present?
 
       step = steps.last
+
+      if TestSettingFetcher.current(classroom, step).blank?
+        warn_missing_test_setting(step, 'notas de recuperação final')
+        # A configuração vale para a etapa inteira: as demais disciplinas teriam o mesmo resultado
+        break
+      end
+
       score_rounder = ScoreRounder.new(
         classroom,
         RoundedAvaliations::FINAL_RECOVERY,
@@ -429,17 +377,7 @@ class IeducarStudentTransferDataFetcher
       value = score_rounder.round(recovery_student.score)
       next if value.blank?
 
-      params = {
-        notas: {
-          classroom.api_code => {
-            student.api_code => {
-              discipline.api_code => { 'nota' => value }
-            }
-          }
-        }
-      }
-
-      send_final_recovery_to_ieducar(params)
+      send_score_to_ieducar(IeducarApi::PostScores::FINAL_RECOVERY_STEP, discipline, 'nota' => value)
     end
   end
 
@@ -451,29 +389,39 @@ class IeducarStudentTransferDataFetcher
     [ScoreTypes::CONCEPT, ScoreTypes::NUMERIC_AND_CONCEPT].include?(exam_rule&.score_type)
   end
 
+  # A configuração procurada depende do ano da etapa, não da disciplina: o log aponta o ano que o
+  # TestSettingFetcher consultou de fato.
+  def warn_missing_test_setting(step, ignored_postings)
+    year = step.school_calendar&.year || classroom.year
+
+    Rails.logger.warn(
+      "IeducarStudentTransferDataFetcher: entity #{Entity.current&.id} classroom #{classroom.id} " \
+      "sem configuração de avaliação para o ano #{year} (etapa #{step.to_number}) - " \
+      "#{ignored_postings} não serão enviadas"
+    )
+    @all_postings_sent = false
+  end
+
   def exempted_discipline?(discipline, step)
     ExemptedDisciplinesInStep.discipline_ids(classroom.id, step.to_number).include?(discipline.id)
   end
 
-  def send_to_ieducar(post_type, params)
-    api_class = case post_type
-                when ApiPostingTypes::NUMERICAL_EXAM, ApiPostingTypes::CONCEPTUAL_EXAM
-                  IeducarApi::PostExams
-                when ApiPostingTypes::ABSENCE
-                  IeducarApi::PostAbsences
-                when ApiPostingTypes::DESCRIPTIVE_EXAM
-                  IeducarApi::PostDescriptiveExams
-    end
+  def send_general_absences_to_ieducar(params)
+    send_v2_to_ieducar(IeducarApi::PostGeneralAbsences, params, 'falta geral')
+  end
 
-    api = api_class.new(ieducar_api.to_api)
-    response = IeducarResponseDecorator.new(api.send_post(params))
-    @all_postings_sent = false if response.any_error_message?
+  def send_discipline_absences_to_ieducar(params)
+    send_v2_to_ieducar(
+      IeducarApi::PostDisciplineAbsences,
+      params,
+      "falta por componente (componente: #{params[:componente_id]})"
+    )
   end
 
   # Recebe a configuration, e não o `to_api` dos métodos vizinhos: o hash legado não expõe o
   # api_security_token, que é como a API v2 autentica.
-  def send_general_absences_to_ieducar(params)
-    api = IeducarApi::PostGeneralAbsences.new(ieducar_api)
+  def send_v2_to_ieducar(api_class, params, description)
+    api = api_class.new(ieducar_api)
     response = IeducarResponseDecorator.new(api.send_post(params))
 
     return unless response.any_error_message?
@@ -481,16 +429,10 @@ class IeducarStudentTransferDataFetcher
     # Aqui não existe IeducarApiExamPosting para registrar o aviso: sem o log, o motivo da falha
     # parcial não fica em lugar nenhum.
     Rails.logger.warn(
-      "[transferência] falta geral não enviada - aluno: #{student.id}, turma: #{classroom.id}, " \
+      "[transferência] #{description} não enviada - aluno: #{student.id}, turma: #{classroom.id}, " \
       "etapa: #{params[:etapa]}: #{response.error.message}"
     )
 
     @all_postings_sent = false
-  end
-
-  def send_final_recovery_to_ieducar(params)
-    api = IeducarApi::FinalRecoveries.new(ieducar_api.to_api)
-    response = IeducarResponseDecorator.new(api.send_post(params))
-    @all_postings_sent = false if response.any_error_message?
   end
 end

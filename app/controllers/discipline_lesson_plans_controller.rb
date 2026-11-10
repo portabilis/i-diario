@@ -8,9 +8,11 @@ class DisciplineLessonPlansController < ApplicationController
   before_action :require_current_teacher
   before_action :require_allow_to_modify_prev_years, only: [:create, :update, :destroy, :clone]
   before_action :require_allows_copy_experience_fields_in_lesson_plans, only: [:new, :edit]
+  before_action :require_teaching_plan_classroom_and_discipline,
+                only: [:teaching_plan_contents, :teaching_plan_objectives]
 
   def index
-    params[:filter] ||= {}
+    normalize_filter_param
     author_type = PlansAuthors::MY_PLANS if params[:filter].empty?
     author_type ||= (params[:filter] || []).delete(:by_author)
     set_filters
@@ -160,16 +162,7 @@ class DisciplineLessonPlansController < ApplicationController
     flash[:success] = t('.messages.copy_succeed') if @form.clone!
   end
 
-  def valid_params
-    return if params[:classroom_id].blank? || params[:discipline_id].blank?
-
-    @classroom = Classroom.find_by(id: params[:classroom_id])
-    @discipline_id = params[:discipline_id]
-  end
-
   def teaching_plan_contents
-    valid_params
-
     @teaching_plan_contents = DisciplineTeachingPlanContentsFetcher.new(
       current_teacher,
       @classroom,
@@ -182,8 +175,6 @@ class DisciplineLessonPlansController < ApplicationController
   end
 
   def teaching_plan_objectives
-    valid_params
-
     @teaching_plan_objectives = DisciplineTeachingPlanObjectivesFetcher.new(
       current_teacher,
       @classroom,
@@ -196,6 +187,17 @@ class DisciplineLessonPlansController < ApplicationController
   end
 
   private
+
+  # As duas cópias do plano de ensino leem a unidade e as etapas pela turma; sem turma o fetcher
+  # estoura NoMethodError. A recusa fica aqui porque todo caminho da cópia passa por este filtro.
+  def require_teaching_plan_classroom_and_discipline
+    @classroom = Classroom.find_by(id: params[:classroom_id]) if params[:classroom_id].present?
+    @discipline_id = params[:discipline_id]
+    return if @classroom && @discipline_id.present?
+
+    render json: { error: t('discipline_lesson_plans.teaching_plan_copy.require_classroom_and_discipline') },
+           status: :unprocessable_entity
+  end
 
   def fetch_discipline_lesson_plan(disciplines)
     apply_scopes(DisciplineLessonPlan

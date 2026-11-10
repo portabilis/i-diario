@@ -156,7 +156,10 @@ RSpec.describe ExamRecordReportData, type: :service do
     it 'cuts an avaliation title longer than the column header lines with an ellipsis' do
       description = 'Coleta Seletiva: Atividade de Raciocínio Computacional - Organizar informações, ' \
                     'seguir sequências de ações e resolver problemas de forma lógica.'
-      daily_notes = [create_daily_note(description: description)]
+      daily_notes = [create_daily_note(description: 'Prova 1')]
+      # O limite de caracteres da descrição só vale quando ela é editada no formulário: o banco
+      # guarda avaliações com descrições mais longas, gravadas sem passar por ele.
+      daily_notes.first.avaliation.update_column(:description, description)
       info_students = [enroll_student(name: 'Aluno A')]
 
       data = build_data(daily_notes: daily_notes, info_students: info_students)

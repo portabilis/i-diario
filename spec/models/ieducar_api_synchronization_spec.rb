@@ -48,9 +48,11 @@ RSpec.describe IeducarApiSynchronization, :type => :model do
 
   describe "#notified!" do
     it "marks synchronization as notified" do
-      expect(subject).to receive(:update_column).with(:notified, true)
+      subject = create(:ieducar_api_synchronization, notified: false)
 
       subject.notified!
+
+      expect(subject.reload.notified).to be(true)
     end
   end
 

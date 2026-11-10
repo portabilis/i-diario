@@ -120,7 +120,7 @@ Isso só evita a sobreposição; para a grade não passar da folha, a paginaçã
 Linha com nome em duas ou três linhas (nome social, nome que quebra) e cabeçalho de coluna com título longo mudam essa altura.
 O `ExamRecordReportPaginator` faz essa conta com o `ReportTextLineCounter` e as medidas do CSS da view.
 
-**O pluto não converte JPEG CMYK.** A imagem sai com as cores trocadas, sem erro nem aviso; o chrome converte e mascara o problema. `EntityConfiguration#logo_base64_data_uri` repassa os bytes originais do brasão, sem normalizar o colorspace, e o `EntityLogoUploader` aceita JPEG — um brasão CMYK sai errado no pluto. É lacuna conhecida, a corrigir em `EntityConfiguration#fetch_logo_data` (normalizar para sRGB; o `mini_magick` já está no `Gemfile.lock`).
+**O pluto não converte JPEG CMYK.** A imagem sai com as cores trocadas, sem erro nem aviso; o chrome converte e mascara o problema. O `EntityLogoUploader` grava a versão `pdf` do brasão em PNG sRGB, e é ela que `EntityConfiguration#logo_base64_data_uri` entrega. Brasão gravado antes dessa versão existir ainda sai com os bytes originais, e um JPEG CMYK nesse caso sai errado até ser reprocessado com `rake entity_logo:optimize`.
 
 **O pluto grava uma cópia da imagem para cada `img`.**
 Um brasão repetido no cabeçalho de cada página com `<img src="data:...">` entra no PDF uma vez por página, mesmo com o mesmo endereço, e um brasão com transparência leva junto a máscara.

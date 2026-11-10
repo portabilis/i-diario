@@ -60,6 +60,35 @@ RSpec.describe 'individualized_educational_plans/_form', type: :view do
     expect(select_html).not_to include('disabled')
   end
 
+  def medications_block
+    Nokogiri::HTML.fragment(rendered).at_css('#iep-medications-block')
+  end
+
+  it 'hides the medication list unless the answer is "yes"' do
+    plan = build(:individualized_educational_plan, uses_medication: false)
+    assign_form_options(plan)
+
+    render partial: 'individualized_educational_plans/form'
+
+    expect(medications_block['class']).to include('hidden')
+    expect(medications_block.at_css('.iep-add-medication')).to be_present
+  end
+
+  it 'renders one row per medication, in order, with the remove button' do
+    plan = create(:individualized_educational_plan, uses_medication: true,
+                                                    iep_medications_attributes: [{ name: 'Metilfenidato' },
+                                                                                 { name: 'Risperidona' }])
+    assign_form_options(plan.reload)
+
+    render partial: 'individualized_educational_plans/form'
+
+    rows = medications_block.css('.iep-medication-row')
+    expect(medications_block['class']).not_to include('hidden')
+    expect(rows.map { |row| row.at_css('input[name$="[name]"]')['value'] }).to eq(%w[Metilfenidato Risperidona])
+    expect(rows.map { |row| row.at_css('.remove_fields') }).to all(be_present)
+    expect(rendered).not_to include('translation_missing')
+  end
+
   it 'shows the filling instructions as placeholders while editing' do
     plan = build(:individualized_educational_plan)
     3.times { plan.iep_review_dates.build }
@@ -72,6 +101,61 @@ RSpec.describe 'individualized_educational_plans/_form', type: :view do
   end
 
   # Modo leitura (view_only): mesmo formulário, sem controles de edição.
+  def wizard
+    Nokogiri::HTML.fragment(rendered).at_css('#pei-wizard')
+  end
+
+  describe 'draft autosave' do
+    it 'turns the autosave on while editing and offers the shortcut to section 1 without review dates' do
+      plan = create(:individualized_educational_plan)
+      assign_form_options(plan)
+
+      render partial: 'individualized_educational_plans/form'
+
+      expect(wizard['data-autosave']).to eq('on')
+      expect(wizard['data-draft-unavailable']).to eq('off')
+      expect(wizard.at_css('.iep-locked-notice')).to be_present
+      expect(wizard.at_css('.iep-save-error .iep-save-error-text')).to be_present
+      expect(wizard.css('#pei-step-4 .iep-go-to-identification').size).to eq(1)
+      expect(rendered).to include(I18n.t('individualized_educational_plans.form.no_reviews_hint'))
+    end
+
+    it 'flags the draft as unavailable and warns when it does not apply to the student' do
+      plan = build(:individualized_educational_plan)
+      assign_form_options(plan)
+      assign(:draft_unavailable, true)
+
+      render partial: 'individualized_educational_plans/form'
+
+      expect(wizard['data-autosave']).to eq('on')
+      expect(wizard['data-draft-unavailable']).to eq('on')
+      expect(wizard.at_css('.iep-no-draft-notice')['style']).not_to include('display: none')
+    end
+
+    # O professor não altera a seção 1: o atalho para ela não faz sentido no escopo de componente.
+    it 'hides the shortcut to section 1 for a teacher restricted to the own components' do
+      plan = create(:individualized_educational_plan)
+      assign_form_options(plan)
+      assign(:editable_component_scope, double(owns_line?: false))
+
+      render partial: 'individualized_educational_plans/form'
+
+      expect(wizard.css('#pei-step-4 .iep-go-to-identification')).to be_empty
+    end
+
+    it 'turns the autosave off in view_only mode' do
+      plan = create(:individualized_educational_plan)
+      assign_form_options(plan)
+
+      render partial: 'individualized_educational_plans/form', locals: { view_only: true }
+
+      expect(wizard['data-autosave']).to eq('off')
+      expect(wizard.at_css('.iep-locked-notice')).to be_nil
+      expect(wizard.at_css('.iep-save-error')).to be_nil
+      expect(rendered).not_to include('iep-save-status-text')
+    end
+  end
+
   context 'in view_only mode' do
     it 'renders read-only without edit controls and blocks submit' do
       plan = create(:individualized_educational_plan)
@@ -92,6 +176,28 @@ RSpec.describe 'individualized_educational_plans/_form', type: :view do
       expect(rendered).not_to include('iep-add-component')
       # Em leitura o select de medicação inteiro fica desabilitado (o submit já é bloqueado).
       expect(rendered[%r{<select[^>]*uses_medication[^>]*>}]).to include('disabled')
+    end
+
+    it 'hides the medications of a plan answered "no"' do
+      plan = create(:individualized_educational_plan, uses_medication: false)
+      create(:iep_medication, iep: plan)
+      assign_form_options(plan.reload)
+
+      render partial: 'individualized_educational_plans/form', locals: { view_only: true }
+
+      expect(medications_block['class']).to include('hidden')
+    end
+
+    it 'lists the medications read-only, without add or remove buttons' do
+      plan = create(:individualized_educational_plan, uses_medication: true,
+                                                      iep_medications_attributes: [{ name: 'Metilfenidato' }])
+      assign_form_options(plan.reload)
+
+      render partial: 'individualized_educational_plans/form', locals: { view_only: true }
+
+      expect(medications_block.at_css('input[name$="[name]"]')['readonly']).to be_present
+      expect(medications_block.at_css('.remove_fields, .iep-add-medication')).to be_nil
+      expect(rendered).not_to include('iep-medications-discard-modal')
     end
 
     # Placeholder é instrução de preenchimento: em leitura passaria por resposta do usuário.

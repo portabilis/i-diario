@@ -12,7 +12,7 @@ class WeekdaysDecorator
   end
 
   def self.data_for_select2_filter
-    data = [{ id: 'empty', name: '<option></option>' }]
+    data = [{ id: Select2Input::EMPTY_ELEMENT_ID, name: '<option></option>' }]
     I18n.t('date.day_names').each_with_index.map do |day_name, index|
       data << { id: index.to_s, name: day_name }
     end

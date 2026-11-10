@@ -42,16 +42,12 @@ module Api
         raise InvalidParamsError, "Parâmetros obrigatórios: #{missing.join(', ')}"
       end
 
-      # transfer_date é opcional, mas quando informado precisa estar em ISO-8601
-      # (YYYY-MM-DD). A validação é feita de forma síncrona para que uma data
-      # inválida vire um 400 explícito, em vez de ser descoberta só no worker
-      # assíncrono — onde a falha desabilitaria silenciosamente o filtro da
-      # última etapa. Parse estrito evita datas ambíguas (ex.: "07/06/2026").
+      # Opcional, mas validado aqui: data inválida vira 400 para quem chamou, em vez de estourar
+      # só no worker. ISO-8601 estrito evita ler "04/09/2026" como mês e dia trocados.
       def parse_transfer_date!
-        raw = params[:transfer_date]
-        return if raw.blank?
+        return if params[:transfer_date].blank?
 
-        Date.iso8601(raw.to_s).iso8601
+        Date.iso8601(params[:transfer_date].to_s).iso8601
       rescue ArgumentError
         raise InvalidParamsError, 'transfer_date inválida: utilize o formato ISO-8601 (YYYY-MM-DD)'
       end
