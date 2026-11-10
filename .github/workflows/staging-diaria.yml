@@ -58,8 +58,9 @@ jobs:
     with:
       ref: ${{ needs.resolve.outputs.sha }}
 
-  # Inclui o cancelamento porque é assim que termina a suíte que estoura o timeout. Sem o secret,
-  # só um aviso no log: o resultado continua na aba Actions.
+  # `failure()` cobre o grupo de RSpec que estoura o timeout: o job `Result` do tests.yml conta o
+  # grupo cancelado como falha. `cancelled()` cobre o cancelamento da run. Sem o secret, só um aviso
+  # no log: o resultado continua na aba Actions.
   notify:
     name: Notify
     needs: [resolve, tests]
@@ -72,10 +73,9 @@ jobs:
         env:
           ROCKETCHAT_WEBHOOK: ${{ secrets.ROCKETCHAT_WEBHOOK }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          OUTCOME: ${{ (needs.resolve.result == 'cancelled' || needs.tests.result == 'cancelled') && 'foi cancelada (timeout ou cancelamento manual)' || 'falhou' }}
         run: |
           if [ -z "$ROCKETCHAT_WEBHOOK" ]; then
-            echo "::warning::ROCKETCHAT_WEBHOOK ausente - a suíte da staging $OUTCOME e ninguém será avisado."
+            echo "::warning::ROCKETCHAT_WEBHOOK ausente - a suíte da staging não passou e ninguém será avisado."
             exit 0
           fi
           # O mascaramento do GitHub só cobre o valor inteiro do secret: nada aqui pode imprimir parte da URL.
@@ -84,11 +84,11 @@ jobs:
           case "$ROCKETCHAT_WEBHOOK" in
             https://*/hooks/*) ;;
             *)
-              echo "::warning::ROCKETCHAT_WEBHOOK não é a URL completa do webhook (https://.../hooks/...) - a suíte da staging $OUTCOME e ninguém será avisado."
+              echo "::warning::ROCKETCHAT_WEBHOOK não é a URL completa do webhook (https://.../hooks/...) - a suíte da staging não passou e ninguém será avisado."
               exit 0
               ;;
           esac
-          payload=$(printf '{"text":":rotating_light: Suíte da staging do i-Diário %s - %s"}' "$OUTCOME" "$RUN_URL")
+          payload=$(printf '{"text":":rotating_light: Suíte da staging do i-Diário não passou - %s"}' "$RUN_URL")
           status=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' \
             -H 'Content-Type: application/json' -d "$payload" "$ROCKETCHAT_WEBHOOK") || true
           if [ "$status" = 200 ]; then

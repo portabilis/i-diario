@@ -9,7 +9,8 @@ run-name: ${{ inputs.motivo && format('Tests avulso - {0}', inputs.motivo) || ''
 # `workflow_call`. Cada execução ocupa os runners self-hosted que a `main` também usa.
 #
 # O RSpec roda em quatro jobs paralelos, cada um com seu Postgres e seu Redis, ao lado do Jest.
-# O job `result` junta todos no status de commit `rspec`.
+# O job `result` junta todos na conclusão da run e, fora da run chamada por `workflow_call`, no
+# status de commit `rspec`.
 on:
   push:
     branches:
@@ -213,9 +214,10 @@ jobs:
       - name: Tests
         run: npm test
 
-  # Fecha o status de commit `rspec`. `always()` faz o job rodar também quando um grupo falha ou a
-  # run é cancelada: sem ele o status pendente nunca seria fechado. `cancelled` (concurrency ou
-  # timeout) conta como falha, para o status não dizer que passou o que não terminou.
+  # Fecha o status de commit `rspec` (fora da run chamada por `workflow_call`) e define a conclusão
+  # da run. `always()` faz o job rodar também quando um grupo falha ou a run é cancelada: sem ele o
+  # status pendente nunca seria fechado. `cancelled` (concurrency ou timeout) conta como falha, para
+  # o resultado não dizer que passou o que não terminou.
   result:
     name: Result
     if: always()
