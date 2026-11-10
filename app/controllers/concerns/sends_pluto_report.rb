@@ -5,12 +5,19 @@
 module SendsPlutoReport
   extend ActiveSupport::Concern
 
+  # O serviço pode responder 200 com uma mensagem de erro em texto no corpo: publicar esse corpo
+  # entregaria ao usuário um arquivo que não abre.
+  class InvalidReportResponse < StandardError; end
+
   REPORT_SERVICE_ERRORS = [
     RestClient::Exception,
     RestClient::Exceptions::Timeout,
     Errno::ECONNREFUSED,
-    SocketError
+    SocketError,
+    InvalidReportResponse
   ].freeze
+
+  PDF_SIGNATURE = '%PDF'.freeze
 
   private
 
@@ -22,11 +29,19 @@ module SendsPlutoReport
   # da mesma URL como GET, o que devolveria o formulário em HTML no lugar do arquivo.
   def send_pluto_report(route_name, layout:, error_context:, action: :report)
     response = ReportGenerator.call(render_to_string(action: action, layout: layout), driver: :pluto, as: :json)
+    ensure_pdf_response!(response)
     send_pdf(route_name, response.body)
     true
   rescue *REPORT_SERVICE_ERRORS => e
     Honeybadger.notify(e, context: error_context)
     flash.now[:alert] = t('errors.general.report_generation_failed')
     false
+  end
+
+  def ensure_pdf_response!(response)
+    return if response.body.start_with?(PDF_SIGNATURE)
+
+    raise InvalidReportResponse,
+          "status #{response.code}, #{response.headers[:content_type]}: #{response.body.truncate(100)}"
   end
 end
