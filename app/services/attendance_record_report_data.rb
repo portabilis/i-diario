@@ -6,12 +6,6 @@
 class AttendanceRecordReportData
   include StudentSituationMarkers
 
-  # Número de alunos impressos por página
-  STUDENTS_BY_PAGE_COUNT = 29
-
-  # Fator que representa a quantidade de alunos com nome social necessária para reduzir 1 aluno por página
-  SOCIAL_NAME_REDUCTION_FACTOR = 2
-
   # Número de colunas (frequências + eventos) impressas por página
   COLUMNS_BY_PAGE_COUNT = 40
 
@@ -280,41 +274,36 @@ class AttendanceRecordReportData
   # ---------------------------------------------------------------------------------------
 
   def build_pages
-    columns_slices = sorted_columns.each_slice(COLUMNS_BY_PAGE_COUNT).to_a
     band_text, own_page_text = extra_school_events.band_and_page_texts
-    pages = []
+    # Todos os blocos são montados antes da paginação: o aviso de dependência, que aumenta a faixa
+    # do rodapé de todas as páginas, só é conhecido depois de percorrer todas as colunas.
+    blocks = sorted_columns.each_slice(COLUMNS_BY_PAGE_COUNT).map { |columns_slice| build_block(columns_slice) }
+    paginator = build_paginator(extra_school_events_band: band_text.present?)
 
-    columns_slices.each_with_index do |columns_slice, slice_index|
-      block = build_block(columns_slice)
-      last_block = slice_index == columns_slices.size - 1
+    pages = paginator.paginate(blocks).map do |paginated|
+      block = paginated[:block]
+      rows = paginated[:rows]
 
-      # Bloco sem nenhum aluno ocupa uma página sem a grade, só com a legenda
-      rows_slices = block[:rows].empty? ? [[]] : block[:rows].each_slice(students_by_page(block[:rows])).to_a
-
-      rows_slices.each_with_index do |rows_slice, page_index|
-        last_page_of_block = page_index == rows_slices.size - 1
-        last_page = last_block && last_page_of_block
-
-        pages << {
-          show_grid: rows_slice.any?,
-          class_numbers: block[:class_numbers],
-          days: block[:days],
-          months: block[:months],
-          rows: rows_slice,
-          legend: block[:legend],
-          show_classes_given: last_page && rows_slice.any?,
-          extra_school_events_text: (band_text if last_page),
-          events_page_text: nil
-        }
-      end
+      {
+        show_grid: rows.any?,
+        class_numbers: block[:class_numbers],
+        days: block[:days],
+        months: block[:months],
+        rows: rows,
+        legend: block[:legend],
+        show_classes_given: paginated[:last_page] && rows.any?,
+        extra_school_events_text: (band_text if paginated[:last_page]),
+        events_page_text: nil,
+        footer_height: paginated[:footer_height]
+      }
     end
 
     # Sem nenhuma coluna a imprimir, o relatório sai com uma página só com o cabeçalho e as assinaturas, sem
     # observações; havendo colunas, o texto de observações que não cabe na faixa ganha uma página própria.
     if pages.empty?
-      pages << empty_page
+      pages << empty_page(paginator)
     elsif own_page_text
-      pages << empty_page(events_page_text: own_page_text)
+      pages << empty_page(paginator, events_page_text: own_page_text)
     end
 
     pages.each_with_index do |page, index|
@@ -325,7 +314,7 @@ class AttendanceRecordReportData
     pages
   end
 
-  def empty_page(events_page_text: nil)
+  def empty_page(paginator, events_page_text: nil)
     {
       show_grid: false,
       class_numbers: [],
@@ -335,8 +324,19 @@ class AttendanceRecordReportData
       legend: nil,
       show_classes_given: false,
       extra_school_events_text: nil,
-      events_page_text: events_page_text
+      events_page_text: events_page_text,
+      footer_height: paginator.footer_height
     }
+  end
+
+  def build_paginator(extra_school_events_band:)
+    AttendanceRecordReportPaginator.new(
+      display_header_on_all_pages: @display_header_on_all_pages,
+      show_percentage: @show_percentage_on_attendance,
+      second_teacher_signature: @second_teacher_signature,
+      dependence_note: @any_student_with_dependence,
+      extra_school_events_band: extra_school_events_band
+    )
   end
 
   # Colunas ordenadas por dia. Dentro do dia vêm as aulas, por turno, número da aula e id, e depois o evento,
@@ -422,7 +422,6 @@ class AttendanceRecordReportData
 
       student_row = (students[student_enrollment_classroom.id] ||= new_student_row)
       student_row[:name] = student.to_s
-      student_row[:social_name] = student.social_name
       student_row[:dependence] ||= student_has_dependence?(student_enrollment, daily_frequency)
       student_row[:sequence] ||= student_enrollment_classroom.sequence if @show_inactive_enrollments
       @any_student_with_dependence ||= student_row[:dependence]
@@ -454,7 +453,6 @@ class AttendanceRecordReportData
 
       student_row = (students[student_enrollment_classroom.id] ||= new_student_row)
       student_row[:name] = student.to_s
-      student_row[:social_name] = student.social_name
       student_row[:sequence] ||= student_enrollment_classroom.sequence if @show_inactive_enrollments
 
       if @show_percentage_on_attendance
@@ -468,7 +466,6 @@ class AttendanceRecordReportData
   def new_student_row
     {
       name: nil,
-      social_name: nil,
       dependence: false,
       sequence: nil,
       absences: 0,
@@ -584,16 +581,6 @@ class AttendanceRecordReportData
     end
 
     regular_rows + dependence_rows
-  end
-
-  def students_by_page(rows)
-    students_with_social_name = rows.count { |student_row| student_row[:social_name].present? }
-
-    second_signature_offset = @second_teacher_signature ? 3 : 0
-    social_name_factor = students_with_social_name / SOCIAL_NAME_REDUCTION_FACTOR
-    events_description_offset = extra_school_events.any? ? 3 : 0
-
-    [STUDENTS_BY_PAGE_COUNT - second_signature_offset - social_name_factor - events_description_offset, 1].max
   end
 
   def extra_school_events
