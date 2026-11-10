@@ -6,7 +6,7 @@
 # linhas, e um nome mais largo que a coluna quebra em mais uma. As medidas abaixo repetem as do CSS
 # de `attendance_record_report/report.html.erb` e mudam junto com ele.
 class AttendanceRecordReportPaginator
-  # Limite de alunos por página mesmo quando sobra altura, o mesmo do relatório impresso.
+  # Limite de alunos por página mesmo quando sobra altura.
   MAX_ROWS_BY_PAGE = 29
 
   # Área útil da página (A4 paisagem com 5mm de margem): a altura é a da `.page`.
