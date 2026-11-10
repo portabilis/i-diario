@@ -262,6 +262,24 @@ RSpec.describe DisciplineContentRecordReportData, type: :service do
     end
   end
 
+  describe 'blank lines in the activities' do
+    let(:records) do
+      [
+        build_record(Date.new(2017, 2, 1), ['Leitura'], "#{"\r\n" * 300}Texto depois das linhas em branco\r\n\r\n"),
+        build_record(Date.new(2017, 2, 2), ['Gramática'], "Início\n\n\n\nFim")
+      ]
+    end
+
+    it 'prints a single blank line for each run in a record taller than the page' do
+      expect(report[:pages].size).to eq(1)
+      expect(all_texts.first).to include("\nTexto depois das linhas em branco\n")
+    end
+
+    it 'keeps every blank line of a record that fits in the page' do
+      expect(all_texts.flatten).to include("Início\n\n\n\nFim")
+    end
+  end
+
   describe 'short records' do
     let(:records) do
       Array.new(40) { |index| build_record(Date.new(2017, 1, 1) + index, ["Primeira #{index}\nSegunda #{index}"]) }
