@@ -26,15 +26,18 @@ class StudentAverageCalculator
 
     return if result.blank?
 
+    # A media entra em BigDecimal para que a soma e a media integral da avaliacao complementar nao acumulem
+    # erro de ponto flutuante (8.1 + 0.2 = 8.299999999999999 em Float), e sai em Float porque o ScoreRounder
+    # le a casa decimal por to_s.
     result = ComplementaryExamCalculator.new(
       [AffectedScoreTypes::STEP_AVERAGE, AffectedScoreTypes::BOTH],
       student.id,
       discipline.id,
       classroom.id,
       step
-    ).calculate(result)
+    ).calculate(BigDecimal(result.to_s))
 
-    ScoreRounder.new(classroom, RoundedAvaliations::NUMERICAL_EXAM, step).round(result)
+    ScoreRounder.new(classroom, RoundedAvaliations::NUMERICAL_EXAM, step).round(result.to_f)
   end
 
   private

@@ -81,6 +81,29 @@ RSpec.describe StudentAverageCalculator, type: :service do
     create(:avaliation_recovery_diary_record, avaliation: avaliation, recovery_diary_record: recovery_diary_record)
   end
 
+  def create_complementary_exam(calculation_type, score)
+    complementary_exam_setting = create(
+      :complementary_exam_setting,
+      calculation_type: calculation_type,
+      affected_score: AffectedScoreTypes::BOTH,
+      maximum_score: maximum_score,
+      year: step.school_calendar.year,
+      grades: Classroom.find(classroom.id).grades
+    )
+    complementary_exam = build(
+      :complementary_exam,
+      classroom: classroom,
+      discipline: discipline,
+      unity: classroom.unity,
+      teacher_id: teacher.id,
+      recorded_at: Date.new(2017, 2, 1),
+      step_id: step.id,
+      complementary_exam_setting: complementary_exam_setting
+    )
+    complementary_exam.students.first.assign_attributes(student: student, score: score)
+    complementary_exam.save!
+  end
+
   describe '#calculate' do
     context 'when the calculation type is arithmetic' do
       it 'calculates the average of the notes' do
@@ -160,6 +183,25 @@ RSpec.describe StudentAverageCalculator, type: :service do
           create_recovery(create_note(4.0), 5.0)
 
           expect(calculate).to eq(3.2)
+        end
+      end
+
+      context 'when a complementary exam is applied to an average with an avaliation recovery score' do
+        before do
+          create_recovery(create_note(5.0), 7.2)
+          create_note(9.0)
+        end
+
+        it 'sums the complementary exam score without losing the last decimal place' do
+          create_complementary_exam(CalculationTypes::SUM, 0.2)
+
+          expect(calculate).to eq(8.3)
+        end
+
+        it 'averages the integral complementary exam score without losing the last decimal place' do
+          create_complementary_exam(CalculationTypes::INTEGRAL, 0.2)
+
+          expect(calculate).to eq(4.15)
         end
       end
     end
