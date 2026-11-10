@@ -109,7 +109,13 @@ O pluto desenha legenda, assinaturas e numeração posicionadas pelo pé da pág
 A faixa do rodapé vai no fluxo, como `padding-bottom` da página com a altura até o topo do rodapé, e a página tem altura mínima, não fixa: se a grade passar da faixa, a página cresce e o rodapé desce junto em vez de cobrir a última linha.
 Isso só evita a sobreposição; para a grade não passar da folha, a paginação precisa ser pela altura que as linhas ocupam, não pela quantidade.
 Linha com nome em duas ou três linhas (nome social, nome que quebra) e cabeçalho de coluna com título longo mudam essa altura.
+O cabeçalho do relatório também: nome de escola que quebra na célula ao lado do brasão aumenta a tabela.
 O `AttendanceRecordReportPaginator` faz essa conta com o `ReportTextLineCounter` e as medidas do CSS da view.
+
+**Texto numa área de altura fixa se mede na largura que ela tem no HTML.**
+Uma faixa com `overflow: hidden` esconde a linha que não cabe, sem aviso.
+Quando o texto que sobra continua em outro lugar (as observações do Registro de Frequência seguem numa página própria), o ponto de corte precisa ser calculado na largura da faixa na página do pluto, com a simulação de quebra do `ReportTextLineCounter`.
+Medido numa largura maior, como a do relatório em Prawn, o corte cai depois do fim da última linha visível, e as palavras entre os dois pontos somem do PDF.
 
 **O pluto não converte JPEG CMYK.** A imagem sai com as cores trocadas, sem erro nem aviso; o chrome converte e mascara o problema. O `EntityLogoUploader` grava a versão `pdf` do brasão em PNG sRGB, e é ela que `EntityConfiguration#logo_base64_data_uri` entrega. Brasão gravado antes dessa versão existir ainda sai com os bytes originais, e um JPEG CMYK nesse caso sai errado até ser reprocessado com `rake entity_logo:optimize`.
 
