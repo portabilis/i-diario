@@ -75,7 +75,7 @@ class ExamRecordReportData
   # -------------------------------------------------------------------------------------------
 
   def header
-    {
+    @header ||= {
       logo_data_uri: @entity_configuration.try(:logo_base64_data_uri),
       entity_name: @entity_configuration ? @entity_configuration.entity_name : '',
       organ_name: @entity_configuration ? @entity_configuration.organ_name : '',
@@ -413,7 +413,8 @@ class ExamRecordReportData
     ExamRecordReportPaginator.new(
       display_header_on_all_pages: @display_header_on_all_pages,
       show_recovery_lowest_note: @recovery_lowest_notes.present?,
-      dependence_note: @any_student_with_dependence
+      dependence_note: @any_student_with_dependence,
+      report_header_texts: header.values_at(:entity_name, :organ_name, :unity_name)
     )
   end
 

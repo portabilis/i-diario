@@ -4,7 +4,8 @@
 #
 # A altura de uma linha de aluno depende de quantas linhas o nome ocupa: o nome social vem em
 # duas linhas, e um nome mais largo que a coluna quebra em mais uma. A altura do cabeçalho de
-# coluna depende de quantas linhas o título da avaliação ocupa. As medidas abaixo repetem as do
+# coluna depende de quantas linhas o título da avaliação ocupa, e a do cabeçalho do relatório, de
+# quantas linhas entidade, órgão e escola ocupam ao lado do brasão. As medidas abaixo repetem as do
 # CSS de `exam_record_report/report.html.erb` e mudam junto com ele.
 class ExamRecordReportPaginator
   # Limite de linhas por página mesmo quando sobra altura, o mesmo do relatório impresso.
@@ -19,8 +20,18 @@ class ExamRecordReportPaginator
   FOOTER_HEIGHT = 31.0
   FOOTER_WITH_DEPENDENCE_NOTE_HEIGHT = 46.0
 
-  # Tabela de cabeçalho do relatório (turma, etapa, disciplina) mais o espaço até a grade.
+  # Tabela de cabeçalho do relatório (turma, etapa, disciplina) mais o espaço até a grade. A altura
+  # vale enquanto entidade, órgão e escola ocupam até três linhas na célula ao lado do brasão.
   REPORT_HEADER_HEIGHT = 85.8
+
+  # Célula de entidade, órgão e escola: 12pt em linhas de 15,37pt, com 10,5pt de padding e borda na
+  # vertical, sobre as quatro linhas de 14,64pt que ela atravessa. O que passar dessas linhas aumenta
+  # o cabeçalho.
+  REPORT_HEADER_TEXT_CELL_WIDTH = 339.05
+  REPORT_HEADER_TEXT_FONT_SIZE = 12
+  REPORT_HEADER_TEXT_LINE_HEIGHT = 15.37
+  REPORT_HEADER_TEXT_VERTICAL_SPACING = 10.5
+  REPORT_HEADER_TEXT_ROWS_HEIGHT = 58.56
 
   # Larguras das colunas da grade e o que a borda e o padding horizontal descontam do texto.
   SEQUENCE_COLUMN_WIDTH = 15.8
@@ -45,10 +56,13 @@ class ExamRecordReportPaginator
 
   RECOVERY_LOWEST_NOTE_TITLE = 'Rec. geral'.freeze
 
-  def initialize(display_header_on_all_pages:, show_recovery_lowest_note:, dependence_note:)
+  # `report_header_texts` são as linhas da célula ao lado do brasão (entidade, órgão e escola), cada
+  # uma começando numa linha nova.
+  def initialize(display_header_on_all_pages:, show_recovery_lowest_note:, dependence_note:, report_header_texts:)
     @display_header_on_all_pages = display_header_on_all_pages
     @show_recovery_lowest_note = show_recovery_lowest_note
     @footer_height = dependence_note ? FOOTER_WITH_DEPENDENCE_NOTE_HEIGHT : FOOTER_HEIGHT
+    @report_header_texts = report_header_texts
   end
 
   # Recebe os blocos de colunas (`exam_headers`, `empty_headers_count`, `rows`), na ordem do
@@ -76,7 +90,20 @@ class ExamRecordReportPaginator
   end
 
   def rows_area_height(show_report_header)
-    PAGE_HEIGHT - @footer_height - (show_report_header ? REPORT_HEADER_HEIGHT : 0)
+    PAGE_HEIGHT - @footer_height - (show_report_header ? report_header_height : 0)
+  end
+
+  def report_header_height
+    @report_header_height ||= begin
+      text_lines = @report_header_texts.sum { |text| report_header_line_counter.lines_count(text) }
+      text_height = (text_lines * REPORT_HEADER_TEXT_LINE_HEIGHT) + REPORT_HEADER_TEXT_VERTICAL_SPACING
+
+      REPORT_HEADER_HEIGHT + [text_height - REPORT_HEADER_TEXT_ROWS_HEIGHT, 0].max
+    end
+  end
+
+  def report_header_line_counter
+    ReportTextLineCounter.new(width: REPORT_HEADER_TEXT_CELL_WIDTH, size: REPORT_HEADER_TEXT_FONT_SIZE)
   end
 
   # Uma linha mais alta que a página inteira ainda sai sozinha numa página: a página cresce além

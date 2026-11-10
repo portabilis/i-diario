@@ -110,6 +110,10 @@
   }
 <% end %>
 
+  /* Entidade, órgão e escola quebram por largura. Até três linhas cabem nas quatro linhas de
+     14,64pt que a célula atravessa; acima disso o cabeçalho cresce, e o
+     `ExamRecordReportPaginator` desconta esse crescimento com as medidas desta célula
+     (`REPORT_HEADER_TEXT_*`). */
   .report-header .entity {
     font-size: 12pt;
     line-height: 15.37pt;
