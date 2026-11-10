@@ -554,7 +554,7 @@ class ExamRecordReportData
   def localize_score(value)
     return value unless value.is_a? Numeric
 
-    number_with_precision(value, precision: @test_setting.number_of_decimal_places || 1)
+    number_with_precision(value, precision: @test_setting&.number_of_decimal_places || 1)
   end
 
   # -------------------------------------------------------------------------------------------
