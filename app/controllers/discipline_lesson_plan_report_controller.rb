@@ -32,7 +32,6 @@ class DisciplineLessonPlanReportController < ApplicationController
                                                             current_teacher)
       send_pdf(t("routes.lesson_plan_record"), lesson_plan_report.render)
     else
-      @discipline_lesson_plan_report_form
       set_options_by_user
       clear_invalid_dates
 
