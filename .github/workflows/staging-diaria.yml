@@ -17,6 +17,10 @@ on:
 
   workflow_dispatch:
 
+  push:
+    branches:
+      - fm/idiario-ci-staging-diario
+
 # Uma execução por vez, sem cancelar a que está rodando. O nome é literal e difere do grupo que o
 # tests.yml chamado monta (`<este workflow>-<ref>`); grupos iguais no chamador e no chamado fazem
 # a run cancelar a si mesma.
@@ -63,7 +67,7 @@ jobs:
   notify:
     name: Notify
     needs: [resolve, tests]
-    if: failure() || cancelled()
+    if: (failure() || cancelled()) && github.event_name != 'push'
     runs-on: [self-hosted, linux]
     timeout-minutes: 5
 
