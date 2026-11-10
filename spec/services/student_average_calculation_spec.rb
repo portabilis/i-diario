@@ -17,6 +17,7 @@ RSpec.describe StudentAverageCalculator, type: :service do
   let(:average_calculation_type) { AverageCalculationTypes::ARITHMETIC }
   let(:maximum_score) { 10 }
   let(:number_of_decimal_places) { 2 }
+  let(:default_division_weight) { 1 }
   # Configuração por escola da unidade da turma no ano do calendário: o TestSettingFetcher a consulta
   # antes da configuração geral do ano. Duas casas decimais só batem com o truncamento desta.
   let!(:test_setting) do
@@ -28,6 +29,7 @@ RSpec.describe StudentAverageCalculator, type: :service do
       grades: Classroom.find(classroom.id).grade_ids,
       maximum_score: maximum_score,
       number_of_decimal_places: number_of_decimal_places,
+      default_division_weight: default_division_weight,
       average_calculation_type: average_calculation_type
     )
     if average_calculation_type == AverageCalculationTypes::SUM
@@ -148,6 +150,18 @@ RSpec.describe StudentAverageCalculator, type: :service do
       it 'returns nil when the student has no note in the step' do
         expect(calculate).to be_nil
       end
+
+      context 'when an avaliation recovery score is averaged with a note without exact float representation' do
+        let(:number_of_decimal_places) { 1 }
+
+        it 'averages the notes without losing the last decimal place' do
+          create_note(0.8)
+          create_note(3.8)
+          create_recovery(create_note(4.0), 5.0)
+
+          expect(calculate).to eq(3.2)
+        end
+      end
     end
 
     context 'when the calculation type is sum' do
@@ -178,6 +192,20 @@ RSpec.describe StudentAverageCalculator, type: :service do
           create_note(9.0)
 
           expect(calculate).to eq(28.6)
+        end
+      end
+
+      context 'when the sum is divided by the division weight' do
+        let(:default_division_weight) { 3 }
+        let(:maximum_score) { 10 }
+        let(:number_of_decimal_places) { 1 }
+
+        it 'divides without losing the last decimal place' do
+          create_note(0.5)
+          create_note(2.6)
+          create_recovery(create_note(4.0), 5.0)
+
+          expect(calculate).to eq(2.7)
         end
       end
     end
