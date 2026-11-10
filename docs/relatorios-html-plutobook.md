@@ -42,7 +42,7 @@ html_content = render_to_string(action: :report, layout: 'report_pluto')
 response = ReportGenerator.call(html_content, driver: :pluto)
 ```
 
-O `ReportGenerator` comprime o corpo com gzip automaticamente acima de `GZIP_THRESHOLD_BYTES` (1 MB). Não há nada a configurar por relatório.
+O `ReportGenerator` envia o corpo sempre em JSON comprimido com gzip. O HTML de relatório repete marcação e estilo e encolhe cerca de dez vezes, então o envio deixa de pesar no tempo de emissão, e corpo grande não estoura os limites de transporte do serviço (413/502). Não há nada a configurar por relatório.
 
 ## Layout `report_pluto`
 
