@@ -111,9 +111,22 @@ Todas observadas nos relatórios daqui, não deduzidas.
 
 **A borda fica dentro da caixa, e o espaço entre tabelas desconta isso.** No Prawn a borda é um traço centrado no limite da célula; no pluto ela ocupa o lado de dentro da caixa. Uma margem de 8pt entre a tabela de cabeçalho e a grade mede 8pt mais meia borda de cada lado; para reproduzir a distância entre os traços do Prawn, a margem desconta as duas metades.
 
-**O pluto ignora `-webkit-line-clamp`.** Com `display: -webkit-box` o bloco não é limitado e o texto sai inteiro. Para limitar um texto a N linhas, a altura vai num bloco comum (`display: block`, `max-height` de N vezes a entrelinha, `overflow: hidden`), que corta sem reticências. Quando as reticências importam, o texto chega cortado do servidor: o `ColumnTitleTruncator` simula a quebra com a métrica da Helvetica Bold, que tem as mesmas larguras da fonte embutida pelo pluto, e o `max-height` continua como garantia. A simulação precisa seguir as oportunidades de quebra do pluto, e ele não quebra só nos espaços: quebra também depois de hífen entre letras (`auto-` / `avaliação`). Quando a simulação prevê menos linhas do que o pluto desenha, a linha das reticências cai além do `max-height` e o texto sai cortado sem elas.
+**O pluto ignora `-webkit-line-clamp`.** Com `display: -webkit-box` o bloco não é limitado e o texto sai inteiro. Para limitar um texto a N linhas, a altura vai num bloco comum (`display: block`, `max-height` de N vezes a entrelinha, `overflow: hidden`), que corta sem reticências. Quando as reticências importam, o texto chega cortado do servidor: o `ColumnTitleTruncator` simula a quebra pelo `ReportTextLineCounter`, com a métrica da Helvetica Bold, que tem as mesmas larguras da fonte embutida pelo pluto, e o `max-height` continua como garantia. A simulação precisa seguir as oportunidades de quebra do pluto, e ele não quebra só nos espaços: quebra também depois de hífen entre letras (`auto-` / `avaliação`). Quando a simulação prevê menos linhas do que o pluto desenha, a linha das reticências cai além do `max-height` e o texto sai cortado sem elas.
+
+**Rodapé com `position: absolute` não reserva espaço.**
+O pluto desenha legenda, assinaturas e numeração posicionadas pelo pé da página por cima do que estiver ali, sem empurrar a tabela.
+A faixa do rodapé vai no fluxo, como `padding-bottom` da página com a altura até o topo do rodapé, e a página tem altura mínima, não fixa: se a grade passar da faixa, a página cresce e o rodapé desce junto em vez de cobrir a última linha.
+Isso só evita a sobreposição; para a grade não passar da folha, a paginação precisa ser pela altura que as linhas ocupam, não pela quantidade.
+Linha com nome em duas ou três linhas (nome social, nome que quebra) e cabeçalho de coluna com título longo mudam essa altura.
+O `ExamRecordReportPaginator` faz essa conta com o `ReportTextLineCounter` e as medidas do CSS da view.
 
 **O pluto não converte JPEG CMYK.** A imagem sai com as cores trocadas, sem erro nem aviso; o chrome converte e mascara o problema. `EntityConfiguration#logo_base64_data_uri` repassa os bytes originais do brasão, sem normalizar o colorspace, e o `EntityLogoUploader` aceita JPEG — um brasão CMYK sai errado no pluto. É lacuna conhecida, a corrigir em `EntityConfiguration#fetch_logo_data` (normalizar para sRGB; o `mini_magick` já está no `Gemfile.lock`).
+
+**O pluto grava uma cópia da imagem para cada `img`.**
+Um brasão repetido no cabeçalho de cada página com `<img src="data:...">` entra no PDF uma vez por página, mesmo com o mesmo endereço, e um brasão com transparência leva junto a máscara.
+Declarado uma vez no CSS como `background-image` de uma classe, ele é gravado uma vez e reaproveitado em todas as páginas.
+`background-size: contain` numa caixa de 50pt centralizada reproduz o `fit: [50, 50]` do Prawn, que amplia ou reduz o brasão até caber.
+Para conferir, `pdfimages -list arquivo.pdf` mostra o mesmo `object ID` em todas as páginas.
 
 ## Conferir o motor de um PDF
 
