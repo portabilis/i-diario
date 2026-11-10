@@ -56,8 +56,8 @@
 
   /* Cor de fundo vai na linha (tr), nunca na célula: o motor pluto pinta o fundo da célula por
      cima da borda que ela divide com a vizinha, apagando a grade. Com fundo na linha e bordas
-     colapsadas de 0,5pt a grade sai com o contraste do relatório impresso no visualizador de PDF
-     em 100%; no modelo separado, ou abaixo de 0,5pt, o traço sai cinza. */
+     colapsadas de 0,5pt a grade sai preta no visualizador de PDF em 100%; no modelo separado, ou
+     abaixo de 0,5pt, o traço sai cinza. */
   table {
     border-collapse: collapse;
     border-spacing: 0;
@@ -92,7 +92,7 @@
   /* O brasão é imagem de fundo declarada uma vez, e não um `img` por página: o motor grava no
      PDF uma cópia da imagem para cada `img`, mesmo com o mesmo endereço, e reaproveita a imagem
      de fundo em todas as páginas que repetem o cabeçalho. O `contain` numa caixa de 50pt
-     centralizada amplia ou reduz o brasão até caber nela, como o relatório impresso. */
+     centralizada amplia ou reduz o brasão até caber nela. */
   .report-header .logo-image {
     width: 50pt;
     height: 50pt;
@@ -107,6 +107,9 @@
   }
 <% end %>
 
+  /* Entidade, órgão e escola quebram por largura. Até três linhas cabem nas quatro linhas de 14pt que
+     a célula atravessa; acima disso o cabeçalho cresce, e o `AttendanceRecordReportPaginator` desconta
+     esse crescimento com as medidas desta célula (`REPORT_HEADER_TEXT_*`). */
   .report-header .entity {
     font-size: 12pt;
     line-height: 13.5pt;
@@ -143,7 +146,7 @@
     margin-top: 8pt;
   }
 
-  /* Reproduz a altura de linha do relatório impresso (13,2pt): texto + espaçamento + borda. */
+  /* Linha da grade com 13,2pt: texto, espaçamento e borda. */
   .grid td,
   .grid th {
     font-size: 8pt;
@@ -164,16 +167,16 @@
   }
 
   /* O conteúdo da linha do aluno fica alinhado ao topo: quando o nome ocupa mais de uma linha, as
-     marcações acompanham a primeira, como no relatório impresso. */
+     marcações acompanham a primeira. */
   .grid .student-row td {
     vertical-align: top;
   }
 
-  /* O nome quebra antes do nome de registro e por largura, como no relatório impresso, e as medidas
-     reproduzem as dele: 9,25pt por linha de texto e a mesma largura útil. Lá a célula soma 1pt de
-     tolerância à largura antes de quebrar, e aqui a borda ocupa o lado de dentro da célula; o
-     espaçamento lateral (1,5pt à esquerda, 1,15pt à direita) iguala o início do texto e essa largura.
-     Sem a compensação, um nome que lá cabe justo quebraria aqui e mudaria a altura da linha. */
+  /* O nome quebra antes do nome de registro e por largura, em linhas de 9,25pt. O espaçamento lateral
+     (1,5pt à esquerda, 1,15pt à direita) e a borda, que o motor desenha do lado de dentro da célula,
+     definem a largura útil do texto: o `AttendanceRecordReportPaginator` mede os nomes com essas
+     mesmas medidas (`STUDENT_NAME_LINE_HEIGHT`, `NAME_CELL_HORIZONTAL_SPACING`), e as duas mudam
+     juntas. */
   .grid .student-name {
     text-align: left;
     line-height: 9.25pt;

@@ -19,6 +19,14 @@ RSpec.describe ReportTextLineCounter, type: :service do
     expect(described_class.new(width: 202.3, bold: true).lines_count(text)).to eq(2)
   end
 
+  it 'measures the text in the given font size' do
+    # "ESCOLA MUNICIPAL DE ENSINO FUNDAMENTAL" mede 280,04pt na Helvetica 12pt
+    text = 'ESCOLA MUNICIPAL DE ENSINO FUNDAMENTAL'
+
+    expect(described_class.new(width: 280.1, size: 12).lines_count(text)).to eq(1)
+    expect(described_class.new(width: 280.0, size: 12).lines_count(text)).to eq(2)
+  end
+
   it 'breaks after a hyphen between letters, as the PDF engine does' do
     expect(described_class.new(width: 40, bold: true).lines_count('auto-avaliação')).to eq(2)
   end

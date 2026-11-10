@@ -1,17 +1,18 @@
 # Conta em quantas linhas um texto quebra numa célula de relatório HTML gerado pelo motor pluto.
 #
-# A quebra é simulada com a métrica da Helvetica 8pt do Prawn. A Liberation Sans que o motor de
-# PDF embute tem as mesmas larguras de glifo, e o motor não aplica ajuste entre pares de letras,
-# então as linhas saem nos mesmos pontos. A regra de quebra é a do CSS das células
-# (`overflow-wrap: break-word`): quebra nos espaços e depois de hífen entre letras, e um trecho
-# que não cabe sozinho na linha é partido entre letras. Outras oportunidades de quebra do motor
-# (meia-risca colada, pontuação seguida de letra) não são simuladas.
+# A quebra é simulada com a métrica AFM da Helvetica do Prawn, no tamanho informado (8pt por padrão).
+# A Liberation Sans que o motor de PDF embute tem as mesmas larguras de glifo, e o motor não aplica
+# ajuste entre pares de letras, então as linhas saem nos mesmos pontos. A regra de quebra é a do CSS
+# das células (`overflow-wrap: break-word`): quebra nos espaços e depois de hífen entre letras, e um
+# trecho que não cabe sozinho na linha é partido entre letras. Outras oportunidades de quebra do
+# motor (meia-risca colada, pontuação seguida de letra) não são simuladas.
 class ReportTextLineCounter
-  FONT_SIZE = 8
+  DEFAULT_FONT_SIZE = 8
 
-  def initialize(width:, bold: false)
+  def initialize(width:, bold: false, size: DEFAULT_FONT_SIZE)
     @width = width
     @bold = bold
+    @size = size
   end
 
   def lines_count(text)
@@ -74,7 +75,7 @@ class ReportTextLineCounter
   def width_of(text)
     encoded = text.encode(Encoding::Windows_1252, undef: :replace, invalid: :replace, replace: 'W')
 
-    font.compute_width_of(encoded, size: FONT_SIZE)
+    font.compute_width_of(encoded, size: @size)
   end
 
   def font

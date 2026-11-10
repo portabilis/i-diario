@@ -7,7 +7,8 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
       show_percentage: show_percentage,
       second_teacher_signature: second_teacher_signature,
       dependence_note: dependence_note,
-      extra_school_events_band: extra_school_events_band
+      extra_school_events_band: extra_school_events_band,
+      report_header_texts: report_header_texts
     )
   end
 
@@ -16,6 +17,7 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
   let(:second_teacher_signature) { false }
   let(:dependence_note) { false }
   let(:extra_school_events_band) { false }
+  let(:report_header_texts) { ['Prefeitura Municipal', 'Secretaria Municipal de Educação', 'Escola Municipal'] }
 
   let(:one_line_row) { student_row('Aluno de teste com nome curto') }
   # O nome social ocupa duas linhas: o nome social e o nome de registro, que tem 202pt de largura
@@ -80,6 +82,38 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
     it 'measures the names in the narrower name cell' do
       # O nome de registro quebra numa terceira linha: 12 linhas de 31,75pt na primeira página
       expect(rows_by_page([block(Array.new(20) { social_name_row })])).to eq([12, 8])
+    end
+  end
+
+  context 'when the school name breaks in the report header' do
+    # 738pt na Helvetica 12pt: três linhas na célula de 343pt, cinco na célula com entidade e órgão
+    let(:report_header_texts) do
+      [
+        'Prefeitura Municipal',
+        'Secretaria Municipal de Educação',
+        'ESCOLA MUNICIPAL DE ENSINO FUNDAMENTAL PROFESSORA ANA MARIA DOS SANTOS PEREIRA DE ALBUQUERQUE E SILVA'
+      ]
+    end
+
+    it 'reserves the extra lines of the report header on the first page' do
+      # Cinco linhas de 13,5pt mais 4pt de espaçamento passam 15,5pt das quatro linhas de 14pt:
+      # 408,01 - 15,5 = 392,51pt, 17 linhas de 22,5pt
+      expect(rows_by_page([block(Array.new(40) { social_name_row })])).to eq([17, 21, 2])
+    end
+
+    context 'with the school name in two lines' do
+      let(:report_header_texts) do
+        ['Prefeitura Municipal', 'Secretaria Municipal de Educação',
+         'ESCOLA MUNICIPAL DE ENSINO FUNDAMENTAL PROFESSORA ANA MARIA DOS SANTOS']
+      end
+
+      it 'grows the report header by what the fourth line exceeds' do
+        # 4 x 13,5 + 4 = 58pt, 2pt além das quatro linhas de 14pt. 14 linhas de 22,5pt e 7 de 13,25pt somam
+        # 407,75pt: cabem nos 408,01pt sem o crescimento, e nos 406,01pt a última vai para a página seguinte.
+        rows = Array.new(14) { social_name_row } + Array.new(12) { one_line_row }
+
+        expect(rows_by_page([block(rows)])).to eq([20, 6])
+      end
     end
   end
 

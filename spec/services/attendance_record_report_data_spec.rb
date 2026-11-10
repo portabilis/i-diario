@@ -533,6 +533,21 @@ RSpec.describe AttendanceRecordReportData, type: :service do
       expect(data[:pages].map { |page| page[:rows].size }).to eq([18, 2])
       expect(data[:pages].map { |page| page[:footer_height] }).to eq([31.5, 31.5])
     end
+
+    it 'leaves room for the school name that breaks in the report header' do
+      classroom.unity.update!(
+        name: 'ESCOLA MUNICIPAL DE ENSINO FUNDAMENTAL PROFESSORA ANA MARIA DOS SANTOS PEREIRA DE ALBUQUERQUE E SILVA'
+      )
+      enrollments = 20.times.map do |index|
+        enroll_student(name: "Aluno #{index}", sequence: index, social_name: "Social #{index}")
+      end
+      daily_frequency = create_attended_frequency(student: enrollments.first[:student], date: first_date)
+
+      data = build_data(daily_frequencies: [daily_frequency], enrollments: enrollments)
+
+      # O nome da escola em três linhas aumenta o cabeçalho em 15,5pt: cabem 17 linhas de 22,5pt
+      expect(data[:pages].map { |page| page[:rows].size }).to eq([17, 3])
+    end
   end
 
   describe 'pagination' do
