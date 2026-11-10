@@ -104,7 +104,20 @@ Todas observadas nos relatórios daqui, não deduzidas.
 
 **Texto que ocupa a célula quase inteira quebra diferente do Prawn.** A célula de tabela do Prawn soma 1pt de tolerância à largura útil antes de quebrar o texto (`FPTolerance` do prawn-table) e aplica o ajuste de espaço entre pares de letras da Helvetica. O pluto desenha a borda do lado de dentro da célula e não aplica esse ajuste. Um nome que no Prawn cabe numa linha quebra no pluto, e a linha da tabela fica mais alta que a do relatório migrado. Na migração de relatório com texto quebrando em célula, calibre o espaçamento lateral para igualar o início do texto e essa largura útil, medindo as bordas nos dois PDFs: no Prawn a borda é um traço centrado na posição da coluna, no pluto uma área preenchida.
 
+**Rodapé com `position: absolute` não reserva espaço.**
+O pluto desenha legenda, assinaturas e numeração posicionadas pelo pé da página por cima do que estiver ali, sem empurrar a tabela.
+A faixa do rodapé vai no fluxo, como `padding-bottom` da página com a altura até o topo do rodapé, e a página tem altura mínima, não fixa: se a grade passar da faixa, a página cresce e o rodapé desce junto em vez de cobrir a última linha.
+Isso só evita a sobreposição; para a grade não passar da folha, a paginação precisa ser pela altura que as linhas ocupam, não pela quantidade.
+Linha com nome em duas ou três linhas (nome social, nome que quebra) e cabeçalho de coluna com título longo mudam essa altura.
+O `AttendanceRecordReportPaginator` faz essa conta com o `ReportTextLineCounter` e as medidas do CSS da view.
+
 **O pluto não converte JPEG CMYK.** A imagem sai com as cores trocadas, sem erro nem aviso; o chrome converte e mascara o problema. O `EntityLogoUploader` grava a versão `pdf` do brasão em PNG sRGB, e é ela que `EntityConfiguration#logo_base64_data_uri` entrega. Brasão gravado antes dessa versão existir ainda sai com os bytes originais, e um JPEG CMYK nesse caso sai errado até ser reprocessado com `rake entity_logo:optimize`.
+
+**O pluto grava uma cópia da imagem para cada `img`.**
+Um brasão repetido no cabeçalho de cada página com `<img src="data:...">` entra no PDF uma vez por página, mesmo com o mesmo endereço, e um brasão com transparência leva junto a máscara.
+Declarado uma vez no CSS como `background-image` de uma classe, ele é gravado uma vez e reaproveitado em todas as páginas.
+`background-size: contain` numa caixa de 50pt centralizada reproduz o `fit: [50, 50]` do Prawn, que amplia ou reduz o brasão até caber.
+Para conferir, `pdfimages -list arquivo.pdf` mostra o mesmo `object ID` em todas as páginas.
 
 ## Conferir o motor de um PDF
 
