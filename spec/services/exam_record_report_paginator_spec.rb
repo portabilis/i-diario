@@ -5,13 +5,15 @@ RSpec.describe ExamRecordReportPaginator, type: :service do
     described_class.new(
       display_header_on_all_pages: display_header_on_all_pages,
       show_recovery_lowest_note: show_recovery_lowest_note,
-      dependence_note: dependence_note
+      dependence_note: dependence_note,
+      report_header_texts: report_header_texts
     )
   end
 
   let(:display_header_on_all_pages) { false }
   let(:show_recovery_lowest_note) { false }
   let(:dependence_note) { false }
+  let(:report_header_texts) { ['PREFEITURA MUNICIPAL DE EXEMPLO', 'SECRETARIA MUNICIPAL DE EDUCAÇÃO', 'EMEF Centro'] }
 
   # Título que ocupa as 8 linhas permitidas no cabeçalho de coluna.
   let(:eight_lines_title) do
@@ -78,6 +80,38 @@ RSpec.describe ExamRecordReportPaginator, type: :service do
 
     expect(pages.map { |page| page[:exam_headers] }).to all(eq(exam_headers))
     expect(pages.map { |page| page[:empty_headers_count] }).to all(eq(9))
+  end
+
+  context 'when the school name breaks in the report header' do
+    # 959pt na Helvetica 12pt: três linhas na célula de 339pt, cinco com entidade e órgão
+    let(:report_header_texts) do
+      [
+        'PREFEITURA MUNICIPAL DE EXEMPLO',
+        'SECRETARIA MUNICIPAL DE EDUCAÇÃO',
+        'ESCOLA MUNICIPAL DE EDUCAÇÃO INFANTIL E ENSINO FUNDAMENTAL PROFESSORA MARIA APARECIDA DOS ' \
+          'SANTOS PEREIRA DE ALBUQUERQUE E SILVA NETO'
+      ]
+    end
+
+    it 'reserves the extra lines of the report header only on the pages that print it' do
+      # 5 x 15,37 + 10,5 = 87,35pt, 28,79pt além das quatro linhas de 14,64pt:
+      # 358,16 - 28,79 = 329,37pt, 14 linhas de 22,5pt
+      expect(rows_by_page([block(Array.new(40) { social_name_row })])).to eq([14, 19, 7])
+    end
+
+    context 'with the school name in two lines and the dependence note' do
+      let(:dependence_note) { true }
+      let(:report_header_texts) do
+        ['PREFEITURA MUNICIPAL DE EXEMPLO', 'SECRETARIA MUNICIPAL DE EDUCAÇÃO',
+         'ESCOLA MUNICIPAL DE EDUCAÇÃO INFANTIL E ENSINO FUNDAMENTAL PROFESSORA MARIA']
+      end
+
+      it 'grows the report header by what the fourth line exceeds' do
+        # 4 x 15,37 + 10,5 = 71,98pt, 13,42pt além das quatro linhas: dos 343,16pt sobram 329,74pt,
+        # e o 25º aluno de uma linha (338pt) vai para a página seguinte
+        expect(rows_by_page([block(Array.new(26) { one_line_row })])).to eq([24, 2])
+      end
+    end
   end
 
   context 'when the report header is printed on every page' do
