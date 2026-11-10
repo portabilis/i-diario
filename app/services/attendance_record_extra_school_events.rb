@@ -3,13 +3,12 @@
 #
 # O texto ocupa uma faixa de duas linhas acima da legenda, na última página. Texto acima de
 # OWN_PAGE_TEXT_LENGTH caracteres vai inteiro para uma página própria, e o que não couber nas duas
-# linhas da faixa continua nessa página. As duas linhas são medidas com a métrica do relatório impresso
-# (Helvetica 8pt em 825pt de largura), para a quebra sair no mesmo ponto.
+# linhas da faixa continua nessa página. A faixa tem a largura da página da view
+# (`AttendanceRecordReportPaginator::PAGE_WIDTH`) e esconde o que passar da segunda linha, então o
+# corte é medido nessa largura, com a mesma simulação de quebra do paginador.
 class AttendanceRecordExtraSchoolEvents
   OWN_PAGE_TEXT_LENGTH = 485
-  BAND_WIDTH = 825
-  BAND_HEIGHT = 20
-  FONT_SIZE = 8
+  BAND_LINES = 2
 
   def initialize(school_calendar:, start_at:, end_at:)
     @school_calendar = school_calendar
@@ -26,11 +25,12 @@ class AttendanceRecordExtraSchoolEvents
   def band_and_page_texts
     return [nil, nil] if text.nil?
     return [nil, text] if text.size > OWN_PAGE_TEXT_LENGTH
+    return [text, nil] if fits_in_band?(text)
 
-    remaining = band_text_box.render(dry_run: true).to_s
-    return [text, nil] if remaining.empty?
+    band_length = band_break_positions.reverse.find { |position| fits_in_band?(text[0, position]) }
+    return [nil, text] unless band_length
 
-    [text[0, text.size - remaining.size].rstrip, remaining]
+    [text[0, band_length], text[band_length..].lstrip]
   end
 
   private
@@ -49,15 +49,18 @@ class AttendanceRecordExtraSchoolEvents
     "#{event.start_date.strftime('%d/%m/%Y')} à #{event.end_date.strftime('%d/%m/%Y')}"
   end
 
-  def band_text_box
-    Prawn::Text::Box.new(
-      text,
-      document: Prawn::Document.new(page_layout: :landscape),
-      at: [0, BAND_HEIGHT],
-      width: BAND_WIDTH,
-      height: BAND_HEIGHT,
-      size: FONT_SIZE,
-      overflow: :truncate
-    )
+  # Posições dos espaços do texto: a faixa termina numa palavra inteira.
+  def band_break_positions
+    positions = []
+    text.scan(/\s+/) { positions << Regexp.last_match.begin(0) }
+    positions
+  end
+
+  def fits_in_band?(band_text)
+    band_line_counter.lines_count(band_text) <= BAND_LINES
+  end
+
+  def band_line_counter
+    @band_line_counter ||= ReportTextLineCounter.new(width: AttendanceRecordReportPaginator::PAGE_WIDTH)
   end
 end
