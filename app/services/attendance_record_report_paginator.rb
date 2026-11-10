@@ -13,9 +13,18 @@ class AttendanceRecordReportPaginator
   PAGE_WIDTH = 813.54
   PAGE_HEIGHT = 564.09
 
-  # Do topo da página ao topo da grade, com e sem a tabela de cabeçalho do relatório.
+  # Do topo da página ao topo da grade, com e sem a tabela de cabeçalho do relatório. A altura com o
+  # cabeçalho vale enquanto entidade, órgão e escola ocupam até três linhas na célula ao lado do brasão.
   REPORT_HEADER_HEIGHT = 85.08
   GRID_MARGIN_TOP = 8.0
+
+  # Célula de entidade, órgão e escola: 12pt em linhas de 13,5pt, com 4pt de espaçamento vertical,
+  # sobre as quatro linhas de 14pt que ela atravessa. O que passar dessas linhas aumenta o cabeçalho.
+  REPORT_HEADER_TEXT_CELL_WIDTH = 343.05
+  REPORT_HEADER_TEXT_FONT_SIZE = 12
+  REPORT_HEADER_TEXT_LINE_HEIGHT = 13.5
+  REPORT_HEADER_TEXT_VERTICAL_SPACING = 4.0
+  REPORT_HEADER_TEXT_ROWS_HEIGHT = 56.0
 
   # As três linhas do cabeçalho da grade (aula, dia e mês) e a linha de "Aulas dadas".
   GRID_HEAD_HEIGHT = 39.5
@@ -43,13 +52,16 @@ class AttendanceRecordReportPaginator
   ABSENCES_COLUMN_WIDTH = 30.0
   NAME_CELL_HORIZONTAL_SPACING = 3.15
 
+  # `report_header_texts` são as linhas da célula ao lado do brasão (entidade, órgão e escola), cada uma
+  # começando numa linha nova.
   def initialize(display_header_on_all_pages:, show_percentage:, second_teacher_signature:, dependence_note:,
-                 extra_school_events_band:)
+                 extra_school_events_band:, report_header_texts:)
     @display_header_on_all_pages = display_header_on_all_pages
     @show_percentage = show_percentage
     @second_teacher_signature = second_teacher_signature
     @dependence_note = dependence_note
     @extra_school_events_band = extra_school_events_band
+    @report_header_texts = report_header_texts
   end
 
   # Recebe os blocos de colunas (`rows` e o que mais a página do bloco imprime), na ordem do
@@ -116,10 +128,23 @@ class AttendanceRecordReportPaginator
 
   def rows_area_height(show_report_header, last_page:)
     PAGE_HEIGHT -
-      (show_report_header ? REPORT_HEADER_HEIGHT : GRID_MARGIN_TOP) -
+      (show_report_header ? report_header_height : GRID_MARGIN_TOP) -
       GRID_HEAD_HEIGHT -
       footer_height(extra_school_events_band: last_page && @extra_school_events_band) -
       (last_page ? CLASSES_GIVEN_ROW_HEIGHT : 0)
+  end
+
+  def report_header_height
+    @report_header_height ||= begin
+      text_lines = @report_header_texts.sum { |text| report_header_line_counter.lines_count(text) }
+      text_height = (text_lines * REPORT_HEADER_TEXT_LINE_HEIGHT) + REPORT_HEADER_TEXT_VERTICAL_SPACING
+
+      REPORT_HEADER_HEIGHT + [text_height - REPORT_HEADER_TEXT_ROWS_HEIGHT, 0].max
+    end
+  end
+
+  def report_header_line_counter
+    ReportTextLineCounter.new(width: REPORT_HEADER_TEXT_CELL_WIDTH, size: REPORT_HEADER_TEXT_FONT_SIZE)
   end
 
   # Uma linha mais alta que a página inteira ainda sai sozinha numa página: a página cresce além

@@ -81,9 +81,11 @@ class AttendanceRecordReportData
   private
 
   def header
+    return @header if @header
+
     first_daily_frequency = @daily_frequencies.first
 
-    {
+    @header = {
       logo_data_uri: @entity_configuration.try(:logo_base64_data_uri),
       entity_name: @entity_configuration.try(:entity_name).to_s,
       organ_name: @entity_configuration.try(:organ_name).to_s,
@@ -335,7 +337,8 @@ class AttendanceRecordReportData
       show_percentage: @show_percentage_on_attendance,
       second_teacher_signature: @second_teacher_signature,
       dependence_note: @any_student_with_dependence,
-      extra_school_events_band: extra_school_events_band
+      extra_school_events_band: extra_school_events_band,
+      report_header_texts: header.values_at(:entity_name, :organ_name, :unity_name)
     )
   end
 
