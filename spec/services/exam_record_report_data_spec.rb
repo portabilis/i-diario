@@ -290,6 +290,20 @@ RSpec.describe ExamRecordReportData, type: :service do
       expect(rows.first[:scores]).to eq(['8,5'])
     end
 
+    context 'when the classroom has no test setting for the step' do
+      let(:test_setting) { nil }
+
+      it 'prints the launched score with one decimal place' do
+        daily_note = create_daily_note(description: 'Prova 1')
+        info_students = [enroll_student(name: 'Aluno A')]
+        create(:daily_note_student, daily_note: daily_note, student: info_students.first[:student], note: 8)
+
+        rows = build_data(daily_notes: [daily_note], info_students: info_students)[:pages].first[:rows]
+
+        expect(rows.first[:scores]).to eq(['8,0'])
+      end
+    end
+
     it 'marks a student exempted from the avaliation' do
       daily_note = create_daily_note(description: 'Prova 1')
       info_students = [enroll_student(name: 'Aluno A')]
