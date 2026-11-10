@@ -69,6 +69,7 @@ RSpec.describe 'exam_record_report/report', type: :view do
   it 'prints the legend without the dependence note' do
     expect(rendered.scan('<div class="legend">Legendas: N - Não enturmado</div>').size).to eq(2)
     expect(rendered).not_to include('<div class="dependence-note">')
+    expect(rendered.scan('<div class="page">').size).to eq(2)
   end
 
   context 'when the report has the lowest note recovery, a social name and a student in dependence' do
@@ -91,8 +92,9 @@ RSpec.describe 'exam_record_report/report', type: :view do
       expect(rendered).to match(%r{<td>9,5</td><td>DP</td>\s*<td>7,0</td>\s*<td></td>})
     end
 
-    it 'prints the dependence note on every page' do
+    it 'prints the dependence note on every page, with the footer band that holds it' do
       expect(rendered.scan('<div class="dependence-note">* Alunos cursando dependência</div>').size).to eq(2)
+      expect(rendered.scan('<div class="page with-dependence-note">').size).to eq(2)
     end
   end
 end
