@@ -161,6 +161,7 @@ class DisciplineContentRecordReportData
     columns = general_columns
     head = general_head_row(columns)
     rows = @records.map { |record| general_row(record, columns) }
+    rows = rows.map { |row| taller_than_page?(row, head) ? without_blank_line_runs(row) : row }
     start_table(head[:height] + (rows.first ? first_segment_height(rows.first) : 0))
     flow_rows(head, rows)
   end
@@ -183,6 +184,34 @@ class DisciplineContentRecordReportData
       row[:height] < space_left ? place_row(row, background) : place_split_row(row, head, background)
       gray = !gray
     end
+  end
+
+  # O Prawn corta a linha mais alta que uma página na altura da página. Aqui ela é dividida entre
+  # páginas, e uma sequência longa de linhas em branco ocuparia páginas só com a grade: nessa
+  # linha cada sequência de linhas em branco vira uma linha em branco só. A linha que cabe numa
+  # página mantém as linhas em branco, como no Prawn.
+  def taller_than_page?(row, head)
+    row_lines(row) > lines_fitting(frame_height - head[:height])
+  end
+
+  def without_blank_line_runs(row)
+    cells = row[:cells].map do |cell|
+      lines = single_blank_lines(cell[:lines])
+      padding = cell[:padding]
+      cell.merge(lines: lines, height: text_height(lines.size, cell[:size], cell[:style]) + padding[0] + padding[2])
+    end
+
+    { height: row_height(cells), cells: cells }
+  end
+
+  def single_blank_lines(lines)
+    lines.each_with_object([]) do |line, kept|
+      kept << line unless blank_line?(line) && kept.any? && blank_line?(kept.last)
+    end
+  end
+
+  def blank_line?(line)
+    drawable(line).strip.empty?
   end
 
   def draw_head(head)
