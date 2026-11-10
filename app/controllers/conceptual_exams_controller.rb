@@ -1,6 +1,6 @@
 class ConceptualExamsController < ApplicationController
   include DateValidation
-  include ConceptualExamClassroomReach
+  include ClassroomReach
 
   has_scope :page, default: 1
   has_scope :per, default: 10
@@ -92,7 +92,7 @@ class ConceptualExamsController < ApplicationController
   def update
     set_options_by_user
     @conceptual_exam = ConceptualExam.find(params[:id])
-    authorize_conceptual_exam_classroom(@conceptual_exam.classroom_id)
+    authorize_classroom_reach(@conceptual_exam.classroom_id)
     @conceptual_exam.assign_attributes(teacher_disciplines_resource_params)
     @conceptual_exam.teacher_id = current_teacher_id
     @conceptual_exam.current_user = current_user
@@ -113,7 +113,7 @@ class ConceptualExamsController < ApplicationController
 
   def destroy
     @conceptual_exam = ConceptualExam.find(params[:id]).localized
-    authorize_conceptual_exam_classroom(@conceptual_exam.classroom_id)
+    authorize_classroom_reach(@conceptual_exam.classroom_id)
     @conceptual_exam.unity_id = @conceptual_exam.classroom.unity_id
     @classroom = @conceptual_exam.classroom
     @conceptual_exam.step_id = find_step_id
@@ -137,7 +137,7 @@ class ConceptualExamsController < ApplicationController
     @conceptual_exam = ConceptualExam.find(params[:id]).localized
 
     authorize @conceptual_exam
-    authorize_conceptual_exam_classroom(@conceptual_exam.classroom_id)
+    authorize_classroom_reach(@conceptual_exam.classroom_id)
 
     respond_with @conceptual_exam
   end
@@ -284,7 +284,7 @@ class ConceptualExamsController < ApplicationController
     @conceptual_exam.step_id = find_step_id
 
     authorize @conceptual_exam
-    authorize_conceptual_exam_classroom(@conceptual_exam.classroom_id)
+    authorize_classroom_reach(@conceptual_exam.classroom_id)
 
     return if redirect_to_index_if_classroom_year_mismatch
 
@@ -391,7 +391,7 @@ class ConceptualExamsController < ApplicationController
   def missing_disciplines
     missing_disciplines = []
 
-    grades = @classrooms.first.grades
+    grades = @conceptual_exam.classroom.grades
     current_step = @conceptual_exam.step_number.to_s
 
     disciplines_in_grade_ids = SchoolCalendarDisciplineGrade.where(

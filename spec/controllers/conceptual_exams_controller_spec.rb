@@ -262,9 +262,9 @@ RSpec.describe ConceptualExamsController, type: :controller do
         end
       end
 
-      def expect_denied
+      def expect_denied(message = I18n.t('pundit.default'))
         expect(response).to redirect_to(root_path)
-        expect(flash[:error]).to eq(I18n.t('pundit.default'))
+        expect(flash[:error]).to eq(message)
       end
 
       context 'when the current teacher has no link to the classroom' do
@@ -281,32 +281,32 @@ RSpec.describe ConceptualExamsController, type: :controller do
         it 'denies edit' do
           get :edit, params: { locale: 'pt-BR', id: conceptual_exam.id }
 
-          expect_denied
+          expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
         end
 
         it 'denies show' do
           get :show, params: { locale: 'pt-BR', id: conceptual_exam.id }
 
-          expect_denied
+          expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
         end
 
         it 'denies history' do
           get :history, params: { locale: 'pt-BR', id: conceptual_exam.id }
 
-          expect_denied
+          expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
         end
 
         it 'denies update and keeps the values' do
           update_values('0' => { id: owner_value.id, discipline_id: owner_discipline.id, value: '3' })
 
-          expect_denied
+          expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
           expect(owner_value.reload.value).to eq(8)
         end
 
         it 'denies destroy and keeps the values' do
           delete :destroy, params: { locale: 'pt-BR', id: conceptual_exam.id }
 
-          expect_denied
+          expect_denied(I18n.t('pundit.classroom_reach.teacher_without_link'))
           expect(owner_value.reload).to be_persisted
         end
       end
@@ -319,6 +319,24 @@ RSpec.describe ConceptualExamsController, type: :controller do
           get :show, params: { locale: 'pt-BR', id: conceptual_exam.id }
 
           expect(response).to have_http_status(:ok)
+        end
+
+        # O vínculo do professor na unidade e no ano atuais pode não ter turma com nota
+        # conceitual, e o lançamento continua alcançável pelo vínculo com a turma dele
+        context 'when the conceptual classrooms of the current teacher resolve empty' do
+          before do
+            allow(TeacherClassroomAndDisciplineFetcher).to receive(:fetch!).and_return(
+              classrooms: Classroom.none, disciplines: Discipline.none, classroom_grades: []
+            )
+            sign_in_as(create(:user, :with_user_role_teacher, admin: false, teacher: owner_teacher),
+                       teacher: owner_teacher)
+          end
+
+          it 'renders the edit form' do
+            get :edit, params: { locale: 'pt-BR', id: conceptual_exam.id }
+
+            expect(response).to render_template(:edit)
+          end
         end
       end
 

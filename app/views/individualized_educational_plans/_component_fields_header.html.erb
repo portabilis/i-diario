@@ -8,9 +8,12 @@
   <%= f.input_field :knowledge_area_id, as: :hidden %>
 <% end %>
 
+<%# Linha da seção 5 espelhada da seção 4 não tem lixeira: removê-la só a faria voltar vazia,
+    porque o componente continua planejado. Ela some quando sai da seção 4. %>
+<% removable = !local_assigns[:view_only] && !(f.object.respond_to?(:mirrored?) && f.object.mirrored?) %>
 <legend>
   <span class="iep-component-title"><%= f.object.discipline&.description || f.object.knowledge_area&.description %></span>
-  <% unless local_assigns[:view_only] %>
+  <% if removable %>
     <span class="pull-right">
       <%= link_to_remove_association content_tag(:i, '', class: 'fa fa-trash'), f, class: 'btn btn-danger btn-sm' %>
     </span>

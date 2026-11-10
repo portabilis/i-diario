@@ -1,5 +1,7 @@
 class DailyFrequenciesInBatchsController < ApplicationController
+  include ClassroomReach
   include DateValidation
+  include MissingAbsenceJustificationHandling
 
   before_action :require_current_classroom
   before_action :require_teacher
@@ -91,6 +93,7 @@ class DailyFrequenciesInBatchsController < ApplicationController
                                  end
     dates = []
     worker_calls = []
+    students_without_absence_justification = []
 
     ActiveRecord::Base.transaction do
       daily_frequency_students_to_save = []
@@ -199,6 +202,10 @@ class DailyFrequenciesInBatchsController < ApplicationController
       # Verifica se existem justificativas lançadas durante o registro de frequência
       check_and_preserve_existing_justifications_batch(daily_frequency_students_to_save)
 
+      students_without_absence_justification = remove_missing_absence_justifications_batch(
+        daily_frequency_students_to_save
+      )
+
       daily_frequency_students_to_save.each do |dfs|
         if dfs.absence_justification_student_id == -1
           Rails.logger.warn("DailyFrequencyStudent não salvo por absence_justification_student_id inválido: #{dfs.inspect}")
@@ -235,6 +242,11 @@ class DailyFrequenciesInBatchsController < ApplicationController
 
     flash[:success] = t('.daily_frequency_success')
 
+    warn_students_without_absence_justification(
+      students_without_absence_justification,
+      daily_frequency_attributes[:classroom_id]
+    )
+
     if request.content_type == 'application/json'
       render json: {
         success: true,
@@ -245,7 +257,13 @@ class DailyFrequenciesInBatchsController < ApplicationController
       return
     end
 
-    @dates = [*params[:start_date].to_date..params[:end_date].to_date]
+    @dates = requested_period_dates
+
+    if @dates.nil?
+      redirect_to new_daily_frequencies_in_batch_path
+      return
+    end
+
     @classroom = Classroom.includes(:unity).find(daily_frequency_attributes[:classroom_id])
 
     if daily_frequency_attributes[:discipline_id].present?
@@ -273,6 +291,7 @@ class DailyFrequenciesInBatchsController < ApplicationController
 
     if @daily_frequencies.any?
       authorize @daily_frequencies.first
+      authorize_each_classroom_reach(@daily_frequencies)
 
       worker_calls = @daily_frequencies.map { |daily_frequency|
         {
@@ -316,12 +335,16 @@ class DailyFrequenciesInBatchsController < ApplicationController
     @daily_frequency = DailyFrequency.find(params[:id])
 
     authorize @daily_frequency
+    authorize_classroom_reach(@daily_frequency.classroom_id)
 
     respond_with @daily_frequency
   end
 
   def history_multiple
     @daily_frequencies = DailyFrequency.where(id: params[:daily_frequencies_ids])
+
+    authorize(DailyFrequency, :history?)
+    authorize_each_classroom_reach(@daily_frequencies)
 
     respond_with @daily_frequencies
   end
@@ -905,8 +928,26 @@ current_school_year)
     @disciplines.uniq
   end
 
+  # O período chega pela URL (link direto, favorito, link do e-mail de confirmação) e pode vir
+  # ausente ou com data inexistente: sem período a tela da frequência em lote não pode ser montada.
+  def requested_period_dates
+    start_date = parse_date(params[:start_date])
+    end_date = parse_date(params[:end_date])
+
+    return if start_date.blank? || end_date.blank?
+
+    [*start_date..end_date]
+  end
+
   def setup_for_create_or_update_multiple
-    @dates = [*params[:start_date].to_date..params[:end_date].to_date]
+    @dates = requested_period_dates
+
+    if @dates.nil?
+      flash[:error] = t('daily_frequencies_in_batchs.create_or_update_multiple.invalid_period')
+      redirect_to new_daily_frequencies_in_batch_path
+      return
+    end
+
     @classroom = Classroom.includes(:unity).find(params[:classroom_id])
     @discipline = Discipline.find(params[:discipline_id]) if params[:discipline_id].present?
     @period = params[:period]
@@ -1005,5 +1046,19 @@ current_school_year)
         end
       end
     end
+  end
+
+  def remove_missing_absence_justifications_batch(daily_frequency_students)
+    missing_ids = missing_absence_justification_student_ids(
+      daily_frequency_students.map(&:absence_justification_student_id).compact
+    )
+    return [] if missing_ids.empty?
+
+    affected_students = daily_frequency_students.select do |daily_frequency_student|
+      missing_ids.include?(daily_frequency_student.absence_justification_student_id)
+    end
+    affected_students.each { |daily_frequency_student| daily_frequency_student.absence_justification_student_id = nil }
+
+    affected_students.map(&:student_id).uniq
   end
 end

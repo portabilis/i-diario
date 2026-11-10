@@ -1,4 +1,6 @@
 class TransferNotesController < ApplicationController
+  include ClassroomReach
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -66,6 +68,7 @@ class TransferNotesController < ApplicationController
     fetch_disciplines_by_classroom
 
     authorize @transfer_note
+    authorize_classroom_reach(@transfer_note.classroom_id)
   end
 
   def update
@@ -75,6 +78,7 @@ class TransferNotesController < ApplicationController
     @transfer_note.assign_attributes(resource_params.to_unsafe_h.slice(:daily_note_students_attributes))
 
     authorize @transfer_note
+    authorize_classroom_reach(@transfer_note.classroom_id)
 
     has_note = any_note_informed?(resource_params[:daily_note_students_attributes])
 
@@ -89,6 +93,9 @@ class TransferNotesController < ApplicationController
 
   def current_notes
     return unless params[:step_id].present? && params[:student_id].present? && params[:recorded_at].present?
+
+    authorize(TransferNote, :index?)
+    authorize_classroom_reach(params[:classroom_id])
 
     step = step_from_params
 
@@ -145,6 +152,7 @@ class TransferNotesController < ApplicationController
     @transfer_note = TransferNote.find(params[:id]).localized
 
     authorize @transfer_note
+    authorize_classroom_reach(@transfer_note.classroom_id)
 
     respond_with @transfer_note
   end
@@ -154,6 +162,7 @@ class TransferNotesController < ApplicationController
     @transfer_note.step_id = @transfer_note.step.try(:id)
 
     authorize @transfer_note
+    authorize_classroom_reach(@transfer_note.classroom_id)
 
     @transfer_note.destroy
 

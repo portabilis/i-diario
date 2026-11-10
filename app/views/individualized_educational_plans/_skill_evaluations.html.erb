@@ -1,0 +1,67 @@
+<%# Habilidades de uma linha da seção 5: uma por linha da tabela, com a situação em rádios
+    (adquirida / em processo / não adquirida) e, abaixo, o campo que adiciona ao pressionar
+    Enter (skill_lists.js). O link do cocoon fica numa tr oculta no fim do tbody e insere a
+    linha nova antes dela. Em leitura a tabela sai sem campos nem botões.
+    Locals: f (form da linha da seção 5), view_only (opcional) %>
+<% view_only = local_assigns[:view_only] %>
+<%# A dispensada (lixeira em habilidade ainda planejada) fica fora da tabela e do formulário: segue
+    gravada no banco, e é por ela que o espelho não recria a habilidade. %>
+<% skills = f.object.visible_skill_evaluations %>
+<% label_scope = 'individualized_educational_plans.iep_periodic_evaluation_fields' %>
+<div class="row textarea">
+  <div class="col col-sm-12">
+    <div class="iep-skill-list" data-mode="evaluation">
+      <legend style="margin-bottom: 10px;"><%= t("#{label_scope}.skills") %></legend>
+      <table class="table table-bordered table-condensed iep-skill-table">
+        <thead>
+          <tr>
+            <th><%= t("#{label_scope}.skill") %></th>
+            <% IepSkillStatuses.list.each do |status| %>
+              <th class="text-center iep-skill-status-head"><%= IepSkillStatuses.t(status) %></th>
+            <% end %>
+            <% unless view_only %><th class="iep-skill-actions-head"></th><% end %>
+          </tr>
+        </thead>
+        <tbody class="iep-skill-items">
+          <% if view_only %>
+            <% skills.each do |skill| %>
+              <tr class="iep-skill-item">
+                <td class="iep-skill-cell">
+                  <span class="iep-skill-text"><%= skill.description %></span>
+                  <%= render 'individualized_educational_plans/skill_badges', skill: skill %>
+                </td>
+                <% IepSkillStatuses.list.each do |status| %>
+                  <td class="text-center"><% if skill.status == status %><i class="fa fa-check"></i><% end %></td>
+                <% end %>
+              </tr>
+            <% end %>
+          <% else %>
+            <%= f.simple_fields_for :iep_skill_evaluations, skills do |skill_form| %>
+              <%= render 'individualized_educational_plans/iep_skill_evaluation_fields', f: skill_form %>
+            <% end %>
+            <tr class="hidden iep-skill-template">
+              <td colspan="5">
+                <%= link_to_add_association 'add', f, :iep_skill_evaluations, class: 'iep-skill-add-line',
+                      partial: 'individualized_educational_plans/iep_skill_evaluation_fields',
+                      data: { association_insertion_traversal: 'closest', association_insertion_node: 'tr',
+                              association_insertion_method: 'before' } %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+      <% unless view_only %>
+        <%# Sem name: o campo não entra no formulário nem na assinatura do rascunho; só alimenta a lista. %>
+        <div class="form-group iep-skill-add-group">
+          <label class="control-label" for="<%= "#{f.object_name}_add_skill".parameterize(separator: '_') %>">
+            <%= t("#{label_scope}.add_skill") %>
+          </label>
+          <input type="text" class="form-control iep-skill-add" autocomplete="off"
+                 id="<%= "#{f.object_name}_add_skill".parameterize(separator: '_') %>"
+                 placeholder="<%= t("#{label_scope}.add_skill_placeholder") %>">
+          <span class="iep-skill-add-warning" role="alert" style="display: none;"><%= t("#{label_scope}.already_in_list") %></span>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>

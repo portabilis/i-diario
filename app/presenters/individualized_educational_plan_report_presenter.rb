@@ -2,6 +2,15 @@
 # tanto para o plano vivo (from_record) quanto para uma versão publicada (from_snapshot),
 # garantindo a mesma renderização nos dois casos.
 class IndividualizedEducationalPlanReportPresenter
+  # Grupos de situação da seção 5, na ordem de impressão, com a chave do rótulo de cada um.
+  # nil é a habilidade pendente de classificação.
+  SKILL_STATUS_GROUPS = [
+    [IepSkillStatuses::ACQUIRED, 'acquired_skills'],
+    [IepSkillStatuses::IN_PROGRESS, 'in_progress_skills'],
+    [IepSkillStatuses::NOT_ACQUIRED, 'not_acquired_skills'],
+    [nil, 'pending_skills']
+  ].freeze
+
   def initialize(content)
     @content = content.to_h
   end
@@ -42,6 +51,23 @@ class IndividualizedEducationalPlanReportPresenter
 
   def periodic_evaluations_by_review
     lines_by_review('periodic_evaluations')
+  end
+
+  # Descrições das habilidades planejadas de uma linha da seção 4, na ordem de cadastro.
+  def planned_skill_descriptions(line)
+    IndividualizedEducationalPlanSnapshot.planned_skills_from(line).map { |skill| skill['description'] }
+  end
+
+  # Descrições das habilidades avaliadas de uma linha da seção 5 agrupadas por situação
+  # ([chave do rótulo, descrições]); grupo sem habilidade não entra.
+  def skill_descriptions_by_status(line)
+    skills = IndividualizedEducationalPlanSnapshot.skill_evaluations_from(line)
+
+    groups = SKILL_STATUS_GROUPS.map do |status, label_key|
+      [label_key, skills.select { |skill| skill['status'].presence == status }.map { |skill| skill['description'] }]
+    end
+
+    groups.reject { |_label_key, descriptions| descriptions.empty? }
   end
 
   # Campo preenchido? (string, array ou valor simples)

@@ -11,7 +11,10 @@ $(document).ready(function () {
 
   var $classroom = $('#exam_record_report_form_classroom_id'),
     $discipline = $('#exam_record_report_form_discipline_id'),
-    $step = $('#exam_record_report_form_school_calendar_step_id'),
+    $schoolStep = $('#exam_record_report_form_school_calendar_step_id'),
+    $classroomStep = $('#exam_record_report_form_school_calendar_classroom_step_id'),
+    $schoolStepContainer = $('[school-step-container]'),
+    $classroomStepContainer = $('[classroom-step-container]'),
     $unity = $('#exam_record_report_form_unity_id');
 
   $unity.on('change', function () {
@@ -47,21 +50,30 @@ $(document).ready(function () {
     flashMessages.error('Ocorreu um erro ao buscar as turmas da escola selecionada.');
   }
 
-  $classroom.on('change', async function (e) {
+  $classroom.on('change', function (e) {
     let classroom_id = $classroom.select2('val');
 
     $discipline.val('').select2({ data: [] });
 
     if (!_.isEmpty(classroom_id)) {
-      await getStep();
+      // As duas buscas são independentes: a falha de uma não pode impedir a outra
+      clearSteps();
+      getStep();
       fetchDisciplines(classroom_id);
     } else {
       $discipline.val('').trigger('change');
-      $step.select2({ data: [] }).trigger('change');
+      $schoolStep.select2({ data: [] }).trigger('change');
+      $classroomStep.select2({ data: [] }).trigger('change');
     }
   });
 
-  async function getStep() {
+  // A etapa da turma anterior não vale para a turma nova, então sai da tela na própria troca
+  function clearSteps() {
+    $schoolStep.val('').select2({ data: [] });
+    $classroomStep.val('').select2({ data: [] });
+  }
+
+  function getStep() {
     let classroom_id = $classroom.select2('val');
 
     if (!_.isEmpty(classroom_id)) {
@@ -70,18 +82,33 @@ $(document).ready(function () {
           classroom_id: classroom_id,
           format: 'json'
         }),
+        dataType: 'json',
         success: handleFetchStepByClassroomSuccess,
         error: handleFetchStepByClassroomError
       });
     }
   }
 
+  // Turma com calendário próprio usa o campo de etapa da turma; as demais, o de etapa da escola
   function handleFetchStepByClassroomSuccess(data) {
-    let selectedSteps = data.map(function (step) {
-      return { id: step['id'], text: step['description'] };
-    });
+    // Resposta sem a lista de etapas não diz qual campo preencher, então é tratada como falha da busca
+    if (!data || !_.isArray(data.steps)) {
+      if (window.console) { console.error('fetch_step: resposta sem a lista de etapas', data); }
+      handleFetchStepByClassroomError();
+      return;
+    }
 
-    $step.val('').select2({ data: selectedSteps });
+    const classroomSteps = data.step_type === 'classroom',
+      steps = data.steps.map(function (step) {
+        return { id: step['id'], text: step['description'] };
+      }),
+      $activeStep = classroomSteps ? $classroomStep : $schoolStep,
+      $inactiveStep = classroomSteps ? $schoolStep : $classroomStep;
+
+    $inactiveStep.val('').select2({ data: [] });
+    $activeStep.val('').select2({ data: steps });
+    $classroomStepContainer.toggleClass('hidden', !classroomSteps);
+    $schoolStepContainer.toggleClass('hidden', classroomSteps);
   };
 
   function handleFetchStepByClassroomError() {
@@ -91,6 +118,7 @@ $(document).ready(function () {
   function fetchDisciplines(classroom_id) {
     $.ajax({
       url: Routes.exam_record_report_disciplines_pt_br_path({ classroom_id: classroom_id, format: 'json' }),
+      dataType: 'json',
       success: handleFetchDisciplinesSuccess,
       error: handleFetchDisciplinesError
     });

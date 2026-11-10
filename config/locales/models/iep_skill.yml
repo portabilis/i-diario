@@ -1,0 +1,32 @@
+pt-BR:
+  activerecord:
+    errors:
+      models:
+        iep_planned_skill:
+          attributes:
+            description:
+              already_in_list: "já está na lista"
+        iep_skill_evaluation:
+          attributes:
+            description:
+              already_in_list: "já está na lista"
+    models:
+      iep_planned_skill: "Habilidade a desenvolver"
+      iep_skill_evaluation: "Habilidade avaliada"
+    attributes:
+      iep_planned_skill:
+        description: "Habilidade"
+        position: "Posição"
+      iep_skill_evaluation:
+        description: "Habilidade"
+        status: "Situação"
+        position: "Posição"
+        iep_planned_skill_id: "Habilidade planejada"
+      iep_curricular_planning:
+        iep_planned_skills: "Habilidades a desenvolver"
+      iep_curricular_planning/iep_planned_skills:
+        description: "Habilidade a desenvolver"
+      iep_periodic_evaluation:
+        iep_skill_evaluations: "Habilidades"
+      iep_periodic_evaluation/iep_skill_evaluations:
+        description: "Habilidade"

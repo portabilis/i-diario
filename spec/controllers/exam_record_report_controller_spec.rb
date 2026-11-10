@@ -275,5 +275,166 @@ RSpec.describe ExamRecordReportController, type: :controller do
         expect(assigns(:school_calendar_steps)).to be_empty
       end
     end
+
+    context 'when the step does not follow the calendar of the chosen classroom' do
+      let(:classroom_with_own_calendar) do
+        create(
+          :classroom,
+          :with_teacher_discipline_classroom,
+          :with_classroom_trimester_steps,
+          teacher: teacher,
+          discipline: teacher_discipline,
+          school_calendar: school_calendar,
+          year: school_calendar.year,
+          unity: unity
+        )
+      end
+
+      let(:classroom_step) { classroom_with_own_calendar.calendar.classroom_steps.first }
+      let(:school_step) { school_calendar.steps.first }
+      let(:error_message) { 'não pertence ao calendário da turma selecionada' }
+
+      # A nota no período da etapa mostra que a recusa vem da etapa, e não da falta de notas
+      def create_daily_note(classroom, step)
+        test_date = (step.start_at.to_date..step.end_at.to_date).find { |date| !date.saturday? && !date.sunday? }
+        avaliation = create(
+          :avaliation, :with_teacher_discipline_classroom,
+          classroom: classroom, discipline: teacher_discipline, school_calendar: school_calendar,
+          teacher: teacher, test_date: test_date
+        )
+
+        create(:daily_note, avaliation: avaliation)
+      end
+
+      def post_step_report(classroom, step_params)
+        post :report, params: {
+          locale: 'pt-BR',
+          exam_record_report_form: {
+            unity_id: unity.id,
+            classroom_id: classroom.id,
+            discipline_id: teacher_discipline.id
+          }.merge(step_params)
+        }
+      end
+
+      def form_errors(attribute)
+        assigns(:exam_record_report_form).errors[attribute]
+      end
+
+      it 'rejects a classroom step for a classroom that follows the school steps' do
+        create_daily_note(classroom, classroom_step)
+
+        post_step_report(classroom, school_calendar_classroom_step_id: classroom_step.id)
+
+        expect(response).to render_template(:form)
+        expect(form_errors(:school_calendar_step_id)).to include(error_message)
+      end
+
+      it 'rejects a school step for a classroom with its own calendar' do
+        create_daily_note(classroom_with_own_calendar, school_step)
+
+        post_step_report(classroom_with_own_calendar, school_calendar_step_id: school_step.id)
+
+        expect(response).to render_template(:form)
+        expect(form_errors(:school_calendar_classroom_step_id)).to include(error_message)
+      end
+
+      it 'rejects a school step id that does not exist for a classroom with its own calendar' do
+        post_step_report(classroom_with_own_calendar, school_calendar_step_id: SchoolCalendarStep.maximum(:id).to_i + 1)
+
+        expect(response).to render_template(:form)
+        expect(form_errors(:school_calendar_classroom_step_id)).to include(error_message)
+      end
+
+      it 'rejects a classroom step of another classroom' do
+        another_classroom = create(
+          :classroom,
+          :with_classroom_trimester_steps,
+          school_calendar: school_calendar,
+          year: school_calendar.year,
+          unity: unity
+        )
+        another_classroom_step = another_classroom.calendar.classroom_steps.first
+
+        post_step_report(classroom_with_own_calendar, school_calendar_classroom_step_id: another_classroom_step.id)
+
+        expect(response).to render_template(:form)
+        expect(form_errors(:school_calendar_classroom_step_id)).to include(error_message)
+      end
+
+      it 'requires the step of the calendar the classroom follows' do
+        create_daily_note(classroom_with_own_calendar, classroom_step)
+
+        post_step_report(
+          classroom_with_own_calendar,
+          school_calendar_step_id: '',
+          school_calendar_classroom_step_id: ''
+        )
+
+        expect(response).to render_template(:form)
+        expect(form_errors(:school_calendar_classroom_step_id)).to include('não pode ficar em branco')
+      end
+
+      it 'rejects a school step and a classroom step sent together' do
+        create_daily_note(classroom_with_own_calendar, classroom_step)
+
+        post_step_report(
+          classroom_with_own_calendar,
+          school_calendar_step_id: school_step.id,
+          school_calendar_classroom_step_id: classroom_step.id
+        )
+
+        expect(response).to render_template(:form)
+        expect(form_errors(:school_calendar_classroom_step_id)).to include(error_message)
+      end
+
+      it 'renders the report for a school step of a classroom that follows the school steps' do
+        create_daily_note(classroom, school_step)
+        expect(controller).to receive(:send_pdf).with(anything, start_with('%PDF')) { controller.head(:ok) }
+
+        post_step_report(classroom, school_calendar_step_id: school_step.id)
+      end
+
+      it 'renders the report for a classroom step of a classroom with its own calendar' do
+        create_daily_note(classroom_with_own_calendar, classroom_step)
+        expect(controller).to receive(:send_pdf).with(anything, start_with('%PDF')) { controller.head(:ok) }
+
+        post_step_report(classroom_with_own_calendar, school_calendar_classroom_step_id: classroom_step.id)
+      end
+
+      it 'accepts a classroom step of the chosen classroom' do
+        post_step_report(classroom_with_own_calendar, school_calendar_classroom_step_id: classroom_step.id)
+
+        expect(form_errors(:school_calendar_classroom_step_id)).to be_empty
+      end
+    end
+  end
+
+  describe 'GET #fetch_step' do
+    def fetch_step(classroom)
+      get :fetch_step, params: { locale: 'pt-BR', format: 'json', classroom_id: classroom.id }
+    end
+
+    it 'returns the school steps for a classroom that follows the school steps' do
+      fetch_step(classroom)
+
+      expect(JSON.parse(response.body)['step_type']).to eq(StepTypes::GENERAL)
+      expect(response_ids('steps')).to match_array(school_calendar.steps.map(&:id))
+    end
+
+    it 'returns the classroom steps for a classroom with its own calendar' do
+      classroom_with_own_calendar = create(
+        :classroom,
+        :with_classroom_trimester_steps,
+        school_calendar: school_calendar,
+        year: school_calendar.year,
+        unity: unity
+      )
+
+      fetch_step(classroom_with_own_calendar)
+
+      expect(JSON.parse(response.body)['step_type']).to eq(StepTypes::CLASSROOM)
+      expect(response_ids('steps')).to match_array(classroom_with_own_calendar.calendar.classroom_steps.map(&:id))
+    end
   end
 end
