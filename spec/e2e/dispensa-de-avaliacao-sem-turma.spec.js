@@ -192,9 +192,10 @@ test.describe('CT-02: listagem sem turma e sem disciplina no perfil', () => {
   });
 });
 
-// O formulário de nova dispensa é a outra ponta da mesma tela. O conserto exige a turma do perfil
-// só para quem não é administrador nem servidor, e é o administrador sem turma que este bloco
-// confere: é ele que a forma ingênua do guarda (sem a condição) tiraria do formulário.
+// O formulário de nova dispensa é a outra ponta da mesma tela: para quem não é administrador nem
+// servidor, as turmas e disciplinas dele saem da série da turma do perfil, e sem turma o usuário é
+// levado à página inicial com o alerta. O administrador monta o formulário por busca, sem depender
+// da turma do perfil, e é ele que este bloco confere.
 // O caso do professor sem turma, que é o defeito relatado, não é alcançável pelo navegador com a
 // sessão deste ambiente: o seletor de perfil só oferece os papéis do usuário, e nenhum deles é de
 // professor. Ele fica coberto pelo spec de controller e como cenário não verificado abaixo.

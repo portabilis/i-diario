@@ -2,8 +2,8 @@
 
 ## Contexto
 
-Duas telas da dispensa de avaliação partem da turma do perfil do usuário e quebram quando ela não existe: a listagem e o formulário de nova dispensa.
-O caso do professor, que é o perfil com turma obrigatória, é o que a regra de negócio alcança; o do administrador é o que a correção não pode quebrar.
+Duas telas da dispensa de avaliação partem da turma do perfil do usuário: a listagem e o formulário de nova dispensa.
+O caso do professor, que é o perfil com turma obrigatória, é o que a regra de negócio alcança; o do administrador, que monta o formulário por busca, não depende da turma do perfil.
 
 A listagem de dispensas de avaliação monta o filtro padrão com a turma e a disciplina do perfil do usuário.
 Quando o perfil está sem turma e sem disciplina, esses valores vêm nulos, e o filtro chamava `.id` no nulo: a tela respondia com a página de exceção do Rails, sem listagem.
@@ -13,9 +13,8 @@ Sem turma para filtrar, a listagem volta vazia, que é o esperado.
 
 A mesma tela cobre o segundo ponto do arquivo: a lista de opções do filtro é montada a partir da turma do perfil e, com o nulo dentro dela, a listagem estourava de novo ao montar cada opção.
 
-No formulário de nova dispensa (`/dispensa-de-avaliacoes/novo`) a turma do perfil entra em outro ponto: para quem não é administrador nem servidor, as turmas e disciplinas do formulário são filtradas pela série da turma do perfil, e a leitura dessa série chamava `classrooms_grades` na turma nula.
-A tela respondia com a página de exceção do Rails.
-Com o conserto, o usuário sem turma no perfil é levado à página inicial com o alerta que as demais telas de lançamento já mostram, e o administrador, que monta o formulário por busca e não depende da turma do perfil, continua abrindo o formulário.
+No formulário de nova dispensa (`/dispensa-de-avaliacoes/novo`) a turma do perfil entra em outro ponto: para quem não é administrador nem servidor, as turmas e disciplinas do formulário são filtradas pela série da turma do perfil, e a leitura dessa série chama `classrooms_grades` na turma do perfil.
+Sem turma no perfil, esse usuário é levado à página inicial com o alerta que as demais telas de lançamento já mostram; o administrador, que monta o formulário por busca, abre o formulário.
 
 Telas envolvidas:
 
@@ -78,7 +77,7 @@ O usuário da sessão do `.env.e2e` tem um único papel, o de administrador, e o
 - Caminho: `/dispensa-de-avaliacoes/novo`, com o perfil sem turma
 - Como chegar ao estado: o mesmo do CT-02, em `/conta/editar`
 - Oráculo: status 200 da resposta; `page.url()` terminando em `/dispensa-de-avaliacoes/novo`; `form#new_avaliation_exemption` visível
-- É o controle da correção do formulário: o administrador monta o formulário por busca (`select2_unity`, `select2_classroom`, `select2_discipline`), sem depender da turma do perfil, e a forma ingênua do guarda (exigir a turma de todo mundo) o tiraria de uma tela que hoje funciona
+- É o controle do administrador: ele monta o formulário por busca (`select2_unity`, `select2_classroom`, `select2_discipline`), sem depender da turma do perfil, e por isso abre o formulário com o perfil sem turma
 
 ### Caso do defeito não verificado na tela
 
@@ -108,9 +107,9 @@ Contadores: 4 cenários, 3 verificados na tela, 1 não verificado, 1 lacuna decl
 | O estado sem turma depende do papel do usuário | A opção em branco no campo Turma do perfil só existe para papel que não é de professor; o usuário do `.env.e2e` é administrador, e o estado é alcançável pela tela | `app/javascript/components/CurrentClassroom.vue:72-73` monta a lista de turmas com uma opção vazia quando o papel não é de professor |
 | O caminho do professor sem turma (turmas vindas do vínculo, não do perfil) | Fora do navegador: o professor não alcança o estado pelo seletor de perfil, que exige turma para esse papel; o ramo está coberto no spec do controller | `spec/controllers/avaliation_exemptions_controller_spec.rb`, contexto `with a teacher` |
 | A listagem vazia poderia vir de filtro aplicado em vez de lista sem turma | Os dois filtros são conferidos em branco no próprio cenário, e sem turma a consulta não tem por onde casar registro | `app/models/avaliation_exemption.rb:55-57` aplica `by_classroom` com a lista vazia |
-| O formulário de nova dispensa é outra tela do mesmo controller, com o mesmo defeito de turma nula | Virou cenário próprio: o guarda da ação `new` vale para quem não é administrador nem servidor, e as duas pontas são CT-03 (administrador, verificado) e CT-04 (professor, não verificado) | `app/controllers/avaliation_exemptions_controller.rb:8` |
+| O formulário de nova dispensa é outra tela do mesmo controller, com o mesmo defeito de turma nula | É cenário próprio: o guarda da ação `new` vale para quem não é administrador nem servidor, e as duas pontas são CT-03 (administrador, verificado) e CT-04 (professor, não verificado) | `app/controllers/avaliation_exemptions_controller.rb:8` |
 | O estado do CT-04 não é alcançável pelo seletor de perfil | O papel de professor exige turma no perfil, e o usuário da sessão não tem papel de professor entre os disponíveis; o cenário entra como não verificado, com `test.fixme` no spec | `app/forms/current_role_form.rb:13`, `app/javascript/components/CurrentClassroom.vue:72-73` |
-| O CT-03 sozinho não reproduz o defeito relatado | É o controle contra a forma ingênua do guarda, que tiraria o administrador do formulário; a prova de vermelho foi feita com essa forma aplicada à mão, e o cenário reprovou | `app/controllers/avaliation_exemptions_controller.rb:8` |
+| O CT-03 sozinho não reproduz o defeito relatado | É o controle do administrador sem turma, que abre o formulário por busca sem depender da turma do perfil; o caso do defeito fica com o CT-04 e com o spec de controller | `app/controllers/avaliation_exemptions_controller.rb:8` |
 
 ## Fora de escopo (não automatizado)
 
