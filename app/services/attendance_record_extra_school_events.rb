@@ -16,10 +16,6 @@ class AttendanceRecordExtraSchoolEvents
     @period = start_at.to_date..end_at.to_date
   end
 
-  def any?
-    events.any?
-  end
-
   def text
     return if events.empty?
 

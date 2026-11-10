@@ -16,6 +16,7 @@ RSpec.describe 'attendance_record_report/report', type: :view do
       show_classes_given: true,
       extra_school_events_text: 'Passeio: 02/02/2017',
       events_page_text: nil,
+      footer_height: 51.5,
       show_report_header: true,
       number: 'Página 1 de 2'
     }
@@ -31,6 +32,7 @@ RSpec.describe 'attendance_record_report/report', type: :view do
       show_classes_given: false,
       extra_school_events_text: nil,
       events_page_text: 'Feira: 10/02/2017',
+      footer_height: 31.5,
       show_report_header: false,
       number: 'Página 2 de 2'
     }
@@ -60,6 +62,10 @@ RSpec.describe 'attendance_record_report/report', type: :view do
     expect(rendered.scan('class="report-header"').size).to eq(1)
     expect(rendered.scan('class="grid"').size).to eq(1)
     expect(rendered.scan('class="legend"').size).to eq(1)
+  end
+
+  it 'reserves the footer band of each page below the grid' do
+    expect(rendered.scan(/<div class="page" style="padding-bottom: ([\d.]+)pt">/).flatten).to eq(%w[51.5 31.5])
   end
 
   context 'when the entity has a logo and the report header is printed on every page' do
