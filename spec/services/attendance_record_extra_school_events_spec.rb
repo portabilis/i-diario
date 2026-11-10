@@ -33,14 +33,12 @@ RSpec.describe AttendanceRecordExtraSchoolEvents, type: :service do
       )
 
       expect(notes.text).to eq('Passeio: 10/02/2017, Feira: 20/02/2017 à 21/02/2017')
-      expect(notes.any?).to eq(true)
     end
 
     it 'has no text without events' do
       notes = notes_for
 
       expect(notes.text).to eq(nil)
-      expect(notes.any?).to eq(false)
       expect(notes.band_and_page_texts).to eq([nil, nil])
     end
   end

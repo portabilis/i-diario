@@ -521,18 +521,17 @@ RSpec.describe AttendanceRecordReportData, type: :service do
   end
 
   describe 'students per page with social names' do
-    it 'reduces the students per page even when the period has no event column' do
-      # O nome social quebra a célula do nome em duas linhas: cada dois alunos com nome social
-      # tiram um aluno da página
-      stub_const("#{described_class}::STUDENTS_BY_PAGE_COUNT", 4)
-      enrollments = 4.times.map do |index|
-        enroll_student(name: "Aluno #{index}", sequence: index, social_name: index < 2 ? "Social #{index}" : nil)
+    it 'breaks the page by the height of the students with a social name, printed in two lines' do
+      enrollments = 20.times.map do |index|
+        enroll_student(name: "Aluno #{index}", sequence: index, social_name: "Social #{index}")
       end
       daily_frequency = create_attended_frequency(student: enrollments.first[:student], date: first_date)
 
       data = build_data(daily_frequencies: [daily_frequency], enrollments: enrollments)
 
-      expect(data[:pages].map { |page| page[:rows].size }).to eq([3, 1])
+      # Abaixo do cabeçalho do relatório e do cabeçalho da grade sobra altura para 18 linhas de 22,5pt
+      expect(data[:pages].map { |page| page[:rows].size }).to eq([18, 2])
+      expect(data[:pages].map { |page| page[:footer_height] }).to eq([31.5, 31.5])
     end
   end
 
@@ -585,7 +584,8 @@ RSpec.describe AttendanceRecordReportData, type: :service do
         second_teacher_signature: 'true'
       )
 
-      expect(data[:pages].first[:rows].size).to eq(26)
+      # A segunda linha de assinatura sobe o rodapé em 24pt: cabem 28 linhas de 13,25pt
+      expect(data[:pages].first[:rows].size).to eq(28)
       expect(data[:second_teacher_signature]).to eq(true)
     end
 
@@ -623,6 +623,7 @@ RSpec.describe AttendanceRecordReportData, type: :service do
             show_classes_given: false,
             extra_school_events_text: nil,
             events_page_text: nil,
+            footer_height: 31.5,
             show_report_header: true,
             number: 'Página 1 de 1'
           }
@@ -777,16 +778,20 @@ RSpec.describe AttendanceRecordReportData, type: :service do
       allow(school_calendar).to receive(:events).and_return([event])
     end
 
-    it 'prints the notes on the last page and keeps room for them in the students per page' do
-      # Com observações, a página perde 3 alunos
-      stub_const("#{described_class}::STUDENTS_BY_PAGE_COUNT", 5)
-      stub_extra_school_event('Passeio')
+    context 'with a full page of students' do
+      let(:enrollments) { 29.times.map { |index| enroll_student(name: "Aluno #{index}", sequence: index) } }
 
-      pages = build_data(daily_frequencies: [daily_frequency], enrollments: enrollments)[:pages]
+      it 'prints the notes on the last page and keeps room for them above the legend' do
+        stub_extra_school_event('Passeio')
 
-      expect(pages.map { |page| page[:rows].size }).to eq([2, 1])
-      expect(pages.map { |page| page[:extra_school_events_text] }).to eq([nil, "Passeio: #{event_date}"])
-      expect(pages.map { |page| page[:events_page_text] }).to eq([nil, nil])
+        pages = build_data(daily_frequencies: [daily_frequency], enrollments: enrollments)[:pages]
+
+        # Sem as observações, os 29 alunos cabem numa página com a linha de "Aulas dadas"
+        expect(pages.map { |page| page[:rows].size }).to eq([28, 1])
+        expect(pages.map { |page| page[:extra_school_events_text] }).to eq([nil, "Passeio: #{event_date}"])
+        expect(pages.map { |page| page[:events_page_text] }).to eq([nil, nil])
+        expect(pages.map { |page| page[:footer_height] }).to eq([31.5, 51.5])
+      end
     end
 
     it 'prints long notes on a page of their own at the end of the report' do
