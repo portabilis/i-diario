@@ -11,6 +11,7 @@ class E2eTeacherSeeder
   TEACHER_NAME = 'Professor do E2E'.freeze
   ROLE_NAME = 'Professor(a) do E2E'.freeze
   CONCEPTUAL_FEATURES = [Features::CONCEPTUAL_EXAMS, Features::CONCEPTUAL_EXAMS_IN_BATCHS].freeze
+  CONCEPTUAL_SCORE_TYPES = [ScoreTypes::CONCEPT, ScoreTypes::NUMERIC_AND_CONCEPT].freeze
 
   def initialize(options)
     @entity_domain = options.fetch('ENTITY_DOMAIN')
@@ -50,10 +51,11 @@ class E2eTeacherSeeder
   end
 
   def load_context(classroom)
+    classroom_grade = conceptual_classroom_grade_for(classroom)
     step = step_for(classroom)
     recorded_at = step && recorded_at_for(classroom, step)
-    enrollment = recorded_at && enrollment_for(classroom, recorded_at)
-    disciplines = step && conceptual_disciplines_for(classroom, step)
+    enrollment = recorded_at && enrollment_for(classroom_grade, recorded_at)
+    disciplines = step && conceptual_disciplines_for(classroom_grade, step)
 
     return false unless context_complete?(step, recorded_at, enrollment, disciplines)
 
@@ -81,10 +83,12 @@ class E2eTeacherSeeder
              .distinct
   end
 
+  # No recesso entre etapas nenhuma contém hoje, e a etapa seguinte ainda não tem dia letivo até hoje:
+  # vale a mais recente que já começou.
   def step_for(classroom)
     fetcher = StepsFetcher.new(classroom)
 
-    fetcher.step_by_date(Date.current) || fetcher.last_step_by_year
+    fetcher.step_by_date(Date.current) || fetcher.steps.to_a.select { |step| step.start_at <= Date.current }.last
   end
 
   # A data do lançamento é o dia letivo mais recente da etapa até hoje, para que a etapa esteja
@@ -98,13 +102,28 @@ class E2eTeacherSeeder
     end
   end
 
-  # O mesmo filtro que o lançamento em lote usa para saber quem está matriculado na turma na data.
-  def enrollment_for(classroom, recorded_at)
-    StudentEnrollment.by_classroom(classroom.id).by_date(recorded_at).order(:id).first
+  # O aluno precisa passar pelas validações do lançamento conceitual: matrícula na série conceitual da
+  # turma, regra diferenciada também conceitual e fora da busca ativa na data.
+  def enrollment_for(classroom_grade, recorded_at)
+    StudentEnrollment.includes(:student)
+                     .by_classroom(classroom_grade.classroom_id)
+                     .by_date(recorded_at)
+                     .where(student_enrollment_classrooms: { classrooms_grade_id: classroom_grade.id })
+                     .order(:id)
+                     .find { |enrollment| eligible_enrollment?(enrollment, classroom_grade, recorded_at) }
   end
 
-  def conceptual_disciplines_for(classroom, step)
-    rows = SchoolCalendarDisciplineGrade.where(school_calendar: step.school_calendar, grade_id: classroom.grade_ids)
+  def eligible_enrollment?(enrollment, classroom_grade, recorded_at)
+    return false if ActiveSearch.new.in_active_search?(enrollment.id, recorded_at)
+    return true unless enrollment.student.uses_differentiated_exam_rule
+
+    differentiated_exam_rule = classroom_grade.exam_rule.differentiated_exam_rule
+
+    differentiated_exam_rule.blank? || CONCEPTUAL_SCORE_TYPES.include?(differentiated_exam_rule.score_type)
+  end
+
+  def conceptual_disciplines_for(classroom_grade, step)
+    rows = SchoolCalendarDisciplineGrade.where(school_calendar: step.school_calendar, grade: classroom_grade.grade)
                                         .order(:discipline_id)
                                         .pluck(:discipline_id, :steps)
 
@@ -262,8 +281,13 @@ class E2eTeacherSeeder
   end
 
   def conceptual_classroom_grade
-    @conceptual_classroom_grade ||= @classroom.classrooms_grades
-                                              .joins(:exam_rule)
-                                              .find_by(exam_rules: { score_type: ScoreTypes::CONCEPT })
+    @conceptual_classroom_grade ||= conceptual_classroom_grade_for(@classroom)
+  end
+
+  def conceptual_classroom_grade_for(classroom)
+    classroom.classrooms_grades
+             .joins(:exam_rule)
+             .order(:id)
+             .find_by(exam_rules: { score_type: ScoreTypes::CONCEPT })
   end
 end

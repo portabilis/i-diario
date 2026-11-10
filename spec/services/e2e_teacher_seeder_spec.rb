@@ -140,6 +140,87 @@ RSpec.describe E2eTeacherSeeder, type: :service do
       end
     end
 
+    context 'when today falls in the recess between two steps' do
+      let(:school_calendar) do
+        create(:school_calendar, unity: unity, year: Date.current.year).tap do |calendar|
+          [[1, 2, 6], [2, 8, 12]].each do |step_number, first_month, last_month|
+            start_at = Date.new(calendar.year, first_month, 1)
+            end_at = Date.new(calendar.year, last_month, 1).end_of_month
+
+            create(
+              :school_calendar_step,
+              school_calendar: calendar,
+              step_number: step_number,
+              start_at: start_at,
+              end_at: end_at,
+              start_date_for_posting: start_at,
+              end_date_for_posting: end_at
+            )
+          end
+        end
+      end
+
+      around(:each) do |example|
+        Timecop.freeze(Date.new(Date.current.year, 7, 15)) { example.run }
+      end
+
+      it 'seeds the exam in the step that already started' do
+        seeder.seed
+
+        exam = ConceptualExam.by_classroom_id(classroom.id).by_student_id(student.id).first
+
+        expect(exam.step_number).to eq(1)
+        expect(exam.recorded_at).to be <= Date.new(Date.current.year, 6, 30)
+      end
+    end
+
+    # A série numérica e o aluno dela nascem antes, com id menor, para virem primeiro na ordem do
+    # service; o seed precisa ficar com a série conceitual da turma.
+    context 'when the classroom also has a grade with a numeric exam rule' do
+      let(:numeric_grade) { create(:grade) }
+      let(:numeric_discipline) { create(:discipline) }
+      let(:numeric_student_enrollment) { create(:student_enrollment, student: create(:student)) }
+      let!(:numeric_classroom_grade) do
+        create(:classrooms_grade, classroom: classroom, grade: numeric_grade, exam_rule: create(:exam_rule))
+      end
+
+      let!(:discipline_a) do
+        create(
+          :school_calendar_discipline_grade,
+          school_calendar: school_calendar,
+          grade: numeric_grade,
+          discipline: numeric_discipline
+        )
+
+        create(:discipline)
+      end
+
+      let!(:student_enrollment_classroom) do
+        enrollments_by_grade = [
+          [numeric_classroom_grade, numeric_student_enrollment],
+          [classroom_grade, student_enrollment]
+        ]
+
+        enrollments_by_grade.map do |grade, enrollment|
+          create(
+            :student_enrollment_classroom,
+            classrooms_grade: grade,
+            student_enrollment: enrollment,
+            joined_at: Date.current.beginning_of_year.to_s
+          )
+        end
+      end
+
+      it 'uses the student and the disciplines of the conceptual grade' do
+        expect(seeder.seed).to eq(classroom)
+
+        exam = ConceptualExam.by_classroom_id(classroom.id).first
+
+        expect(exam.student_id).to eq(student.id)
+        expect(User.find_by!(email: email).current_discipline_id).to eq(discipline_a.id)
+      end
+    end
+
     def record_counts
       {
         users: User.count,
