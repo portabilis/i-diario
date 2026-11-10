@@ -136,7 +136,14 @@ class StudentAverageCalculator
   end
 
   def calculate_average(sum, count)
-    count == 0 ? 0 : sum / count
+    count == 0 ? 0 : decimal_division(sum, count)
+  end
+
+  # A soma ja sai exata de score_sum, mas dividir em Float devolve o residuo (9.6 / 3 = 3.1999999999999997) e o
+  # truncamento do ScoreRounder corta a casa decimal que a configuracao mostra. O retorno em Float e o que o
+  # ScoreRounder espera ler por to_s.
+  def decimal_division(dividend, divisor)
+    (BigDecimal(dividend.to_s) / BigDecimal(divisor.to_s)).to_f
   end
 
   def avaliation_exempted?(avaliation)
@@ -151,7 +158,7 @@ class StudentAverageCalculator
     return if score_sum.blank?
 
     if test_setting.sum_calculation_type?
-      score_sum / test_setting.default_division_weight
+      decimal_division(score_sum, test_setting.default_division_weight)
     elsif test_setting.arithmetic_and_sum_calculation_type?
       return if weight_sum.blank?
 
