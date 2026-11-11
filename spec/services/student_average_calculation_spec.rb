@@ -15,6 +15,9 @@ RSpec.describe StudentAverageCalculator, type: :service do
   let(:teacher) { create(:teacher) }
   let(:step) { classroom.calendar.classroom_steps.first }
   let(:average_calculation_type) { AverageCalculationTypes::ARITHMETIC }
+  let(:maximum_score) { 10 }
+  let(:number_of_decimal_places) { 2 }
+  let(:default_division_weight) { 1 }
   # Configuração por escola da unidade da turma no ano do calendário: o TestSettingFetcher a consulta
   # antes da configuração geral do ano. Duas casas decimais só batem com o truncamento desta.
   let!(:test_setting) do
@@ -24,8 +27,9 @@ RSpec.describe StudentAverageCalculator, type: :service do
       year: step.school_calendar.year,
       unities: [classroom.unity_id],
       grades: Classroom.find(classroom.id).grade_ids,
-      maximum_score: 10,
-      number_of_decimal_places: 2,
+      maximum_score: maximum_score,
+      number_of_decimal_places: number_of_decimal_places,
+      default_division_weight: default_division_weight,
       average_calculation_type: average_calculation_type
     )
     if average_calculation_type == AverageCalculationTypes::SUM
@@ -75,6 +79,29 @@ RSpec.describe StudentAverageCalculator, type: :service do
     )
     recovery_diary_record.students.build(student: student, score: score)
     create(:avaliation_recovery_diary_record, avaliation: avaliation, recovery_diary_record: recovery_diary_record)
+  end
+
+  def create_complementary_exam(calculation_type, score)
+    complementary_exam_setting = create(
+      :complementary_exam_setting,
+      calculation_type: calculation_type,
+      affected_score: AffectedScoreTypes::BOTH,
+      maximum_score: maximum_score,
+      year: step.school_calendar.year,
+      grades: Classroom.find(classroom.id).grades
+    )
+    complementary_exam = build(
+      :complementary_exam,
+      classroom: classroom,
+      discipline: discipline,
+      unity: classroom.unity,
+      teacher_id: teacher.id,
+      recorded_at: Date.new(2017, 2, 1),
+      step_id: step.id,
+      complementary_exam_setting: complementary_exam_setting
+    )
+    complementary_exam.students.first.assign_attributes(student: student, score: score)
+    complementary_exam.save!
   end
 
   describe '#calculate' do
@@ -146,6 +173,37 @@ RSpec.describe StudentAverageCalculator, type: :service do
       it 'returns nil when the student has no note in the step' do
         expect(calculate).to be_nil
       end
+
+      context 'when an avaliation recovery score is averaged with a note without exact float representation' do
+        let(:number_of_decimal_places) { 1 }
+
+        it 'averages the notes without losing the last decimal place' do
+          create_note(0.8)
+          create_note(3.8)
+          create_recovery(create_note(4.0), 5.0)
+
+          expect(calculate).to eq(3.2)
+        end
+      end
+
+      context 'when a complementary exam is applied to an average with an avaliation recovery score' do
+        before do
+          create_recovery(create_note(5.0), 7.2)
+          create_note(9.0)
+        end
+
+        it 'sums the complementary exam score without losing the last decimal place' do
+          create_complementary_exam(CalculationTypes::SUM, 0.2)
+
+          expect(calculate).to eq(8.3)
+        end
+
+        it 'averages the integral complementary exam score without losing the last decimal place' do
+          create_complementary_exam(CalculationTypes::INTEGRAL, 0.2)
+
+          expect(calculate).to eq(4.15)
+        end
+      end
     end
 
     context 'when the calculation type is sum' do
@@ -163,6 +221,34 @@ RSpec.describe StudentAverageCalculator, type: :service do
         create_note(7.0)
 
         expect(calculate).to eq(10.0)
+      end
+
+      context 'when an avaliation recovery score is summed with a note without exact float representation' do
+        let(:maximum_score) { 30 }
+        let(:number_of_decimal_places) { 1 }
+
+        it 'sums the notes without losing the last decimal place' do
+          create_recovery(create_note(0.8), 5.0)
+          create_note(10.0)
+          create_note(4.6)
+          create_note(9.0)
+
+          expect(calculate).to eq(28.6)
+        end
+      end
+
+      context 'when the sum is divided by the division weight' do
+        let(:default_division_weight) { 3 }
+        let(:maximum_score) { 10 }
+        let(:number_of_decimal_places) { 1 }
+
+        it 'divides without losing the last decimal place' do
+          create_note(0.5)
+          create_note(2.6)
+          create_recovery(create_note(4.0), 5.0)
+
+          expect(calculate).to eq(2.7)
+        end
       end
     end
 
