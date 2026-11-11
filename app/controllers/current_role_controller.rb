@@ -5,6 +5,8 @@ class CurrentRoleController < ApplicationController
     end
   }.compact.to_h.freeze
 
+  before_action :normalize_filter_param, except: :set
+
   def set
     current_role_form = CurrentRoleForm.new(resource_params)
 
@@ -48,7 +50,7 @@ class CurrentRoleController < ApplicationController
 
   def available_teachers
     filters = params.dig(:filter).slice(:by_unity_id, :by_school_year, :by_classroom_id, :by_user_role_id)
-    return render json: { teachers: [] } if filters[:by_classroom_id].empty?
+    return render json: { teachers: [] } if filters[:by_classroom_id].blank?
 
     profile = CurrentProfile.new(current_user, filters)
 
