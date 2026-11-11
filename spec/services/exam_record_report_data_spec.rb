@@ -551,6 +551,10 @@ RSpec.describe ExamRecordReportData, type: :service do
   end
 
   describe 'pagination' do
+    # A altura do cabeçalho do relatório depende do nome da escola, que a factory sorteia: nome
+    # longo quebra em duas linhas e tira uma linha de aluno da primeira página.
+    before { classroom.unity.update!(name: 'Escola Exemplo') }
+
     it 'prints the report header only on the first page by default' do
       daily_notes = Array.new(11) { |index| create_daily_note(description: "Prova #{index + 1}") }
       info_students = [enroll_student(name: 'Aluno A')]
