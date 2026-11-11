@@ -316,6 +316,69 @@ RSpec.describe DailyFrequenciesController, type: :controller do
       end
     end
 
+    context 'when the student is in active search' do
+      render_views
+
+      before do
+        stub_view_assets
+        record_frequency_on('2017-02-28')
+        create(:active_search, student_enrollment: StudentEnrollmentClassroom.last.student_enrollment,
+                               start_date: '2017-02-01')
+      end
+
+      def ignore_student_attribute
+        Nokogiri::HTML(response.body).at_css('tr.nested-fields')['data-ignore-student']
+      end
+
+      # O aluno em busca ativa só continua lançável com o parâmetro ligado; quem recebe "true"
+      # tem o checkbox travado pela tela, e a frequência dele não é enviada.
+      it 'renders the row as not ignored when the configuration allows active search frequency' do
+        GeneralConfiguration.current.update!(allow_active_search_frequency: true)
+
+        get :edit_multiple, params: params
+
+        expect(ignore_student_attribute).to eq('false')
+      end
+
+      it 'renders the row as ignored when the configuration does not allow active search frequency' do
+        GeneralConfiguration.current.update!(allow_active_search_frequency: false)
+
+        get :edit_multiple, params: params
+
+        expect(ignore_student_attribute).to eq('true')
+      end
+    end
+
+    context 'when the student is exempted from the discipline' do
+      render_views
+
+      before do
+        stub_view_assets
+        record_frequency_on('2017-02-28')
+        exempted_enrollment = StudentEnrollmentClassroom.last.student_enrollment
+        create(:student_enrollment_classroom, classrooms_grade: classrooms_grade)
+        GeneralConfiguration.current.update!(type_of_teaching: true)
+        create(:student_enrollment_exempted_discipline,
+               student_enrollment: exempted_enrollment, discipline: discipline, steps: '1')
+      end
+
+      # A linha travada não envia a modalidade das aulas seguintes: o select de uma aula extra sem
+      # o student_id faz a validação do aluno falhar e desfaz o lançamento da turma inteira.
+      it 'does not render the type of teaching of the extra classes on the ignored row' do
+        get :edit_multiple, params: params
+
+        page = Nokogiri::HTML(response.body)
+        ignored_row = page.at_css('tr.nested-fields[data-ignore-student="true"]')
+        launchable_row = page.at_css('tr.nested-fields[data-ignore-student="false"]')
+
+        expect(ignored_row).to be_present
+        expect(launchable_row).to be_present
+        expect(ignored_row.at_css('[data-id="type_of_teaching"]')).to be_present
+        expect(ignored_row.at_css('[data-id="type_of_teaching_input"]')).to be_nil
+        expect(launchable_row.at_css('[data-id="type_of_teaching_input"]')).to be_present
+      end
+    end
+
     context 'when the frequency date belongs to a step of the classroom calendar' do
       render_views
 
