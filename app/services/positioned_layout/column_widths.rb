@@ -4,7 +4,10 @@ module PositionedLayout
   # mínima (um caractere) e máxima; a sobra ou a falta é repartida na proporção dessas faixas.
   #
   # Cada célula é [texto, corpo, estilo, padding], com o padding na ordem do Prawn (topo, direita,
-  # base, esquerda). Coluna de largura fixa não entra na conta do texto.
+  # base, esquerda). Coluna de largura fixa não entra na conta do texto. A célula pode trazer a
+  # largura fixa só dela como quinto elemento ([texto, corpo, estilo, padding, largura]), quando o
+  # Prawn a define numa célula da coluna e não nas outras: a coluna fica com a maior largura natural
+  # e a maior mínima das células, e com a máxima da tabela que as células de texto têm.
   class ColumnWidths
     # Folga que o Prawn usa ao comparar larguras.
     FLOAT_PRECISION = 1.0e-9
@@ -45,13 +48,20 @@ module PositionedLayout
     end
 
     def text_column(cells)
-      measures = cells.map do |text, size, style, padding|
-        horizontal = padding[1] + padding[3]
-        content = [wrapper(size, style).single_line_width(text), @table_width].min
-        { natural: content + horizontal, min: horizontal + [content, wrapper(size, style).single_line_width('M')].min }
-      end
+      measures = cells.map { |cell| cell_measure(*cell) }
 
-      { natural: measures.map { |m| m[:natural] }.max, min: measures.map { |m| m[:min] }.max, max: @table_width }
+      { natural: measures.map { |m| m[:natural] }.max, min: measures.map { |m| m[:min] }.max,
+        max: measures.map { |m| m[:max] }.max }
+    end
+
+    def cell_measure(text, size, style, padding, width = nil)
+      return fixed_column(width) if width
+
+      horizontal = padding[1] + padding[3]
+      content = [wrapper(size, style).single_line_width(text), @table_width].min
+
+      { natural: content + horizontal, min: horizontal + [content, wrapper(size, style).single_line_width('M')].min,
+        max: @table_width }
     end
 
     def shrink_columns(columns, natural)
