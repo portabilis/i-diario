@@ -248,6 +248,9 @@ class DisciplineContentRecordReportData
       count -= 1 if count > MIN_SPLIT_LINES && total_lines - first_line - count == 1
       if count.zero?
         new_page_with_head(head)
+        # Cabeçalho do relatório mais alto que a página: nenhuma página teria espaço para o texto.
+        raise Prawn::Errors::CannotFit if lines_fitting(space_left).zero?
+
         next
       end
 
