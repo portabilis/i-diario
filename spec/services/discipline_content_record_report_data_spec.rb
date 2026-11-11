@@ -79,6 +79,18 @@ RSpec.describe DisciplineContentRecordReportData, type: :service do
       end
     end
 
+    context 'when the knowledge area groups the descriptors' do
+      let(:discipline) do
+        Discipline.new(description: 'Apresenta as tarefas em dia',
+                       knowledge_area: KnowledgeArea.new(description: 'Objetivos do 1º ano', group_descriptors: true))
+      end
+
+      it 'identifies the knowledge area instead of the discipline' do
+        expect(all_texts.first).to include('Objetivos do 1º ano')
+        expect(all_texts.first).not_to include('Apresenta as tarefas em dia')
+      end
+    end
+
     it 'has no logo when the entity has none' do
       expect(report[:logo_src]).to be_nil
       expect(report[:pages].first[:images]).to eq([])
