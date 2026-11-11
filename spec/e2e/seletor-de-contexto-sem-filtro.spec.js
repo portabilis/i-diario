@@ -23,6 +23,7 @@ async function contextoAtual(page) {
 
   return page.evaluate(() => ({
     roleId: window.state.current_role.id,
+    currentUnityId: window.state.current_unity.id,
     unities: window.state.available_unities
   }));
 }
@@ -104,9 +105,12 @@ test.describe('CT-03: a requisição que leva o filtro legítimo continua devolv
 test.describe('CT-04: o seletor do cabeçalho continua buscando as listas ao trocar a unidade', () => {
   test('a troca de unidade busca o ano letivo pela rota e mostra a unidade escolhida', async ({ page }) => {
     const contexto = await contextoAtual(page);
-    // A primeira unidade da lista é a que já está no contexto: trocar para a segunda
-    // garante que a busca é de outra unidade e não a que a página já tinha.
-    const alvo = contexto.unities[1];
+    // A troca precisa ser de outra unidade. A lista de um administrador vem em ordem
+    // alfabética, com a unidade corrente em qualquer posição, então o que separa uma da
+    // outra é o id da corrente, não a posição na lista.
+    const alvo = contexto.unities.find((unidade) => unidade.id !== contexto.currentUnityId);
+
+    expect(alvo, 'a base precisa de mais de uma escola para o cenário de troca').toBeTruthy();
 
     await page.locator('#user-info-selector').click();
     await page.locator('#current-unity-container .multiselect').click();
