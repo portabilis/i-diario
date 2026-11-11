@@ -26,10 +26,10 @@ class ReportGenerator
   end
 
   # O corpo vai sempre em JSON comprimido. O HTML de relatório repete marcação e estilo
-  # e encolhe cerca de dez vezes: o envio deixa de pesar no tempo de emissão, e corpo
-  # grande não estoura os limites de transporte do serviço (413/502). O serviço só
-  # descomprime corpo JSON, e o header Content-Encoding sem o corpo comprimido (ou o
-  # inverso) devolve 400: os dois andam sempre juntos.
+  # e encolhe cerca de dez vezes com gzip, o que encurta o envio e mantém corpo grande
+  # abaixo dos limites de transporte do serviço (413/502). O serviço só descomprime
+  # corpo JSON, e o header Content-Encoding sem o corpo comprimido (ou o inverso)
+  # devolve 400: os dois andam sempre juntos.
   private_class_method def self.compressed_body(params)
     ActiveSupport::Gzip.compress(params.to_json)
   end
