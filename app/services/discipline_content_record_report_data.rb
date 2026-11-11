@@ -421,7 +421,9 @@ class DisciplineContentRecordReportData
   end
 
   def general_columns
-    widths = column_widths(general_column_cells)
+    widths = PrawnTableColumnWidths.call(
+      general_column_cells, table_width: BOUNDS_WIDTH, fixed_widths: { 0 => DATE_COLUMN_WIDTH }
+    )
     widths.map { |width| { width: width } }.tap do |columns|
       columns.each_with_index { |column, index| column[:x] = widths.first(index).sum }
     end
@@ -468,50 +470,6 @@ class DisciplineContentRecordReportData
     end
 
     [head] + rows
-  end
-
-  # Larguras de coluna do prawn-table para uma tabela sem células mescladas e com a largura da
-  # área: cada coluna tem largura natural (texto numa linha só, limitado à largura da área),
-  # mínima (um caractere) e máxima; a sobra ou a falta é repartida na proporção dessas faixas.
-  def column_widths(rows)
-    columns = rows.transpose.each_with_index.map do |cells, index|
-      index.zero? ? fixed_column(DATE_COLUMN_WIDTH) : text_column(cells)
-    end
-
-    natural = columns.sum { |column| column[:natural] }
-    if BOUNDS_WIDTH - natural < -FLOAT_PRECISION
-      shrink_columns(columns, natural)
-    elsif BOUNDS_WIDTH - natural > FLOAT_PRECISION
-      expand_columns(columns, natural)
-    else
-      columns.map { |column| column[:natural] }
-    end
-  end
-
-  def fixed_column(width)
-    { natural: width, min: width, max: width }
-  end
-
-  def text_column(cells)
-    measures = cells.map do |text, size, style, padding|
-      horizontal = padding[1] + padding[3]
-      content = [wrapper(size, style).single_line_width(text), BOUNDS_WIDTH].min
-      { natural: content + horizontal, min: horizontal + [content, wrapper(size, style).single_line_width('M')].min }
-    end
-
-    { natural: measures.map { |m| m[:natural] }.max, min: measures.map { |m| m[:min] }.max, max: BOUNDS_WIDTH }
-  end
-
-  def shrink_columns(columns, natural)
-    minimum = columns.sum { |column| column[:min] }
-    factor = (BOUNDS_WIDTH - minimum).to_f / (natural - minimum)
-    columns.map { |column| (factor * (column[:natural] - column[:min])) + column[:min] }
-  end
-
-  def expand_columns(columns, natural)
-    maximum = columns.sum { |column| column[:max] }
-    factor = (BOUNDS_WIDTH - natural).to_f / (maximum - natural)
-    columns.map { |column| (factor * (column[:max] - column[:natural])) + column[:natural] }
   end
 
   # --- células -------------------------------------------------------------------------------
