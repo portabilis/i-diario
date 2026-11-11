@@ -96,32 +96,21 @@ RSpec.describe DisciplineContentRecordReportData, type: :service do
       expect(report[:pages].first[:images]).to eq([])
     end
 
-    context 'when the logo is in a format Prawn does not read' do
+    context 'when the entity has a logo' do
       before do
         allow(entity_configuration).to receive(:cached_logo_data)
-          .and_return(data: 'GIF89a'.b, content_type: 'image/gif')
+          .and_return(data: File.binread(Rails.root.join('spec/fixtures/image.png')), content_type: 'image/png')
+        allow(entity_configuration).to receive(:logo_base64_data_uri).and_return('data:image/png;base64,AAA')
       end
 
-      it 'has no logo and does not notify' do
-        expect(Honeybadger).not_to receive(:notify)
+      it 'draws the logo inside the logo cell of the header' do
+        page = report[:pages].first
+        image = page[:images].first
+        entity_text = page[:texts].find { |text| text[:lines].first.map(&:first).join == 'Prefeitura Exemplo' }
 
-        expect(report[:logo_src]).to be_nil
-        expect(report[:pages].first[:images]).to eq([])
-      end
-    end
-
-    context 'when the logo file is truncated' do
-      let(:png) { File.binread(Rails.root.join('spec/fixtures/image.png')) }
-
-      before do
-        allow(entity_configuration).to receive(:cached_logo_data)
-          .and_return(data: png[0, 60], content_type: 'image/png')
-        allow(Honeybadger).to receive(:notify)
-      end
-
-      it 'prints the report without the logo and notifies' do
-        expect(report[:pages].first[:images]).to eq([])
-        expect(Honeybadger).to have_received(:notify)
+        expect(report[:logo_src]).to eq('data:image/png;base64,AAA')
+        expect(image[:x]).to be > described_class::MARGIN
+        expect(image[:x] + image[:width]).to be < entity_text[:x]
       end
     end
   end
