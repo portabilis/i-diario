@@ -11,14 +11,18 @@ class ReportGenerator
       method: :post,
       url: Rails.application.secrets.report_html_url,
       payload: compressed_body(html: html, driver: driver),
-      headers: {
-        content_type: :json,
-        'Content-Encoding' => 'gzip',
-        Authorization: "Bearer #{Rails.application.secrets.report_html_secret_key}"
-      },
+      headers: request_headers,
       open_timeout: OPEN_TIMEOUT,
       read_timeout: READ_TIMEOUT
     )
+  end
+
+  private_class_method def self.request_headers
+    {
+      content_type: :json,
+      'Content-Encoding' => 'gzip',
+      Authorization: "Bearer #{Rails.application.secrets.report_html_secret_key}"
+    }
   end
 
   # O corpo vai sempre em JSON comprimido. O HTML de relatório repete marcação e estilo
