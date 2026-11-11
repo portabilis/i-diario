@@ -694,7 +694,13 @@ class DisciplineContentRecordReportData
     width, height = info.calc_image_dimensions(fit: [LOGO_FIT, LOGO_FIT])
 
     { width: width, height: height, src: @entity_configuration.logo_base64_data_uri }
-  rescue Prawn::Errors::UnsupportedImageType, Prawn::Errors::UnsupportedImageFormat
+  rescue Prawn::Errors::UnsupportedImageType
+    nil
+  rescue StandardError => e
+    # O leitor de imagem do Prawn não tem exceção própria para arquivo truncado ou corrompido: ele
+    # falha com o erro do ponto em que o arquivo acabou (NoMethodError, ArgumentError). O brasão
+    # ilegível não impede o relatório, e o arquivo precisa ser trocado.
+    Honeybadger.notify(e, context: { entity_configuration_id: @entity_configuration.id })
     nil
   end
 end
