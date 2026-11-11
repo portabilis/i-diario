@@ -303,6 +303,18 @@ RSpec.describe DisciplineContentRecordReportData, type: :service do
     end
   end
 
+  describe 'a report header taller than the page' do
+    let(:header_on_all_pages) { true }
+    let(:entity_configuration) do
+      EntityConfiguration.new(entity_name: 'Prefeitura Exemplo', organ_name: Array.new(60) { 'Secretaria' }.join("\n"))
+    end
+    let(:records) { [build_record(Date.new(2017, 2, 1), [Array.new(30) { |index| "linha #{index}" }.join("\n")])] }
+
+    it 'raises instead of opening pages without room for the record' do
+      expect { Timeout.timeout(10) { report } }.to raise_error(Prawn::Errors::CannotFit)
+    end
+  end
+
   describe 'blank lines in the activities' do
     let(:records) do
       [
