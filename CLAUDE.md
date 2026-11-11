@@ -280,7 +280,7 @@ Regras explícitas que os agentes de code review devem aplicar. Mudanças que vi
 - Estilo próprio do relatório vai em `content_for :head`, que o layout injeta depois do CSS base
 - O pluto não encolhe a página para caber; elemento mais largo que a área útil (190mm) vaza para fora do papel — os layouts legados declaram `width: 210mm`, que é a folha inteira
 - O pluto não converte JPEG CMYK: o brasão chega a ele como PNG sRGB pela versão `pdf` do `EntityLogoUploader`, mas brasão gravado antes dessa versão existir sai com os bytes originais até passar pelo `rake entity_logo:optimize`
-- O `ReportGenerator` envia o corpo sempre em JSON comprimido com gzip: o HTML de relatório encolhe cerca de dez vezes, o envio deixa de pesar no tempo de emissão e corpo grande não estoura 413/502; header e corpo comprimido são obrigatórios juntos (um sem o outro devolve 400)
+- O `ReportGenerator` envia o corpo sempre em JSON comprimido com gzip: o HTML de relatório encolhe cerca de dez vezes, o que encurta o envio e mantém corpo grande abaixo do limite que devolve 413/502; header e corpo comprimido são obrigatórios juntos (um sem o outro devolve 400)
 - Migração de layout deve ser validada com PDF gerado de dados reais, não só com o HTML — e conferindo a **segunda** página, não só a primeira: cabeçalho, folgas e quebra se comportam diferente a partir dela
 
 ### Database Notes
