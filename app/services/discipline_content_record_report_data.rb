@@ -28,24 +28,11 @@ class DisciplineContentRecordReportData
   SIGNATURE_WIDTH = 260
   SIGNATURE_LINE = '______________________________________________'.freeze
 
-  # Proporções da Helvetica (AFM) usadas pelo Prawn. Nesta versão do Prawn o descendente é
-  # positivo: a altura da linha é ascendente + descendente + entrelinha.
-  ASCENDER = 0.718
-  DESCENDER = 0.207
-  LINE_GAP = { normal: 0.231, bold: 0.265 }.freeze
-
-  # Proporções da fonte que o motor de PDF embute no lugar da Helvetica (Liberation Sans, mesma
-  # largura de caracteres). Servem para converter a linha de base do Prawn no topo da caixa de
-  # linha do CSS.
-  EMBEDDED_ASCENT = 0.905
-  EMBEDDED_DESCENT = 0.212
-
-  # Corpo da fonte do documento Prawn quando nenhum é definido.
-  DOCUMENT_FONT_SIZE = 12
+  ASCENDER = PrawnCellLayout::ASCENDER
+  DESCENDER = PrawnCellLayout::DESCENDER
 
   # Folga que o Prawn usa ao comparar alturas.
   FLOAT_PRECISION = 1.0e-9
-  TEXT_BOX_TOLERANCE = 1.0e-4
 
   def self.call(**args)
     new(**args).call
@@ -61,7 +48,7 @@ class DisciplineContentRecordReportData
     configuration = GeneralConfiguration.current
     @header_on_all_pages = configuration.display_header_on_all_reports_pages
     @show_daily_activities = configuration.display_daily_activies_log
-    @wrappers = {}
+    @layout = PrawnCellLayout.new(margin: MARGIN)
   end
 
   def call
@@ -69,7 +56,7 @@ class DisciplineContentRecordReportData
     build_pages
 
     {
-      pages: @pages.each_with_index.map { |page, index| finish_page(page, index) },
+      pages: @layout.pages.each_with_index.map { |page, index| finish_page(page, index) },
       logo_src: @header_table[:logo] && @header_table[:logo][:src]
     }
   end
@@ -88,7 +75,6 @@ class DisciplineContentRecordReportData
 
   def build_pages
     @header_table = header_table
-    @pages = []
     new_page(first: true)
 
     identification
@@ -100,10 +86,7 @@ class DisciplineContentRecordReportData
   # Com o cabeçalho em todas as páginas, o conteúdo fica numa caixa abaixo dele que termina 10pt
   # acima da margem inferior; sem, o conteúdo usa a página inteira a partir da segunda.
   def new_page(first: false)
-    page = { rects: [], texts: [], images: [] }
-    @pages << page
-    @page = page
-
+    @layout.new_page
     draw_header_table if first || @header_on_all_pages
 
     @cursor = first || @header_on_all_pages ? content_top : 0
@@ -190,10 +173,11 @@ class DisciplineContentRecordReportData
     cells = row[:cells].map do |cell|
       lines = single_blank_lines(cell[:lines])
       padding = cell[:padding]
-      cell.merge(lines: lines, height: text_height(lines.size, cell[:size], cell[:style]) + padding[0] + padding[2])
+      height = @layout.text_height(lines.size, cell[:size], cell[:style]) + padding[0] + padding[2]
+      cell.merge(lines: lines, height: height)
     end
 
-    { height: row_height(cells), cells: cells }
+    { height: @layout.row_height(cells), cells: cells }
   end
 
   def single_blank_lines(lines)
@@ -203,7 +187,7 @@ class DisciplineContentRecordReportData
   end
 
   def blank_line?(line)
-    drawable(line).strip.empty?
+    @layout.drawable(line).strip.empty?
   end
 
   def draw_head(head)
@@ -255,7 +239,8 @@ class DisciplineContentRecordReportData
   def row_segment(row, first_line, count)
     cells = row[:cells].map { |cell| cell.merge(lines: Array(cell[:lines][first_line, count])) }
     cells.first[:lines] = [] unless first_line.zero?
-    height = (cells.map { |cell| cell[:lines].size }.max * line_height(10)) + CONTENT_PADDING[0] + CONTENT_PADDING[2]
+    lines = cells.map { |cell| cell[:lines].size }.max
+    height = (lines * @layout.line_height(10)) + CONTENT_PADDING[0] + CONTENT_PADDING[2]
 
     { height: height, cells: cells }
   end
@@ -263,7 +248,7 @@ class DisciplineContentRecordReportData
   # Linhas de corpo 10 que cabem numa linha de tabela que precisa ser menor que o espaço.
   def lines_fitting(space)
     available = space - CONTENT_PADDING[0] - CONTENT_PADDING[2] - FLOAT_PRECISION
-    [(available / line_height(10)).floor, 0].max
+    [(available / @layout.line_height(10)).floor, 0].max
   end
 
   # Altura que precisa caber para a tabela começar na página: a linha inteira, ou o primeiro
@@ -271,26 +256,26 @@ class DisciplineContentRecordReportData
   def first_segment_height(row)
     return row[:height] if row_lines(row) <= MIN_SPLIT_LINES
 
-    (MIN_SPLIT_LINES * line_height(10)) + CONTENT_PADDING[0] + CONTENT_PADDING[2]
+    (MIN_SPLIT_LINES * @layout.line_height(10)) + CONTENT_PADDING[0] + CONTENT_PADDING[2]
   end
 
   # As assinaturas vão para a página seguinte quando o traço e o rótulo não cabem inteiros.
   def signatures
-    new_page if space_left < SIGNATURE_GAP + text_height(2, 10, :normal)
+    new_page if space_left < SIGNATURE_GAP + @layout.text_height(2, 10, :normal)
     @cursor += SIGNATURE_GAP
 
     [[0, 'Professor(a)'], [306, 'Coordenador(a)/diretor(a)']].each do |left, label|
-      lines = wrapper(10).lines("#{SIGNATURE_LINE}\n#{label}", width: SIGNATURE_WIDTH)
-      add_text(x: left, baseline: @cursor + (ASCENDER * 10), width: SIGNATURE_WIDTH, lines: lines, size: 10,
-               align: :center)
+      lines = @layout.wrapper(10).lines("#{SIGNATURE_LINE}\n#{label}", width: SIGNATURE_WIDTH)
+      @layout.add_text(x: left, baseline: @cursor + (ASCENDER * 10), width: SIGNATURE_WIDTH, lines: lines, size: 10,
+                       align: :center)
     end
   end
 
   def finish_page(page, index)
-    add_text(page: page, x: 0, baseline: BOUNDS_HEIGHT, width: BOUNDS_WIDTH, size: 8,
-             lines: ["Data e hora: #{Time.zone.now.strftime('%d/%m/%Y %H:%M')}"])
-    add_text(page: page, x: BOUNDS_WIDTH - 150, baseline: BOUNDS_HEIGHT - 6 + (ASCENDER * 8), width: 150, size: 8,
-             align: :right, lines: ["Página #{index + 1} de #{@pages.size}"])
+    @layout.add_text(page: page, x: 0, baseline: BOUNDS_HEIGHT, width: BOUNDS_WIDTH, size: 8,
+                     lines: ["Data e hora: #{Time.zone.now.strftime('%d/%m/%Y %H:%M')}"])
+    @layout.add_text(page: page, x: BOUNDS_WIDTH - 150, baseline: BOUNDS_HEIGHT - 6 + (ASCENDER * 8), width: 150,
+                     size: 8, align: :right, lines: ["Página #{index + 1} de #{@layout.pages.size}"])
     backgrounds = page[:rects].select { |rect| rect[:background] }.map { |rect| ReportPixelGrid.snap(rect) }
     page.merge(rects: backgrounds, lines: ReportPixelGrid.lines(page[:rects]))
   end
@@ -300,8 +285,8 @@ class DisciplineContentRecordReportData
   def header_table
     logo_column = prawn_header_logo_column
     entity_width = BOUNDS_WIDTH - logo_column
-    entity_lines = wrapper(12).lines(entity_organ_and_unity, width: entity_width + 1)
-    entity_height = text_height(entity_lines.size, 12, :normal, leading: ENTITY_LEADING) +
+    entity_lines = @layout.wrapper(12).lines(entity_organ_and_unity, width: entity_width + 1)
+    entity_height = @layout.text_height(entity_lines.size, 12, :normal, leading: ENTITY_LEADING) +
                     ENTITY_PADDING[0] + ENTITY_PADDING[2]
     logo = logo_image
     logo_height = logo ? logo[:height] + 10 : 10
@@ -333,8 +318,8 @@ class DisciplineContentRecordReportData
     draw_row(title)
 
     top = TITLE_HEIGHT
-    add_rect(x: 0, y: top, width: table[:logo_column], height: table[:body_height])
-    add_rect(x: table[:logo_column], y: top, width: table[:entity_width], height: table[:body_height])
+    @layout.add_rect(x: 0, y: top, width: table[:logo_column], height: table[:body_height])
+    @layout.add_rect(x: table[:logo_column], y: top, width: table[:entity_width], height: table[:body_height])
     draw_logo(table, top) if table[:logo]
     draw_entity_text(table, top)
   end
@@ -343,11 +328,11 @@ class DisciplineContentRecordReportData
   # que a largura e a altura úteis.
   def draw_logo(table, top)
     logo = table[:logo]
-    @page[:images] << {
-      x: page_x(5 + ((table[:logo_column] - 10 + 1 - logo[:width]) / 2.0)),
-      y: page_y(top + 5 + ((table[:body_height] - 10 + 1 - logo[:height]) / 2.0)),
+    @layout.add_image(
+      x: 5 + ((table[:logo_column] - 10 + 1 - logo[:width]) / 2.0),
+      y: top + 5 + ((table[:body_height] - 10 + 1 - logo[:height]) / 2.0),
       width: logo[:width], height: logo[:height]
-    }
+    )
   end
 
   # Centralização vertical do Text::Box do Prawn: desce metade da sobra, descontado o
@@ -355,17 +340,18 @@ class DisciplineContentRecordReportData
   def draw_entity_text(table, top)
     lines = table[:entity_lines]
     box_height = table[:body_height] - ENTITY_PADDING[0] - ENTITY_PADDING[2] + 1
-    text_block = ASCENDER * 12 + ((lines.size - 1) * (line_height(12) + ENTITY_LEADING)) + (DESCENDER * 12)
+    text_block = (ASCENDER * 12) + ((lines.size - 1) * (@layout.line_height(12) + ENTITY_LEADING)) +
+                 (DESCENDER * 12)
     center_shift = (box_height - text_block + (DESCENDER * 12)) * 0.5
-    baseline = top + ENTITY_PADDING[0] + cell_text_offset(12) + center_shift
+    baseline = top + ENTITY_PADDING[0] + @layout.cell_text_offset(12) + center_shift
 
-    add_text(x: table[:logo_column], baseline: baseline, width: table[:entity_width] + 1, lines: lines,
-             size: 12, align: :center, leading: ENTITY_LEADING)
+    @layout.add_text(x: table[:logo_column], baseline: baseline, width: table[:entity_width] + 1, lines: lines,
+                     size: 12, align: :center, leading: ENTITY_LEADING)
   end
 
   def full_width_title(text)
-    cell = text_cell(text, width: BOUNDS_WIDTH, size: 12, style: :bold, padding: COLUMN_HEADER_PADDING,
-                           align: :center)
+    cell = @layout.text_cell(text, width: BOUNDS_WIDTH, size: 12, style: :bold, padding: COLUMN_HEADER_PADDING,
+                                   align: :center)
     { height: TITLE_HEIGHT, background: ZEBRA_COLOR, cells: [cell.merge(x: 0)] }
   end
 
@@ -377,8 +363,14 @@ class DisciplineContentRecordReportData
     left, right = layout[:column_widths]
     heights = layout[:row_heights]
 
-    header = ->(text, width, x) { cell_at(text, x, width, 8, :bold, COLUMN_HEADER_PADDING, 'LRT') }
-    value = ->(text, width, x) { cell_at(text, x, width, 10, :normal, VALUE_PADDING, 'LRB') }
+    header = lambda do |text, width, x|
+      @layout.positioned_cell(text, x: x, width: width, size: 8, style: :bold, padding: COLUMN_HEADER_PADDING,
+                                    borders: 'LRT')
+    end
+    value = lambda do |text, width, x|
+      @layout.positioned_cell(text, x: x, width: width, size: 10, style: :normal, padding: VALUE_PADDING,
+                                    borders: 'LRB')
+    end
 
     rows = [
       [header.call('Unidade', left + right, 0)],
@@ -433,19 +425,21 @@ class DisciplineContentRecordReportData
     labels = ['Data', contents_label]
     labels << 'Registro das atividades' if @show_daily_activities
     cells = labels.each_with_index.map do |label, index|
-      cell_at(label, columns[index][:x], columns[index][:width], 8, :bold, COLUMN_HEADER_PADDING, 'LRT')
+      @layout.positioned_cell(label, x: columns[index][:x], width: columns[index][:width], size: 8, style: :bold,
+                                     padding: COLUMN_HEADER_PADDING, borders: 'LRT')
     end
 
-    { height: row_height(cells), cells: cells }
+    { height: @layout.row_height(cells), cells: cells }
   end
 
   def general_row(record, columns)
     texts = general_texts(record)
     cells = texts.each_with_index.map do |text, index|
-      cell_at(text, columns[index][:x], columns[index][:width], 10, :normal, CONTENT_PADDING, 'LRTB')
+      @layout.positioned_cell(text, x: columns[index][:x], width: columns[index][:width], size: 10, style: :normal,
+                                    padding: CONTENT_PADDING, borders: 'LRTB')
     end
 
-    { height: row_height(cells), cells: cells }
+    { height: @layout.row_height(cells), cells: cells }
   end
 
   def general_texts(record)
@@ -472,112 +466,8 @@ class DisciplineContentRecordReportData
     [head] + rows
   end
 
-  # --- células -------------------------------------------------------------------------------
-
-  def cell_at(text, x, width, size, style, padding, borders)
-    text_cell(text, width: width, size: size, style: style, padding: padding).merge(x: x, borders: borders)
-  end
-
-  # Célula de texto do prawn-table: quebra na largura útil mais 1pt de tolerância e altura natural
-  # limitada à altura da área.
-  def text_cell(text, width:, size:, style: :normal, padding:, align: :left)
-    lines = wrapper(size, style).lines(text, width: width - padding[1] - padding[3] + 1)
-
-    { width: width, size: size, style: style, padding: padding, align: align, lines: lines,
-      height: text_height(lines.size, size, style) + padding[0] + padding[2] }
-  end
-
-  def row_height(cells)
-    cells.map { |cell| cell[:height] }.max
-  end
-
   def draw_row(row, background: row[:background])
-    elements = []
-    row[:cells].each do |cell|
-      elements << add_rect(x: cell[:x], y: @cursor, width: cell[:width], height: row[:height],
-                           background: background, borders: cell[:borders] || 'LRTB')
-      elements << draw_cell_text(cell, row[:height])
-    end
-    elements.compact
-  end
-
-  # Só saem as linhas que cabem na caixa de texto da célula, com a altura da linha menos o
-  # padding e 1pt de tolerância.
-  def draw_cell_text(cell, row_height)
-    padding = cell[:padding]
-    box_height = row_height - padding[0] - padding[2] + 1
-    lines = cell[:lines].first(max_lines(box_height, cell[:size], cell[:style]))
-    return if lines.empty?
-
-    add_text(x: cell[:x] + padding[3], baseline: @cursor + padding[0] + cell_text_offset(cell[:size]),
-             width: cell[:width] - padding[1] - padding[3] + 1, lines: lines, size: cell[:size],
-             style: cell[:style], align: cell[:align])
-  end
-
-  # --- elementos posicionados ----------------------------------------------------------------
-
-  def add_rect(x:, y:, width:, height:, background: nil, borders: 'LRTB')
-    rect = { x: page_x(x), y: page_y(y), width: width, height: height, background: background, borders: borders }
-    @page[:rects] << rect
-    rect
-  end
-
-  # O texto é posicionado pela linha de base do Prawn; a view desenha caixas de linha, então o
-  # topo da primeira caixa é a linha de base menos a distância até ela na fonte embutida.
-  def add_text(x:, baseline:, width:, lines:, size:, style: :normal, align: :left, leading: 0, page: @page)
-    css_line_height = line_height(size, style) + leading
-    baseline_in_box = ((css_line_height - ((EMBEDDED_ASCENT + EMBEDDED_DESCENT) * size)) / 2) +
-                      (EMBEDDED_ASCENT * size)
-    lines = lines.map { |line| wrapper(size, style).spaced_chunks(drawable(line)) }
-    text = {
-      x: page_x(x), y: page_y(baseline - baseline_in_box), width: width, lines: lines,
-      size: size,
-      bold: style == :bold, align: align, line_height: css_line_height
-    }
-    page[:texts] << text
-    text
-  end
-
-  # Tabulação, retorno de carro e demais caracteres de controle não têm largura na Helvetica do
-  # Prawn e não aparecem no PDF; no HTML eles abririam espaço.
-  def drawable(line)
-    line.gsub(/[\u0000-\u001F]/, '')
-  end
-
-  def page_x(x)
-    MARGIN + x
-  end
-
-  def page_y(y)
-    MARGIN + y
-  end
-
-  # --- medidas -------------------------------------------------------------------------------
-
-  def wrapper(size, style = :normal)
-    @wrappers[[size, style]] ||= PrawnTextWrapper.new(size: size, style: style)
-  end
-
-  def line_height(size, style = :normal)
-    PrawnTextWrapper.line_height(size, style)
-  end
-
-  def text_height(lines, size, style, leading: 0)
-    return 0 if lines.zero?
-
-    (lines * line_height(size, style)) + ((lines - 1) * leading)
-  end
-
-  # Linhas que cabem numa caixa de texto do Prawn com a altura informada.
-  def max_lines(height, size, style)
-    gap = LINE_GAP.fetch(style) * size
-    ((height + TEXT_BOX_TOLERANCE + gap) / line_height(size, style)).floor
-  end
-
-  # A célula de tabela do Prawn desce metade da entrelinha e do descendente antes do texto,
-  # medidos na fonte regular do documento no corpo padrão, não no corpo da célula.
-  def cell_text_offset(size)
-    (((LINE_GAP[:normal] + DESCENDER) * DOCUMENT_FONT_SIZE) / 2) + (ASCENDER * size)
+    @layout.draw_row(row, top: @cursor, background: background)
   end
 
   # --- textos --------------------------------------------------------------------------------
