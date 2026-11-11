@@ -4,8 +4,8 @@
 # repetido, zebra), e cada elemento sai com a posição em pontos a partir do canto superior
 # esquerdo da folha.
 class DisciplineContentRecordReportData
-  PAGE_WIDTH = 595.28
-  PAGE_HEIGHT = 841.89
+  PAGE_WIDTH = ReportPixelGrid::PAGE_WIDTH
+  PAGE_HEIGHT = ReportPixelGrid::PAGE_HEIGHT
   MARGIN = 5 / 25.4 * 72
   BOUNDS_WIDTH = PAGE_WIDTH - (2 * MARGIN)
   BOUNDS_HEIGHT = PAGE_HEIGHT - (2 * MARGIN)
@@ -13,14 +13,6 @@ class DisciplineContentRecordReportData
   FOOTER_SPACE = 10
   MIN_SPLIT_LINES = 2
   SIGNATURE_GAP = 30
-  # O visualizador de PDF do Chrome desenha a folha A4 em 100% com um número inteiro de pixels,
-  # arredondando para baixo os 793,7 x 1122,5 da conta a 96 dpi: 793 x 1122. O pixel da folha é
-  # esse tamanho dividido pela quantidade de pixels, diferente na largura e na altura.
-  PAGE_PIXELS_WIDE = 793
-  PAGE_PIXELS_HIGH = 1122
-  PIXEL_WIDTH = PAGE_WIDTH / PAGE_PIXELS_WIDE
-  PIXEL_HEIGHT = PAGE_HEIGHT / PAGE_PIXELS_HIGH
-  GRID_LINE_WIDTH = 0.75
 
   TITLE = 'Registros de conteúdos por disciplina - Registros de conteúdo'.freeze
   ZEBRA_COLOR = '#DEDEDE'.freeze
@@ -299,40 +291,8 @@ class DisciplineContentRecordReportData
              lines: ["Data e hora: #{Time.zone.now.strftime('%d/%m/%Y %H:%M')}"])
     add_text(page: page, x: BOUNDS_WIDTH - 150, baseline: BOUNDS_HEIGHT - 6 + (ASCENDER * 8), width: 150, size: 8,
              align: :right, lines: ["Página #{index + 1} de #{@pages.size}"])
-    backgrounds = page[:rects].select { |rect| rect[:background] }.map { |rect| snapped_rect(rect) }
-    page.merge(rects: backgrounds, lines: grid_lines(page[:rects]))
-  end
-
-  # Bordas das células como segmentos de 1px, cada um uma vez só e sobre a grade de pixels, como a
-  # borda de 1px das tabelas dos demais relatórios no motor. Linha em posição fracionária, ou
-  # repetida pela célula vizinha, sai mais grossa ou mais fina conforme onde cai no visualizador.
-  def grid_lines(rects)
-    rects.flat_map { |rect| rect_sides(snapped_rect(rect)) }.uniq
-  end
-
-  def rect_sides(rect)
-    left = rect[:x]
-    top = rect[:y]
-    right = left + rect[:width]
-    bottom = top + rect[:height]
-    sides = { 'T' => [left, top, right, top], 'B' => [left, bottom, right, bottom],
-              'L' => [left, top, left, bottom], 'R' => [right, top, right, bottom] }
-
-    sides.values_at(*rect[:borders].chars)
-  end
-
-  # Retângulo com as bordas no centro do pixel mais próximo; o fundo vai de linha a linha.
-  def snapped_rect(rect)
-    left = pixel_center(rect[:x], PIXEL_WIDTH)
-    top = pixel_center(rect[:y], PIXEL_HEIGHT)
-    right = pixel_center(rect[:x] + rect[:width], PIXEL_WIDTH)
-    bottom = pixel_center(rect[:y] + rect[:height], PIXEL_HEIGHT)
-
-    rect.merge(x: left, y: top, width: (right - left).round(4), height: (bottom - top).round(4))
-  end
-
-  def pixel_center(value, pixel)
-    ((((value / pixel) - 0.5).round + 0.5) * pixel).round(4)
+    backgrounds = page[:rects].select { |rect| rect[:background] }.map { |rect| ReportPixelGrid.snap(rect) }
+    page.merge(rects: backgrounds, lines: ReportPixelGrid.lines(page[:rects]))
   end
 
   # --- tabelas -------------------------------------------------------------------------------

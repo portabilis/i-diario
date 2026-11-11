@@ -222,8 +222,8 @@ RSpec.describe DisciplineContentRecordReportData, type: :service do
       end
 
       expect(lines).not_to be_empty
-      expect(in_center.call(xs, described_class::PIXEL_WIDTH)).to eq([true])
-      expect(in_center.call(ys, described_class::PIXEL_HEIGHT)).to eq([true])
+      expect(in_center.call(xs, ReportPixelGrid::PIXEL_WIDTH)).to eq([true])
+      expect(in_center.call(ys, ReportPixelGrid::PIXEL_HEIGHT)).to eq([true])
     end
 
     it 'prints the signatures on the last page' do

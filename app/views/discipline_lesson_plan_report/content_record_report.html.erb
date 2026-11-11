@@ -89,7 +89,7 @@
         <% end %>
         <svg class="grid" width="595.28pt" height="841.89pt" viewBox="0 0 595.28 841.89" aria-hidden="true">
           <path d="<%= page[:lines].map { |x1, y1, x2, y2| "M#{x1} #{y1}L#{x2} #{y2}" }.join %>" stroke="#000000"
-                stroke-width="<%= DisciplineContentRecordReportData::GRID_LINE_WIDTH %>" stroke-linecap="square"
+                stroke-width="<%= ReportPixelGrid::LINE_WIDTH %>" stroke-linecap="square"
                 fill="none"/>
         </svg>
         <% page[:images].each do |image| %>
