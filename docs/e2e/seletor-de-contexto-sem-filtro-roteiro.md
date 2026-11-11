@@ -3,7 +3,8 @@
 ## Contexto
 
 As seis rotas JSON do seletor de contexto do cabeçalho (`/current_role/available_unities`, `available_classrooms`, `available_disciplines`, `available_school_years`, `available_teachers` e `available_teacher_profiles`) montam as opções dos campos Unidade, Ano Letivo, Turma, Professor, Disciplina e Perfil do professor.
-Cada uma delas lê `params.dig(:filter).slice(...)`, e a tela envia o filtro como hash (`?filter[by_unity_id]=1`); a requisição sem o parâmetro fazia `params.dig(:filter)` devolver `nil` e a rota respondia 500 (`undefined method 'slice' for nil:NilClass`).
+Cada uma delas lê `params.dig(:filter).slice(...)`, e a tela envia o filtro como hash (`?filter[by_unity_id]=1`); a requisição sem o parâmetro fazia `params.dig(:filter)` devolver `nil` e a rota estourava com `undefined method 'slice' for nil:NilClass`.
+Em desenvolvimento o estouro é a página de exceção, com status 500; em produção o `rescue_from Exception` do `ApplicationController` registra a exceção no monitoramento e redireciona para a raiz, então a resposta que chega ao cliente é a página inicial, não a lista.
 O contrato passa a ser: requisição sem filtro é tratada como ausência de filtro, e a lista sai do contexto atual do usuário, o mesmo que a página monta ao abrir.
 Em `available_teachers` há um segundo ponto: a lista vazia é decidida por `filters[:by_classroom_id].blank?`, que sem o `blank?` estoura com a chave ausente.
 
@@ -15,6 +16,7 @@ O precedente é o CT-12 do roteiro do filtro escalar, que faz o mesmo com a busc
 - Aplicação acessível na URL de `E2E_BASE_URL`, com o banco da base de demonstração
 - Sessão autenticada em `spec/e2e/.auth/user.json` (não recriar o login)
 - O usuário do perfil precisa ter unidade, ano letivo, turma e disciplina correntes: sem eles a página inicial não monta o seletor e o CT-04 não tem o que exercitar
+- O CT-04 precisa de mais de uma escola entre as disponíveis para o usuário: ele troca a unidade corrente por outra
 
 ## Cenários
 
@@ -81,6 +83,7 @@ Este cenário não confirma nada do formulário: nenhum "Alterar perfil" é subm
 
 **Detalhes Técnicos:**
 - Seletores: `#user-info-selector` (abre o seletor), `#current-unity-container .multiselect` (abre a lista), `#current-unity-container .multiselect__option` (a opção, filtrada pelo nome), `#current-unity-container .multiselect__single` (a unidade escolhida)
+- Unidade escolhida: a primeira da lista cujo id difere de `window.state.current_unity.id`; para administrador a lista vem em ordem alfabética, então a posição não separa a corrente das outras
 - Espera: `page.waitForResponse` da rota `available_school_years`, disparado antes do clique na opção
 - Asserção: status 200, `filter%5Bby_unity_id%5D=<id da unidade>` na URL da resposta, `school_years` não vazio e o campo com o nome da unidade
 
