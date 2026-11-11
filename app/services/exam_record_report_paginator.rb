@@ -20,9 +20,15 @@ class ExamRecordReportPaginator
   FOOTER_HEIGHT = 31.0
   FOOTER_WITH_DEPENDENCE_NOTE_HEIGHT = 46.0
 
-  # Tabela de cabeçalho do relatório (turma, etapa, disciplina) mais o espaço até a grade. A altura
-  # vale enquanto entidade, órgão e escola ocupam até três linhas na célula ao lado do brasão.
-  REPORT_HEADER_HEIGHT = 85.8
+  # Do topo da página à borda de cima da grade: a tabela de cabeçalho do relatório (turma, etapa,
+  # disciplina), com 20pt do título, 58,56pt das quatro linhas e meia borda em cima e embaixo, mais
+  # os 7,5pt até a grade. A altura vale enquanto entidade, órgão e escola ocupam até três linhas na
+  # célula ao lado do brasão.
+  REPORT_HEADER_HEIGHT = 86.56
+
+  # As alturas das linhas da grade vão do meio de uma borda ao meio da seguinte; a metade de fora
+  # da borda de cima e a da borda de baixo somam mais uma borda de 0,5pt em cada página.
+  GRID_OUTER_BORDER_HEIGHT = 0.5
 
   # Célula de entidade, órgão e escola: 12pt em linhas de 15,37pt, com 10,5pt de padding e borda na
   # vertical, sobre as quatro linhas de 14,64pt que ela atravessa. O que passar dessas linhas aumenta
@@ -90,7 +96,7 @@ class ExamRecordReportPaginator
   end
 
   def rows_area_height(show_report_header)
-    PAGE_HEIGHT - @footer_height - (show_report_header ? report_header_height : 0)
+    PAGE_HEIGHT - @footer_height - GRID_OUTER_BORDER_HEIGHT - (show_report_header ? report_header_height : 0)
   end
 
   def report_header_height
