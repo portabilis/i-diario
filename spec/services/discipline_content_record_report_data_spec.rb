@@ -95,6 +95,35 @@ RSpec.describe DisciplineContentRecordReportData, type: :service do
       expect(report[:logo_src]).to be_nil
       expect(report[:pages].first[:images]).to eq([])
     end
+
+    context 'when the logo is in a format Prawn does not read' do
+      before do
+        allow(entity_configuration).to receive(:cached_logo_data)
+          .and_return(data: 'GIF89a'.b, content_type: 'image/gif')
+      end
+
+      it 'has no logo and does not notify' do
+        expect(Honeybadger).not_to receive(:notify)
+
+        expect(report[:logo_src]).to be_nil
+        expect(report[:pages].first[:images]).to eq([])
+      end
+    end
+
+    context 'when the logo file is truncated' do
+      let(:png) { File.binread(Rails.root.join('spec/fixtures/image.png')) }
+
+      before do
+        allow(entity_configuration).to receive(:cached_logo_data)
+          .and_return(data: png[0, 60], content_type: 'image/png')
+        allow(Honeybadger).to receive(:notify)
+      end
+
+      it 'prints the report without the logo and notifies' do
+        expect(report[:pages].first[:images]).to eq([])
+        expect(Honeybadger).to have_received(:notify)
+      end
+    end
   end
 
   describe 'general information' do
