@@ -488,4 +488,35 @@ RSpec.describe AvaliationsController, type: :controller do
       end
     end
   end
+
+  # O re-render do erro de validacao precisa das listas de Disciplina e Serie da turma. Sem turma
+  # na avaliacao, elas vem da turma corrente do professor, nao do formulario de multiplas turmas,
+  # que so existe nas telas de lote.
+  describe '#create without a classroom for a teacher' do
+    before do
+      entity.using_connection do
+        allow(controller).to receive(:current_user).and_return(user)
+        allow(user).to receive(:current_role_is_admin_or_employee?).and_return(false)
+        allow(TeacherClassroomAndDisciplineFetcher).to receive(:fetch!).and_return(
+          classrooms: Classroom.where(id: classroom.id),
+          disciplines: Discipline.where(id: discipline.id),
+          classroom_grades: ClassroomsGrade.where(classroom_id: classroom.id)
+        )
+      end
+    end
+
+    it 'renders the form with the classroom error instead of raising' do
+      entity.using_connection do
+        params = { locale: 'pt-BR', avaliation: {
+          classroom_id: '', discipline_id: discipline.id, test_date: Time.zone.today,
+          description: 'Avaliacao sem turma', grade_ids: classroom.grade_ids.join(',')
+        } }
+
+        expect { post :create, params: params }.not_to change(Avaliation, :count)
+
+        expect(response).to render_template(:new)
+        expect(assigns(:avaliation).errors[:classroom]).to be_present
+      end
+    end
+  end
 end
