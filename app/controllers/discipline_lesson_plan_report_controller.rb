@@ -55,9 +55,8 @@ class DisciplineLessonPlanReportController < ApplicationController
 
       return if send_pluto_report(
         t('routes.discipline_content_record'),
-        action: :content_record_report,
         layout: false,
-        error_context: resource_params.slice(:unity_id, :classroom_id, :discipline_id, :date_start, :date_end).to_h
+        error_context: report_error_context
       )
     end
 
@@ -78,6 +77,10 @@ class DisciplineLessonPlanReportController < ApplicationController
       :date_end,
       :author
     )
+  end
+
+  def report_error_context
+    resource_params.slice(:unity_id, :classroom_id, :discipline_id, :date_start, :date_end).to_h
   end
 
   def clear_invalid_dates

@@ -98,7 +98,7 @@
                                      image[:x], image[:y], image[:width], image[:height])) %>
         <% end %>
         <% page[:texts].each do |text| %>
-          <% lines = text[:lines].map { |chunks| content_record_report_line(chunks) } %>
+          <% lines = text[:lines].map { |chunks| contents_report_line(chunks) } %>
           <%= content_tag(:div, safe_join(lines, "\n"), class: ['text', ('bold' if text[:bold])],
                 style: Kernel.format('left:%.3fpt;top:%.3fpt;width:%.3fpt;font-size:%gpt;line-height:%.3fpt;text-align:%s;',
                               text[:x], text[:y], text[:width], text[:size], text[:line_height], text[:align])) %>

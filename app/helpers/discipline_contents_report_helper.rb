@@ -1,7 +1,7 @@
-module DisciplineContentRecordReportHelper
+module DisciplineContentsReportHelper
   # Uma linha de texto já quebrada, em trechos [texto, espaço entre palavras, espaço entre letras]:
   # o trecho com espaçamento sai num span com o estilo, o trecho sem sai como texto puro.
-  def content_record_report_line(chunks)
+  def contents_report_line(chunks)
     safe_join(chunks.map { |chunk, word_spacing, letter_spacing| spaced_chunk(chunk, word_spacing, letter_spacing) })
   end
 
