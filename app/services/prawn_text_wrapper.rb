@@ -14,7 +14,7 @@ class PrawnTextWrapper
     bold: 1.19
   }.freeze
 
-  SOFT_HYPHEN = "­".encode(Encoding::Windows_1252).freeze
+  SOFT_HYPHEN = "\u00AD".encode(Encoding::Windows_1252).freeze
   HYPHEN = '-'.freeze
   WHITESPACE = ' \\t'.freeze
   BREAK_CHARS = "#{WHITESPACE}#{SOFT_HYPHEN}#{HYPHEN}".freeze
