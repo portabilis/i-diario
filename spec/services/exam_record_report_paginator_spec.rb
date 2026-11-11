@@ -45,8 +45,8 @@ RSpec.describe ExamRecordReportPaginator, type: :service do
   end
 
   it 'moves to the next page the students whose social names no longer fit above the footer' do
-    # 572,29 - 31 de rodapé - 85,8 de cabeçalho - 97,33 de cabeçalho de coluna = 358,16pt:
-    # 15 linhas de 22,5pt
+    # 572,29 - 31 de rodapé - 86,56 de cabeçalho - 0,5 de borda - 97,33 de cabeçalho de coluna =
+    # 356,9pt: 15 linhas de 22,5pt
     expect(rows_by_page([block(Array.new(20) { social_name_row })])).to eq([15, 5])
   end
 
@@ -64,8 +64,17 @@ RSpec.describe ExamRecordReportPaginator, type: :service do
   it 'gives the page more room when the column titles are short' do
     short_title_headers = [{ title: 'Prova', details: ['04/04', '10.0'] }]
 
-    # O cabeçalho de coluna mede 30,69pt, e sobram 424,8pt: 18 linhas de 22,5pt
+    # O cabeçalho de coluna mede 30,69pt, e sobram 423,54pt: 18 linhas de 22,5pt
     expect(rows_by_page([block(Array.new(20) { social_name_row }, short_title_headers)])).to eq([18, 2])
+  end
+
+  it 'counts the outer border of the grid when the rows fill the page to the limit' do
+    # Títulos de uma linha com a data: cabeçalho de coluna de 22,84pt, e sobram 431,39pt. Um nome
+    # em três linhas, 10 nomes sociais e 13 nomes curtos somam 432,51pt e passariam da folha.
+    short_title_headers = [{ title: '2 BIMESTRE', details: ['26/06', ''] }]
+    rows = [three_lines_row] + Array.new(10) { social_name_row } + Array.new(18) { one_line_row }
+
+    expect(rows_by_page([block(rows, short_title_headers)])).to eq([23, 6])
   end
 
   it 'starts every block of columns on a new page' do
@@ -95,7 +104,7 @@ RSpec.describe ExamRecordReportPaginator, type: :service do
 
     it 'reserves the extra lines of the report header only on the pages that print it' do
       # 5 x 15,37 + 10,5 = 87,35pt, 28,79pt além das quatro linhas de 14,64pt:
-      # 358,16 - 28,79 = 329,37pt, 14 linhas de 22,5pt
+      # 356,9 - 28,79 = 328,11pt, 14 linhas de 22,5pt
       expect(rows_by_page([block(Array.new(40) { social_name_row })])).to eq([14, 19, 7])
     end
 
@@ -107,7 +116,7 @@ RSpec.describe ExamRecordReportPaginator, type: :service do
       end
 
       it 'grows the report header by what the fourth line exceeds' do
-        # 4 x 15,37 + 10,5 = 71,98pt, 13,42pt além das quatro linhas: dos 343,16pt sobram 329,74pt,
+        # 4 x 15,37 + 10,5 = 71,98pt, 13,42pt além das quatro linhas: dos 341,9pt sobram 328,48pt,
         # e o 25º aluno de uma linha (338pt) vai para a página seguinte
         expect(rows_by_page([block(Array.new(26) { one_line_row })])).to eq([24, 2])
       end
