@@ -78,8 +78,6 @@
         .logo { background-image: url("<%= @report_data[:logo_src] %>"); }
       </style>
     <% end %>
-    <style>
-    </style>
   </head>
   <body>
     <% @report_data[:pages].each do |page| %>
@@ -100,7 +98,7 @@
                                      image[:x], image[:y], image[:width], image[:height])) %>
         <% end %>
         <% page[:texts].each do |text| %>
-          <% lines = text[:lines].map { |chunks| safe_join(chunks.map { |chunk, word_spacing, letter_spacing| word_spacing || letter_spacing ? content_tag(:span, chunk, style: [("word-spacing:#{word_spacing}pt" if word_spacing), ("letter-spacing:#{letter_spacing}pt" if letter_spacing)].compact.join(';')) : chunk }) } %>
+          <% lines = text[:lines].map { |chunks| content_record_report_line(chunks) } %>
           <%= content_tag(:div, safe_join(lines, "\n"), class: ['text', ('bold' if text[:bold])],
                 style: Kernel.format('left:%.3fpt;top:%.3fpt;width:%.3fpt;font-size:%gpt;line-height:%.3fpt;text-align:%s;',
                               text[:x], text[:y], text[:width], text[:size], text[:line_height], text[:align])) %>
