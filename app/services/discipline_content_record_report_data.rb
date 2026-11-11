@@ -288,7 +288,7 @@ class DisciplineContentRecordReportData
     entity_lines = @layout.wrapper(12).lines(entity_organ_and_unity, width: entity_width + 1)
     entity_height = @layout.text_height(entity_lines.size, 12, :normal, leading: ENTITY_LEADING) +
                     ENTITY_PADDING[0] + ENTITY_PADDING[2]
-    logo = logo_image
+    logo = PrawnLogoImage.call(@entity_configuration, fit: [LOGO_FIT, LOGO_FIT])
     logo_height = logo ? logo[:height] + 10 : 10
     body_height = [entity_height, logo_height].max
 
@@ -493,25 +493,5 @@ class DisciplineContentRecordReportData
 
   def contents_label
     @contents_label ||= Translator.t('activerecord.attributes.discipline_content_record.contents')
-  end
-
-  # O brasão só aparece quando o Prawn conseguiria ler a imagem; formato que ele não lê deixa a
-  # célula vazia. A imagem é reduzida para caber em 50x50pt, mantendo a proporção.
-  def logo_image
-    data = @entity_configuration&.cached_logo_data
-    return unless data
-
-    info = Prawn.image_handler.find(data[:data]).new(data[:data])
-    width, height = info.calc_image_dimensions(fit: [LOGO_FIT, LOGO_FIT])
-
-    { width: width, height: height, src: @entity_configuration.logo_base64_data_uri }
-  rescue Prawn::Errors::UnsupportedImageType
-    nil
-  rescue StandardError => e
-    # O leitor de imagem do Prawn não tem exceção própria para arquivo truncado ou corrompido: ele
-    # falha com o erro do ponto em que o arquivo acabou (NoMethodError, ArgumentError). O brasão
-    # ilegível não impede o relatório, e o arquivo precisa ser trocado.
-    Honeybadger.notify(e, context: { entity_configuration_id: @entity_configuration.id })
-    nil
   end
 end
