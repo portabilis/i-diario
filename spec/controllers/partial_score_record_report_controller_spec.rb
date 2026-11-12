@@ -44,4 +44,19 @@ RSpec.describe PartialScoreRecordReportController, type: :controller do
       end
     end
   end
+
+  describe 'POST #report' do
+    context 'when the form is submitted without a classroom' do
+      it 'renders the form with the classroom error instead of raising' do
+        post :report, params: {
+          partial_score_record_report_form: { unity_id: unity.id },
+          locale: 'pt-BR'
+        }
+
+        expect(response).to have_http_status(:ok)
+        expect(response).to render_template(:form)
+        expect(assigns(:partial_score_record_report_form).errors[:classroom_id]).to be_present
+      end
+    end
+  end
 end
