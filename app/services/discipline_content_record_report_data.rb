@@ -4,8 +4,8 @@
 # repetido, zebra), e cada elemento sai com a posição em pontos a partir do canto superior
 # esquerdo da folha.
 class DisciplineContentRecordReportData
-  PAGE_WIDTH = ReportPixelGrid::PAGE_WIDTH
-  PAGE_HEIGHT = ReportPixelGrid::PAGE_HEIGHT
+  PAGE_WIDTH = PositionedLayout::PixelGrid::PAGE_WIDTH
+  PAGE_HEIGHT = PositionedLayout::PixelGrid::PAGE_HEIGHT
   MARGIN = 5 / 25.4 * 72
   BOUNDS_WIDTH = PAGE_WIDTH - (2 * MARGIN)
   BOUNDS_HEIGHT = PAGE_HEIGHT - (2 * MARGIN)
@@ -28,8 +28,8 @@ class DisciplineContentRecordReportData
   SIGNATURE_WIDTH = 260
   SIGNATURE_LINE = '______________________________________________'.freeze
 
-  ASCENDER = PrawnCellLayout::ASCENDER
-  DESCENDER = PrawnCellLayout::DESCENDER
+  ASCENDER = PositionedLayout::CellLayout::ASCENDER
+  DESCENDER = PositionedLayout::CellLayout::DESCENDER
 
   # Folga que o Prawn usa ao comparar alturas.
   FLOAT_PRECISION = 1.0e-9
@@ -48,7 +48,7 @@ class DisciplineContentRecordReportData
     configuration = GeneralConfiguration.current
     @header_on_all_pages = configuration.display_header_on_all_reports_pages
     @show_daily_activities = configuration.display_daily_activies_log
-    @layout = PrawnCellLayout.new(margin: MARGIN)
+    @layout = PositionedLayout::CellLayout.new(margin: MARGIN)
   end
 
   def call
@@ -276,8 +276,8 @@ class DisciplineContentRecordReportData
                      lines: ["Data e hora: #{Time.zone.now.strftime('%d/%m/%Y %H:%M')}"])
     @layout.add_text(page: page, x: BOUNDS_WIDTH - 150, baseline: BOUNDS_HEIGHT - 6 + (ASCENDER * 8), width: 150,
                      size: 8, align: :right, lines: ["Página #{index + 1} de #{@layout.pages.size}"])
-    backgrounds = page[:rects].select { |rect| rect[:background] }.map { |rect| ReportPixelGrid.snap(rect) }
-    page.merge(rects: backgrounds, lines: ReportPixelGrid.lines(page[:rects]))
+    backgrounds = page[:rects].select { |rect| rect[:background] }.map { |rect| PositionedLayout::PixelGrid.snap(rect) }
+    page.merge(rects: backgrounds, lines: PositionedLayout::PixelGrid.lines(page[:rects]))
   end
 
   # --- tabelas -------------------------------------------------------------------------------
@@ -288,7 +288,7 @@ class DisciplineContentRecordReportData
     entity_lines = @layout.wrapper(12).lines(entity_organ_and_unity, width: entity_width + 1)
     entity_height = @layout.text_height(entity_lines.size, 12, :normal, leading: ENTITY_LEADING) +
                     ENTITY_PADDING[0] + ENTITY_PADDING[2]
-    logo = PrawnLogoImage.call(@entity_configuration, fit: [LOGO_FIT, LOGO_FIT])
+    logo = PositionedLayout::LogoImage.call(@entity_configuration, fit: [LOGO_FIT, LOGO_FIT])
     logo_height = logo ? logo[:height] + 10 : 10
     body_height = [entity_height, logo_height].max
 
@@ -413,7 +413,7 @@ class DisciplineContentRecordReportData
   end
 
   def general_columns
-    widths = PrawnTableColumnWidths.call(
+    widths = PositionedLayout::ColumnWidths.call(
       general_column_cells, table_width: BOUNDS_WIDTH, fixed_widths: { 0 => DATE_COLUMN_WIDTH }
     )
     widths.map { |width| { width: width } }.tap do |columns|
