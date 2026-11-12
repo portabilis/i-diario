@@ -101,12 +101,43 @@ class RolesController < ApplicationController
   helper_method :unities
 
   def role_params
-    params.require(:role).permit(
-      :name, :access_level, :permissions_attributes => [:id, :feature, :permission],
-      :user_roles_attributes => [
-        :id, :user_id, :unity_id, :_destroy
-      ]
+    attributes = params.require(:role).permit(
+      :name, :access_level,
+      permissions_attributes: %i[id feature permission],
+      user_roles_attributes: %i[id user_id unity_id _destroy]
     )
+
+    %i[permissions user_roles].each do |association_name|
+      key = :"#{association_name}_attributes"
+      attributes[key] = assignable_nested_attributes(association_name, attributes[key]) if attributes[key].present?
+    end
+
+    attributes
+  end
+
+  # O accepts_nested_attributes_for procura a permissão e o vínculo por id dentro da associação do
+  # papel e levanta RecordNotFound quando o id é de outro registro, derrubando a tela antes da
+  # validação. Só o registro que já pertence ao papel é atribuível por id, e papel novo não tem
+  # nenhum.
+  #
+  # O formulário manda as coleções indexadas ("0", "1"...) e um envio sem índice chega como um
+  # registro só; as duas formas viram coleção, e o id é comparado como texto, que é como o nested
+  # attributes procura o registro. Embrulhar o hash indexado num array vira nome de atributo.
+  def assignable_nested_attributes(association_name, nested_attributes)
+    own_ids = (@role ? @role.public_send(association_name).pluck(:id) : []).map(&:to_s)
+    entries = nested_attributes_entries(nested_attributes)
+
+    entries.select { |entry| entry[:id].blank? || own_ids.include?(entry[:id].to_s) }
+  end
+
+  # Um Parameters cujos valores são todos registros é o envio indexado, e cada valor é um elemento da
+  # coleção. Qualquer outro Parameters é um registro só, que o accepts_nested_attributes_for lê como
+  # um registro, e não pode ir embrulhado num array: os índices viram nome de atributo.
+  def nested_attributes_entries(nested_attributes)
+    return nested_attributes unless nested_attributes.is_a?(ActionController::Parameters)
+
+    values = nested_attributes.values
+    values.all? { |value| value.is_a?(ActionController::Parameters) } ? values : [nested_attributes]
   end
 
   def paginate_user_roles
