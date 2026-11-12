@@ -1,6 +1,6 @@
 require 'rails_helper'
 
-RSpec.describe PrawnTableColumnWidths, type: :service do
+RSpec.describe PositionedLayout::ColumnWidths, type: :service do
   let(:padding) { [5, 5, 5, 5] }
 
   def prawn_widths(rows, table_width, fixed_widths)

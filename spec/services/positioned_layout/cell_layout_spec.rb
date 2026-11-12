@@ -1,6 +1,6 @@
 require 'rails_helper'
 
-RSpec.describe PrawnCellLayout, type: :service do
+RSpec.describe PositionedLayout::CellLayout, type: :service do
   subject(:layout) { described_class.new(margin: 10) }
 
   let(:padding) { [5, 5, 5, 5] }
@@ -12,7 +12,7 @@ RSpec.describe PrawnCellLayout, type: :service do
       cell = layout.text_cell("Leitura\nEscrita", width: 100, size: 10, padding: padding)
 
       expect(cell[:lines]).to eq(%w[Leitura Escrita])
-      expect(cell[:height]).to be_within(1.0e-9).of((2 * PrawnTextWrapper.line_height(10)) + 10)
+      expect(cell[:height]).to be_within(1.0e-9).of((2 * PositionedLayout::TextWrapper.line_height(10)) + 10)
     end
   end
 
@@ -43,7 +43,7 @@ RSpec.describe PrawnCellLayout, type: :service do
       tall = layout.positioned_cell("a\nb\nc\nd", x: 0, width: 60, size: 10, style: :normal, padding: padding,
                                                   borders: 'LRTB')
 
-      layout.draw_row({ height: 10 + (2 * PrawnTextWrapper.line_height(10)), cells: [tall] }, top: 0)
+      layout.draw_row({ height: 10 + (2 * PositionedLayout::TextWrapper.line_height(10)), cells: [tall] }, top: 0)
 
       expect(layout.page[:texts].first[:lines].map { |chunks| chunks.map(&:first).join }).to eq(%w[a b])
     end

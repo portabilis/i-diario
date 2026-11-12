@@ -1,6 +1,6 @@
 require 'rails_helper'
 
-RSpec.describe ReportPixelGrid, type: :service do
+RSpec.describe PositionedLayout::PixelGrid, type: :service do
   let(:pixel_width) { described_class::PIXEL_WIDTH }
   let(:pixel_height) { described_class::PIXEL_HEIGHT }
 

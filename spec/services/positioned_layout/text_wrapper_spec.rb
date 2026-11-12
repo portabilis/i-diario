@@ -1,6 +1,6 @@
 require 'rails_helper'
 
-RSpec.describe PrawnTextWrapper, type: :service do
+RSpec.describe PositionedLayout::TextWrapper, type: :service do
   subject(:wrapper) { described_class.new(size: 10) }
 
   # Linhas que o próprio Prawn imprime para o mesmo texto e a mesma largura.

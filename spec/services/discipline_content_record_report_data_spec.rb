@@ -190,8 +190,8 @@ RSpec.describe DisciplineContentRecordReportData, type: :service do
     # as seguintes a cada duas linhas de registro.
     it 'restarts the zebra on every page with a gray first row' do
       gray_tops = report[:pages][1][:rects].map { |rect| rect[:y] }.uniq
-      row_height = PrawnTextWrapper.line_height(10) + 10
-      head_height = PrawnTextWrapper.line_height(8, :bold) + 6
+      row_height = PositionedLayout::TextWrapper.line_height(10) + 10
+      head_height = PositionedLayout::TextWrapper.line_height(8, :bold) + 6
 
       # As faixas ficam sobre a grade de pixels: até meio pixel da posição calculada.
       expect(gray_tops.first).to be_within(0.38).of(described_class::MARGIN + head_height)
@@ -211,8 +211,8 @@ RSpec.describe DisciplineContentRecordReportData, type: :service do
       end
 
       expect(lines).not_to be_empty
-      expect(in_center.call(xs, ReportPixelGrid::PIXEL_WIDTH)).to eq([true])
-      expect(in_center.call(ys, ReportPixelGrid::PIXEL_HEIGHT)).to eq([true])
+      expect(in_center.call(xs, PositionedLayout::PixelGrid::PIXEL_WIDTH)).to eq([true])
+      expect(in_center.call(ys, PositionedLayout::PixelGrid::PIXEL_HEIGHT)).to eq([true])
     end
 
     it 'prints the signatures on the last page' do

@@ -1,6 +1,6 @@
 require 'rails_helper'
 
-RSpec.describe PrawnLogoImage, type: :service do
+RSpec.describe PositionedLayout::LogoImage, type: :service do
   let(:entity_configuration) { EntityConfiguration.new }
   let(:png) { File.binread(Rails.root.join('spec/fixtures/image.png')) }
 
