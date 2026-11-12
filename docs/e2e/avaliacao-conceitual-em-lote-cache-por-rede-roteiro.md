@@ -109,7 +109,7 @@ em todas as ações do controller e devolve para a tela inicial quando
 turma do perfil é zero. O banco do tenant do run responde:
 
 - `select count(*) from teacher_discipline_classrooms where allow_absence_by_discipline >= 1`
-  devolve `0`, com 738 vínculos na tabela;
+  devolve `0`;
 - o usuário do E2E é administrador, sem `teacher_id`, com turma corrente e disciplina corrente no
   perfil.
 
@@ -121,7 +121,7 @@ e o flash "Este recurso foi desenvolvido apenas para professores de áreas espec
 - `GET /diario-de-avaliacoes-conceituais-em-lote/get_steps?classroom_id=<turma do perfil>` termina
   em `/`.
 
-Sem a tela, não há par antes x depois a capturar. O dado do CT-01 existe na base: há 31 descrições
+Sem a tela, não há par antes x depois a capturar. O dado do CT-01 existe na base: há descrições
 de turma repetidas dentro da mesma unidade, em anos letivos diferentes, que é o caso que a chave
 antiga, feita só da descrição, confundia. O que falta é a tela, e as outras duas colisões exigem
 duas redes com os mesmos ids, que a instalação do run não tem, ou a troca de disciplina do perfil,
@@ -149,4 +149,4 @@ segunda rede montada na mão:
 |---|---|---|
 | A tela do lote não abre na base de demonstração | Os três cenários entram como não verificáveis na tela, sem spec de Playwright: o fluxo da tela já está no spec de `lancamento-conceitual-em-lote-alcance-da-turma`, que pula pela mesma mensagem | `select count(*) from teacher_discipline_classrooms where allow_absence_by_discipline >= 1` devolve `0`; flash "Este recurso foi desenvolvido apenas para professores de áreas especificas" nas três rotas do lote |
 | Com os dados certos a tela renderiza o mesmo | Sem par antes x depois: a mudança é de chave de cache, e nenhuma view, script de tela ou estilo está no diff | `git diff` do card toca só o controller, dois services do lote e o spec de controller |
-| O CT-01 tem o dado, e os outros dois não | Os três ficam declarados e cobertos pelo spec de controller, e nenhum dado é criado no banco | `select unity_id, description from classrooms group by 1, 2 having count(*) > 1` devolve 31 linhas no tenant do run; a segunda rede é `build(:entity)` no spec |
+| O CT-01 tem o dado, e os outros dois não | Os três ficam declarados e cobertos pelo spec de controller, e nenhum dado é criado no banco | `select unity_id, description from classrooms group by 1, 2 having count(*) > 1` devolve linhas no tenant do run; a segunda rede é `build(:entity)` no spec |
