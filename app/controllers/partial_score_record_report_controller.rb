@@ -30,6 +30,9 @@ class PartialScoreRecordReportController < ApplicationController
   def students_by_daily_note
     classroom_id = params['classroom_id'].presence || @partial_score_record_report_form.classroom_id
 
+    # Sem turma não há aluno a listar, e a busca por :by_year cai em Classroom.find(nil).
+    return Student.none if classroom_id.blank?
+
     @students_by_daily_note ||= Student.where(
       id: DailyNoteStudent.by_classroom_id(classroom_id)
                           .by_test_date_between(
