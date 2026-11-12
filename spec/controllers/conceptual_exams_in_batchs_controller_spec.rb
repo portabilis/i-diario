@@ -394,6 +394,22 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
       expect(enrollments_of(classroom)).to eq([classroom.id, discipline.id])
     end
 
+    it 'does not reuse the enrollments cached for another period of the same classroom and discipline' do
+      allow(StudentEnrollmentsList).to receive(:new) do |args|
+        double(student_enrollments: [args[:classroom].id, args[:period]])
+      end
+      allow(controller).to receive(:adjusted_period).and_call_original
+
+      allow(controller).to receive(:current_teacher_period).and_return(Periods::FULL.to_i)
+      controller.send(:adjusted_period)
+      enrollments_of(classroom)
+
+      allow(controller).to receive(:current_teacher_period).and_return(Periods::MATUTINAL.to_i)
+      controller.send(:adjusted_period)
+
+      expect(enrollments_of(classroom)).to eq([classroom.id, Periods::MATUTINAL.to_i])
+    end
+
     it 'does not reuse the enrollments cached by another entity for the same classroom id' do
       allow(controller).to receive(:current_entity).and_return(build(:entity, id: entity.id + 1))
       enrollments_of(classroom)
