@@ -238,9 +238,17 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def student_enrollments(start_at, end_at, classroom)
-    step_student_enrollments = "#{start_at}_#{end_at}_student_enrollments_#{classroom}"
+    cache_key = [
+      'conceptual_exams_in_batch_student_enrollments',
+      current_entity.id,
+      classroom.id,
+      current_user_discipline&.id,
+      @period,
+      start_at,
+      end_at
+    ]
 
-    Rails.cache.fetch(step_student_enrollments, expires_in: 10.minutes) do
+    Rails.cache.fetch(cache_key, expires_in: 10.minutes) do
       StudentEnrollmentsList.new(
         classroom: classroom,
         discipline: current_user_discipline,
@@ -302,7 +310,7 @@ class ConceptualExamsInBatchsController < ApplicationController
 
   def conceptual_exams_status(conceptual_exams)
     steps = classroom_steps_fetcher(current_user_classroom).steps
-    cache_key = "#{steps.size}-steps-#{current_user_classroom.id}-#{current_teacher.id}"
+    cache_key = base_service.status_cache_key(current_user_classroom, current_teacher.id, steps.size)
 
     Rails.cache.fetch(cache_key, expires_in: 30.minutes) do
       status = {}
