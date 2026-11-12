@@ -14,6 +14,10 @@ const { test, expect } = require('@playwright/test');
 // escolher essa opção envia o formulário sem turma e sem disciplina.
 
 const TELA_DA_LISTAGEM = '/dispensa-de-avaliacoes';
+const TELA_DA_NOVA_DISPENSA = '/dispensa-de-avaliacoes/novo';
+const FORMULARIO_DA_NOVA_DISPENSA = 'form#new_avaliation_exemption';
+const ALERTA_DE_TURMA_OBRIGATORIA =
+  'É necessário vincular uma turma ao perfil atual para acessar esse cadastro';
 
 const CAMPO_TURMA_DA_LISTAGEM = '[name="filter[by_classroom]"]';
 const CAMPO_DISCIPLINA_DA_LISTAGEM = '[name="filter[by_discipline]"]';
@@ -185,5 +189,52 @@ test.describe('CT-02: listagem sem turma e sem disciplina no perfil', () => {
     await expect(page.locator(TURMA_ESCOLHIDA)).toHaveText(TEXTO_DA_TURMA_VAZIA);
     await expect(page.locator(DISCIPLINA_ESCOLHIDA)).toHaveText(TEXTO_DA_DISCIPLINA_VAZIA);
     await expect(page.locator(LISTA_VAZIA)).toBeVisible();
+  });
+});
+
+// O formulário de nova dispensa é a outra ponta da mesma tela: para quem não é administrador nem
+// servidor, as turmas e disciplinas dele saem da série da turma do perfil, e sem turma o usuário é
+// levado à página inicial com o alerta. O administrador monta o formulário por busca, sem depender
+// da turma do perfil, e é ele que este bloco confere.
+// O caso do professor sem turma, que é o defeito relatado, não é alcançável pelo navegador com a
+// sessão deste ambiente: o seletor de perfil só oferece os papéis do usuário, e nenhum deles é de
+// professor. Ele fica coberto pelo spec de controller e como cenário não verificado abaixo.
+test.describe('CT-03: formulário de nova dispensa com o perfil sem turma', () => {
+  let perfilDoUsuario;
+
+  test.beforeAll(async ({ browser }) => {
+    const page = await browser.newPage();
+
+    perfilDoUsuario = await lerPerfilAtual(page);
+    await page.close();
+  });
+
+  test.afterAll(async ({ browser }) => {
+    const page = await browser.newPage();
+
+    await trocarPerfil(page, perfilDoUsuario);
+    await page.close();
+  });
+
+  test.beforeEach(async ({ page }) => {
+    await limparTurmaDoPerfil(page);
+  });
+
+  test('o administrador sem turma no perfil abre o formulário', async ({ page }) => {
+    const resposta = await page.goto(TELA_DA_NOVA_DISPENSA);
+
+    expect(resposta.status()).toBe(200);
+    await expect(page).toHaveURL(new RegExp(`${TELA_DA_NOVA_DISPENSA}$`));
+    await expect(page.locator(FORMULARIO_DA_NOVA_DISPENSA)).toBeVisible();
+  });
+
+  // A sessão do ambiente autentica um usuário cujo único papel é de administrador, e o seletor de
+  // perfil exige turma para o papel de professor: o estado do relato não é alcançável pela tela.
+  // O repositório não cria usuário de teste no banco para fechar essa lacuna.
+  test.fixme('o professor sem turma no perfil é levado à página inicial com o alerta', async ({ page }) => {
+    await page.goto(TELA_DA_NOVA_DISPENSA);
+
+    await expect(page).not.toHaveURL(new RegExp(`${TELA_DA_NOVA_DISPENSA}$`));
+    await expect(page.locator('.alert')).toContainText(ALERTA_DE_TURMA_OBRIGATORIA);
   });
 });

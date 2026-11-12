@@ -5,6 +5,7 @@ class AvaliationExemptionsController < ApplicationController
   has_scope :per, default: 10
 
   before_action :require_allow_to_modify_prev_years, only: %i[create update destroy]
+  before_action :require_current_classroom, only: :new, unless: :current_user_is_employee_or_administrator?
 
   def index
     set_filters
