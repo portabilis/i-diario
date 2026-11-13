@@ -68,6 +68,8 @@ class IeducarStudentTransferPostingWorker
 
       if fetcher.all_postings_sent
         send_confirmation_webhook(status: 'success', message_key: 'success')
+      elsif fetcher.only_grouper_postings_skipped?
+        send_confirmation_webhook(status: 'error', message_key: 'grouper_not_posted')
       else
         send_confirmation_webhook(status: 'error', message_key: 'partial_failure')
       end

@@ -170,4 +170,35 @@ RSpec.describe AvaliationExemptionsController, type: :controller do
       end
     end
   end
+
+  describe '#new' do
+    before do
+      sign_in(user)
+
+      allow(controller).to receive(:authorize).and_return(true)
+      allow(controller).to receive(:current_school_calendar).and_return(school_calendar)
+      allow(controller).to receive(:current_user_classroom).and_return(nil)
+    end
+
+    context 'with a teacher without a classroom in the profile' do
+      let(:user) { create(:user, :with_user_role_teacher) }
+
+      it 'redirects to the root path asking for a classroom' do
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_classroom'))
+      end
+    end
+
+    context 'with an administrator without a classroom in the profile' do
+      let(:user) { create(:user, :with_user_role_administrator) }
+
+      it 'renders the form' do
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(response).to have_http_status(:ok)
+      end
+    end
+  end
 end

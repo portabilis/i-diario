@@ -836,8 +836,312 @@ RSpec.describe IeducarStudentTransferDataFetcher, type: :service do
         subject.post_to_ieducar!
 
         expect(subject.all_postings_sent).to eq(false)
+        expect(subject.only_grouper_postings_skipped?).to eq(false)
         expect(Rails.logger).to have_received(:warn)
           .with(/\[transferência\] avaliação descritiva da etapa \(componente: #{discipline.api_code}\) não enviada/)
+      end
+    end
+
+    # O agrupador de área do conhecimento só existe no i-Diário e usa o código sintético
+    # "grouper:<id>": os endpoints de nota e de parecer por componente do i-Educar exigem um
+    # componente real, então o lançamento dele não tem para onde ir.
+    context 'with an opinion recorded on the knowledge area grouper' do
+      let!(:grouper) do
+        create(
+          :discipline,
+          grouper: true,
+          knowledge_area: discipline.knowledge_area,
+          api_code: "grouper:#{discipline.knowledge_area_id}"
+        )
+      end
+      let!(:grouper_teacher_discipline_classroom) do
+        create(
+          :teacher_discipline_classroom,
+          classroom: classroom,
+          discipline: grouper,
+          teacher: teacher,
+          score_type: ScoreTypes::NUMERIC
+        )
+      end
+      let!(:grouper_descriptive_exam) do
+        exam = create(
+          :descriptive_exam,
+          classroom: classroom,
+          discipline: grouper,
+          teacher_id: teacher.id,
+          opinion_type: OpinionTypes::BY_STEP_AND_DISCIPLINE,
+          step_number: first_step.to_number
+        )
+        exam.step_id = first_step.id
+        exam.save!
+        exam
+      end
+      let!(:grouper_descriptive_exam_student) do
+        create(
+          :descriptive_exam_student,
+          descriptive_exam: grouper_descriptive_exam,
+          student: student,
+          value: 'Parecer lançado na área do conhecimento'
+        )
+      end
+      let!(:descriptive_exam) do
+        exam = create(
+          :descriptive_exam,
+          classroom: classroom,
+          discipline: discipline,
+          teacher_id: teacher.id,
+          opinion_type: OpinionTypes::BY_STEP_AND_DISCIPLINE,
+          step_number: first_step.to_number
+        )
+        exam.step_id = first_step.id
+        exam.save!
+        exam
+      end
+      let!(:descriptive_exam_student) do
+        create(
+          :descriptive_exam_student,
+          descriptive_exam: descriptive_exam,
+          student: student,
+          value: 'Aluno demonstrou excelente desempenho'
+        )
+      end
+
+      before do
+        classroom.first_exam_rule.update(opinion_type: OpinionTypes::BY_STEP_AND_DISCIPLINE)
+      end
+
+      it 'does not raise and still sends the opinion of the regular discipline' do
+        expect { subject.post_to_ieducar! }.not_to raise_error
+
+        expect(
+          a_request(:post, 'http://test.ieducar.com.br/api/v2/pareceres-por-etapa-e-componente').with(
+            body: {
+              turma_id: classroom.api_code.to_i,
+              aluno_id: student.api_code.to_i,
+              etapa: first_step.to_number,
+              componente_id: discipline.api_code.to_i,
+              parecer: 'Aluno demonstrou excelente desempenho'
+            }.to_json
+          )
+        ).to have_been_made.once
+        expect(a_request(:post, 'http://test.ieducar.com.br/api/v2/pareceres-por-etapa-e-componente'))
+          .to have_been_made.once
+      end
+
+      it 'flips all_postings_sent to false and logs the grouper opinion as not sent' do
+        allow(Rails.logger).to receive(:warn)
+
+        subject.post_to_ieducar!
+
+        expect(subject.all_postings_sent).to eq(false)
+        expect(subject.only_grouper_postings_skipped?).to eq(true)
+        expect(Rails.logger).to have_received(:warn).with(
+          /\[transferência\] avaliação descritiva da etapa \(componente: #{Regexp.escape(grouper.api_code)}\) /o
+        )
+        expect(Rails.logger).to have_received(:warn).with(/agrupador da área do conhecimento não existe no i-Educar/)
+      end
+
+      it 'does not report only the grouper as skipped when the i-Educar also refuses another posting' do
+        stub_request(:post, 'http://test.ieducar.com.br/api/v2/pareceres-por-etapa-e-componente')
+          .to_return(
+            status: 422,
+            body: { message: 'A regra da turma não permite lançamento de pareceres por etapa e componente.' }.to_json,
+            headers: { 'Content-Type' => 'application/json' }
+          )
+        allow(Rails.logger).to receive(:warn)
+
+        subject.post_to_ieducar!
+
+        expect(subject.all_postings_sent).to eq(false)
+        expect(subject.only_grouper_postings_skipped?).to eq(false)
+      end
+    end
+
+    # Sem lançamento no agrupador não há o que pular: a turma que só tem o vínculo dele segue com a
+    # transferência inteira, e é isso que a posição do guarda (depois da checagem de valor) garante.
+    context 'with a knowledge area grouper in the classroom and no posting on it' do
+      let!(:grouper) do
+        create(
+          :discipline,
+          grouper: true,
+          knowledge_area: discipline.knowledge_area,
+          api_code: "grouper:#{discipline.knowledge_area_id}"
+        )
+      end
+      let!(:grouper_teacher_discipline_classroom) do
+        create(
+          :teacher_discipline_classroom,
+          classroom: classroom,
+          discipline: grouper,
+          teacher: teacher,
+          score_type: ScoreTypes::NUMERIC
+        )
+      end
+      let!(:descriptive_exam) do
+        exam = create(
+          :descriptive_exam,
+          classroom: classroom,
+          discipline: discipline,
+          teacher_id: teacher.id,
+          opinion_type: OpinionTypes::BY_STEP_AND_DISCIPLINE,
+          step_number: first_step.to_number
+        )
+        exam.step_id = first_step.id
+        exam.save!
+        exam
+      end
+      let!(:descriptive_exam_student) do
+        create(
+          :descriptive_exam_student,
+          descriptive_exam: descriptive_exam,
+          student: student,
+          value: 'Aluno demonstrou excelente desempenho'
+        )
+      end
+
+      before do
+        classroom.first_exam_rule.update(opinion_type: OpinionTypes::BY_STEP_AND_DISCIPLINE)
+      end
+
+      it 'keeps all_postings_sent as true and logs no grouper posting' do
+        allow(Rails.logger).to receive(:warn)
+
+        subject.post_to_ieducar!
+
+        expect(a_request(:post, 'http://test.ieducar.com.br/api/v2/pareceres-por-etapa-e-componente'))
+          .to have_been_made.once
+        expect(subject.all_postings_sent).to eq(true)
+        expect(subject.only_grouper_postings_skipped?).to eq(false)
+        expect(Rails.logger).not_to have_received(:warn).with(/agrupador da área do conhecimento/)
+      end
+    end
+
+    context 'with a score for the knowledge area grouper' do
+      let!(:grouper) do
+        create(
+          :discipline,
+          grouper: true,
+          knowledge_area: discipline.knowledge_area,
+          api_code: "grouper:#{discipline.knowledge_area_id}"
+        )
+      end
+      let!(:grouper_teacher_discipline_classroom) do
+        create(
+          :teacher_discipline_classroom,
+          classroom: classroom,
+          discipline: grouper,
+          teacher: teacher,
+          score_type: ScoreTypes::NUMERIC
+        )
+      end
+      let!(:grouper_avaliation) do
+        create(
+          :avaliation,
+          classroom: classroom,
+          discipline: grouper,
+          teacher_id: teacher.id,
+          test_date: first_step.start_at + 5.days
+        )
+      end
+      let!(:grouper_daily_note) { create(:daily_note, avaliation: grouper_avaliation) }
+      let!(:grouper_daily_note_student) do
+        create(
+          :daily_note_student,
+          student_id: student.id,
+          daily_note: grouper_daily_note,
+          note: 8.0
+        )
+      end
+
+      it 'does not send the score and flips all_postings_sent to false' do
+        allow(Rails.logger).to receive(:warn)
+
+        expect { subject.post_to_ieducar! }.not_to raise_error
+
+        expect(a_request(:post, 'http://test.ieducar.com.br/api/v2/notas')).not_to have_been_made
+        expect(subject.all_postings_sent).to eq(false)
+        expect(subject.only_grouper_postings_skipped?).to eq(true)
+        expect(Rails.logger).to have_received(:warn).with(
+          /nota \(componente: #{Regexp.escape(grouper.api_code)}\) não enviada/o
+        )
+      end
+    end
+
+    context 'with an annual opinion recorded on the knowledge area grouper' do
+      let!(:grouper) do
+        create(
+          :discipline,
+          grouper: true,
+          knowledge_area: discipline.knowledge_area,
+          api_code: "grouper:#{discipline.knowledge_area_id}"
+        )
+      end
+      let!(:grouper_teacher_discipline_classroom) do
+        create(
+          :teacher_discipline_classroom,
+          classroom: classroom,
+          discipline: grouper,
+          teacher: teacher,
+          score_type: ScoreTypes::NUMERIC
+        )
+      end
+      let!(:grouper_descriptive_exam) do
+        create(
+          :descriptive_exam,
+          classroom: classroom,
+          discipline: grouper,
+          teacher_id: teacher.id,
+          opinion_type: OpinionTypes::BY_YEAR_AND_DISCIPLINE
+        )
+      end
+      let!(:grouper_descriptive_exam_student) do
+        create(
+          :descriptive_exam_student,
+          descriptive_exam: grouper_descriptive_exam,
+          student: student,
+          value: 'Parecer anual lançado na área do conhecimento'
+        )
+      end
+      let!(:descriptive_exam) do
+        create(
+          :descriptive_exam,
+          classroom: classroom,
+          discipline: discipline,
+          teacher_id: teacher.id,
+          opinion_type: OpinionTypes::BY_YEAR_AND_DISCIPLINE
+        )
+      end
+      let!(:descriptive_exam_student) do
+        create(
+          :descriptive_exam_student,
+          descriptive_exam: descriptive_exam,
+          student: student,
+          value: 'Aluno demonstrou excelente desempenho'
+        )
+      end
+
+      it 'does not send the grouper opinion and still sends the annual opinion of the regular discipline' do
+        allow(Rails.logger).to receive(:warn)
+
+        expect { subject.send(:post_descriptive_by_year_and_discipline) }.not_to raise_error
+
+        expect(
+          a_request(:post, 'http://test.ieducar.com.br/api/v2/pareceres-anual-por-componente').with(
+            body: {
+              turma_id: classroom.api_code.to_i,
+              aluno_id: student.api_code.to_i,
+              componente_id: discipline.api_code.to_i,
+              parecer: 'Aluno demonstrou excelente desempenho'
+            }.to_json
+          )
+        ).to have_been_made.once
+        expect(a_request(:post, 'http://test.ieducar.com.br/api/v2/pareceres-anual-por-componente'))
+          .to have_been_made.once
+        expect(subject.all_postings_sent).to eq(false)
+        expect(subject.only_grouper_postings_skipped?).to eq(true)
+        expect(Rails.logger).to have_received(:warn).with(
+          /avaliação descritiva anual \(componente: #{Regexp.escape(grouper.api_code)}\)/o
+        )
       end
     end
 
