@@ -521,6 +521,15 @@ class ContentsReportData
     "#{entity_name}\n#{organ_name}\n#{record_classroom(@first_record).unity.name}"
   end
 
+  # Conteúdos do plano de aula na posição em que foram ordenados, com o vínculo mais antigo
+  # primeiro no empate; vínculo sem posição vai para o fim, como o NULL na ordenação do banco.
+  # Lê os vínculos já carregados, sem uma consulta por plano.
+  def lesson_plan_contents(lesson_plan)
+    lesson_plan.contents_lesson_plans
+               .sort_by { |link| [link.position.nil? ? 1 : 0, link.position.to_i, link.id] }
+               .map(&:content).compact
+  end
+
   def period_text
     @date_start == '' || @date_end == '' ? '-' : "#{@date_start} a #{@date_end}"
   end

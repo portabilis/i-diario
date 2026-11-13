@@ -40,11 +40,7 @@ class DisciplineLessonPlanReportData < DisciplineContentsReportData
     [lesson_plan.start_at.strftime('%d/%m/%Y'), lesson_plan.end_at.strftime('%d/%m/%Y'), contents_text(lesson_plan)]
   end
 
-  # Conteúdos na posição em que foram ordenados no plano, com o vínculo mais antigo primeiro no
-  # empate; vínculo sem posição vai para o fim, como o NULL na ordenação do banco.
   def contents_text(lesson_plan)
-    lesson_plan.contents_lesson_plans
-               .sort_by { |link| [link.position.nil? ? 1 : 0, link.position.to_i, link.id] }
-               .map(&:content).compact.map(&:to_s).join(', ')
+    lesson_plan_contents(lesson_plan).map(&:to_s).join(', ')
   end
 end
