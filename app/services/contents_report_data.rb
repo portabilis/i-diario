@@ -88,8 +88,10 @@ class ContentsReportData
     raise NotImplementedError
   end
 
-  # Colunas da tabela de informações gerais: { label:, header_width:, cell_width: }, com a largura
-  # fixa que o Prawn dá ao cabeçalho e às células da coluna (nil quando não fixa).
+  # Colunas da tabela de informações gerais: { label:, header_width:, body_width:, cell_width: }.
+  # `cell_width` é a largura que o Prawn fixa no cabeçalho e nas células da coluna, e a coluna fica
+  # com ela; `header_width` e `body_width` são a largura fixada só no cabeçalho ou só nas células
+  # das linhas, e a coluna toma essa largura como mínima e se alarga com a sobra (nil quando não há).
   def general_columns_spec
     raise NotImplementedError
   end
@@ -491,14 +493,17 @@ class ContentsReportData
   end
 
   # Células da tabela de informações gerais, na forma que o cálculo de larguras usa. A largura que
-  # o Prawn fixa só no cabeçalho vai na célula do cabeçalho; a fixa na coluna inteira, em
-  # `fixed_widths`.
+  # o Prawn fixa só no cabeçalho vai na célula do cabeçalho, a fixa só nas linhas vai em cada
+  # célula das linhas, e a fixa na coluna inteira, em `fixed_widths`.
   def general_column_cells
     head = general_columns_spec.map do |spec|
       [spec[:label], 8, :bold, COLUMN_HEADER_PADDING, spec[:header_width]].compact
     end
+    specs = general_columns_spec
     rows = general_text_rows_of_records.map do |texts|
-      texts.map { |text| [text, 10, :normal, CONTENT_PADDING] }
+      texts.each_with_index.map do |text, index|
+        [text, 10, :normal, CONTENT_PADDING, specs[index][:body_width]].compact
+      end
     end
 
     [head] + rows
