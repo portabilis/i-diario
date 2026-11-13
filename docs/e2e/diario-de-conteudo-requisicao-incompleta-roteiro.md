@@ -10,24 +10,24 @@ O formulário manda os dois no mesmo POST, com os campos do registro de conteúd
 
 O `Salvar` monta o registro em duas etapas antes de validar: constrói o `content_record` a partir do
 bloco que chegou e, em seguida, atribui professor, conteúdos e origem a ele.
-Quando o POST chega sem esse bloco, a montagem encontra o registro de conteúdo nulo e estoura antes
-de qualquer validação: a tela devolve a página de erro do Rails, e nem a validação nem a gravação
-acontecem.
+Numa requisição sem esse bloco a montagem encontrava o registro de conteúdo nulo e estourava antes
+de qualquer validação: a tela devolvia a página de erro do Rails, e nem a validação nem a gravação
+aconteciam.
 
-Na edição o defeito tem outra porta: o bloco chega completo, mas sem o `id` do registro de conteúdo
-que já existe.
+Na edição o defeito tinha outra porta: o bloco chegava completo, mas sem o `id` do registro de
+conteúdo que já existe.
 O `accepts_nested_attributes_for` de um `belongs_to` só atualiza o registro existente quando o `id`
-vem nos atributos; sem ele, o Rails constrói um `ContentRecord` novo no lugar do atual.
-Esse registro novo não tem professor, e a validação de vínculo levanta exceção sem mensagem: de novo
-a página de erro, e o registro de conteúdo que existia ficaria órfão se a gravação passasse.
+vem nos atributos; sem ele, o Rails construía um `ContentRecord` novo no lugar do atual.
+Esse registro novo não tinha professor, e a validação de vínculo levantava exceção sem mensagem: de
+novo a página de erro, e o registro de conteúdo que existia ficaria órfão se a gravação passasse.
 
 O contrato: requisição sem o bloco do registro de conteúdo volta ao formulário com as mensagens de
 validação na criação e segue para a listagem na edição, sempre sobre o registro de conteúdo que já
 existe; nada é gravado pela metade e nenhum registro de conteúdo é trocado ou criado.
 
-Oráculo: a resposta que o navegador recebe do `Salvar` e a página que ela renderiza. A página de erro
-do Rails responde 500 e não tem nem o formulário nem a listagem, então ela distingue o defeito do
-conserto nos dois lados.
+Oráculo: a resposta que o navegador recebe do `Salvar` e a página que ela renderiza.
+A página de erro do Rails responde 500 e não tem nem o formulário nem a listagem, então ela
+distingue o defeito do conserto nos dois lados.
 Na edição o oráculo se fecha no formulário reaberto: o par `content_record_attributes[id]` é o mesmo
 de antes do salvamento, o texto digitado nas atividades está lá e os conteúdos marcados continuam
 marcados - é isso que prova que a gravação caiu no registro de conteúdo que já existia, e não num
@@ -79,10 +79,11 @@ da listagem, lido antes e depois do salvamento, que tem de continuar igual.
 - **Então** a tela segue para a listagem, e o formulário reaberto mostra o mesmo registro de conteúdo,
   o texto digitado e os conteúdos que já estavam marcados
 
-Oráculo: o status da resposta (200, com a listagem, em vez de 500) e, no formulário reaberto, o valor
-de `#discipline_content_record_content_record_attributes_id` igual ao de antes do salvamento, o texto
-nas atividades e os `content_ids` marcados. Um `ContentRecord` novo apareceria com outro `id`, e uma
-gravação recusada deixaria o texto fora do formulário.
+Oráculo: o status da resposta (302, o redirecionamento para a listagem, em vez de 500) e, no
+formulário reaberto, o valor de `#discipline_content_record_content_record_attributes_id` igual ao
+de antes do salvamento, o texto nas atividades e os `content_ids` marcados.
+Um `ContentRecord` novo apareceria com outro `id`, e uma gravação recusada deixaria o texto fora do
+formulário.
 
 **Detalhes Técnicos:**
 - URL: `POST /registros-de-conteudos-por-disciplina/<id>`, a partir do formulário de
@@ -91,7 +92,7 @@ gravação recusada deixaria o texto fora do formulário.
   `#discipline_content_record_content_record_attributes_daily_activities_record`,
   `#contents-list input:checked`, `table#resources tbody tr a[href$="/editar"]`
 - Espera: o formulário visível (`toBeVisible`, `timeout: 30000`)
-- Asserção: status 200; a URL de volta na listagem; depois de reabrir a edição, o mesmo `id` de
+- Asserção: status 302; a URL de volta na listagem; depois de reabrir a edição, o mesmo `id` de
   registro de conteúdo, o texto digitado e a mesma lista de conteúdos marcados
 - O texto digitado é devolvido ao valor de antes no fim do cenário, para a base do run ficar como
   estava
@@ -103,17 +104,17 @@ gravação recusada deixaria o texto fora do formulário.
 - **Então** a tela segue para a listagem, e o formulário reaberto mostra o mesmo registro de conteúdo
   com os conteúdos que já estavam marcados
 
-Oráculo: o status da resposta (200, com a listagem, em vez de 500) e, no formulário reaberto, o mesmo
-`id` de registro de conteúdo e a mesma lista de conteúdos marcados. Sem a leitura tolerante do bloco
-ausente, o salvamento estoura ao montar a lista de conteúdos; sem a guarda na edição, ele zeraria os
-conteúdos do registro.
+Oráculo: o status da resposta (302, o redirecionamento para a listagem, em vez de 500) e, no
+formulário reaberto, o mesmo `id` de registro de conteúdo e a mesma lista de conteúdos marcados.
+Sem a leitura tolerante do bloco ausente, o salvamento estoura ao montar a lista de conteúdos; sem a
+guarda na edição, ele zeraria os conteúdos do registro.
 
 **Detalhes Técnicos:**
 - URL: `POST /registros-de-conteudos-por-disciplina/<id>`, a partir do formulário de
   `/registros-de-conteudos-por-disciplina/<id>/editar`
 - Seletores: os mesmos do CT-02, sem o campo de atividades
 - Espera: o formulário visível (`toBeVisible`, `timeout: 30000`)
-- Asserção: status 200; a URL de volta na listagem; depois de reabrir a edição, o mesmo `id` de
+- Asserção: status 302; a URL de volta na listagem; depois de reabrir a edição, o mesmo `id` de
   registro de conteúdo e a mesma lista de conteúdos marcados
 
 ## Autovalidação do roteiro
