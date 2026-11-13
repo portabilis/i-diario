@@ -11,6 +11,11 @@ $(function () {
   var $recordedAt = $('#transfer_note_recorded_at');
   var $student = $('#transfer_note_student_id');
 
+  // Identificador da busca das notas do aluno em andamento: cada troca de campo começa uma busca
+  // nova e só a mais recente pode preencher as tabelas. Sem isso, respostas de buscas
+  // sobrepostas se somam e cada avaliação aparece duas vezes na tela (e no envio).
+  var studentNotesRefreshId = 0;
+
 
   $classroom.on('change', async function () {
     var classroom_id = $classroom.select2('val');
@@ -158,6 +163,7 @@ $(function () {
   };
 
   function fetchStudentCurrentNotes() {
+    var refreshId = studentNotesRefreshId;
     var step_id = $step.select2('val');
     var student_id = $student.select2('val');
     var recorded_at = $recordedAt.val();
@@ -174,7 +180,11 @@ $(function () {
             format: 'json'
           }
         ),
-        success: handlefetchStudentCurrentNotesSuccess,
+        success: function (data) {
+          if (refreshId !== studentNotesRefreshId) return;
+
+          handlefetchStudentCurrentNotesSuccess(data);
+        },
         error: handlefetchStudentCurrentNotesError
       });
     }
@@ -240,6 +250,8 @@ $(function () {
   // carrega as notas (evita que o usuário ache que pode editar por aqui). Caso contrário,
   // carrega normalmente as notas da turma anterior e da turma atual.
   function refreshStudentNotes() {
+    var refreshId = ++studentNotesRefreshId;
+
     removeStudentOldNotes();
     removeStudentCurrentNotes();
     hideExistingTransferNoteAlert();
@@ -265,6 +277,8 @@ $(function () {
       // guarda truthiness: num 500 o rescue_from redireciona (302 -> 200 HTML), o jQuery
       // entrega uma String ao success e data.exists fica undefined -> cai no fail-open
       success: function (data) {
+        if (refreshId !== studentNotesRefreshId) return;
+
         if (data && data.exists) {
           var $editLink = $('<a>')
             .attr('href', Routes.edit_transfer_note_pt_br_path(data.id))
@@ -280,6 +294,8 @@ $(function () {
         }
       },
       error: function () {
+        if (refreshId !== studentNotesRefreshId) return;
+
         // fail-open (a validação do model é a autoridade), mas não silencioso
         flashMessages.error('Ocorreu um erro ao verificar registros existentes do aluno.');
         loadStudentNotes();
