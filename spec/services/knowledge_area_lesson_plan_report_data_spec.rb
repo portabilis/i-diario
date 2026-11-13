@@ -288,5 +288,18 @@ RSpec.describe KnowledgeAreaLessonPlanReportData, type: :service do
       expect(queries).to eq(8)
       expect(queries).to eq(single_plan_queries)
     end
+
+    it 'leaves out the discarded knowledge area still linked to the plan' do
+      plan = create_plan(1)
+      discarded_area = create(:knowledge_area, description: 'Descartada')
+      plan.knowledge_area_lesson_plan_knowledge_areas.create!(knowledge_area: discarded_area)
+      discarded_area.discard
+
+      data, = queries_for(KnowledgeAreaLessonPlan.order_by_lesson_plan_date)
+      printed = page_texts(data[:pages].first).join(' ').tr("\n", ' ')
+
+      expect(printed).to include(teacher_discipline_classroom.discipline.knowledge_area.description)
+      expect(printed).to_not include('Descartada')
+    end
   end
 end
