@@ -19,12 +19,16 @@ const SCRIPT_PATH = path.resolve(
 
 const scriptSource = fs.readFileSync(SCRIPT_PATH, 'utf-8');
 
-const EXISTING_PATH = '/existing';
+const OLD_NOTES_PATH = '/old_notes';
 const CURRENT_NOTES_PATH = '/current_notes';
+const EXISTING_PATH = '/existing';
 
 const CURRENT_NOTES = {
   transfer_notes: [{ daily_note_id: 1 }, { daily_note_id: 2 }]
 };
+
+const OLD_NOTE_OF_PREVIOUS_STUDENT = { avaliation: 'Prova 1', note: '9,5', recovery_note: '' };
+const OLD_NOTE_OF_CURRENT_STUDENT = { avaliation: 'Prova 1', note: '4,0', recovery_note: '' };
 
 function loadIntoWindow(file) {
   window.eval(fs.readFileSync(file, 'utf-8'));
@@ -72,20 +76,25 @@ function stubPlugins() {
 }
 
 function stubGlobals() {
+  flashMessages = [];
+
   window.FlashMessages = function () {
     this.error = jest.fn();
+    flashMessages.push(this);
   };
 
   window.JST = {
     'templates/transfer_notes/current_notes_row': (note) =>
-      `<tr data-daily-note-id="${note.daily_note_id}"></tr>`,
-    'templates/transfer_notes/old_notes_row': () => '<tr></tr>'
+      `<tr data-daily-note-id="${note.daily_note_id}"><td></td>` +
+      `<td><input class="decimal" id="current_note_${note.daily_note_id}_note" value=""></td></tr>`,
+    'templates/transfer_notes/old_notes_row': (note) =>
+      `<tr><td>${note.avaliation}</td><td>${note.note}</td><td>${note.recovery_note}</td></tr>`
   };
 
   window.Routes = {
     current_notes_transfer_notes_pt_br_path: () => CURRENT_NOTES_PATH,
     existing_transfer_note_transfer_notes_pt_br_path: () => EXISTING_PATH,
-    old_notes_daily_note_students_pt_br_path: () => '/old_notes',
+    old_notes_daily_note_students_pt_br_path: () => OLD_NOTES_PATH,
     students_pt_br_path: () => '/students',
     disciplines_pt_br_path: () => '/disciplines',
     find_step_number_by_classroom_transfer_notes_pt_br_path: () => '/find_step',
@@ -96,6 +105,7 @@ function stubGlobals() {
 // Guarda as requisições em vez de enviá-las: o teste decide a ordem das respostas, que é o que
 // reproduz duas buscas sobrepostas.
 let requests = [];
+let flashMessages = [];
 
 function stubAjax() {
   const $ = window.jQuery;
@@ -140,6 +150,29 @@ function respondTo(url, data) {
   return pending.length;
 }
 
+// A resposta mais nova de uma busca: as de trás já foram substituídas e o teste as responde à mão.
+function latestRequest(url) {
+  const pending = pendingRequests(url);
+
+  return pending[pending.length - 1];
+}
+
+function respondToRequest(request, data) {
+  request.done = true;
+  request.options.success(data);
+}
+
+function failRequest(request) {
+  request.done = true;
+  request.options.error({ status: 500, responseJSON: null });
+}
+
+function errorMessages() {
+  return flashMessages
+    .flatMap((flashMessage) => flashMessage.error.mock.calls)
+    .map((call) => call[0]);
+}
+
 beforeAll(async () => {
   loadIntoWindow(path.join(VENDOR_PATH, 'jquery.js'));
   loadIntoWindow(path.join(VENDOR_PATH, 'underscore.js'));
@@ -177,5 +210,54 @@ describe('overlapping student notes refreshes', () => {
     respondTo(CURRENT_NOTES_PATH, CURRENT_NOTES);
 
     expect($('#current-notes-rows tr').length).toBe(2);
+  });
+
+  it('keeps the previous classroom rows of the latest refresh', () => {
+    const $student = $('#transfer_note_student_id');
+
+    $student.trigger('change');
+    respondTo(EXISTING_PATH, { exists: false });
+
+    const staleOldNotes = latestRequest(OLD_NOTES_PATH);
+
+    $('#transfer_note_student_id').val('41').trigger('change');
+    respondTo(EXISTING_PATH, { exists: false });
+
+    respondTo(CURRENT_NOTES_PATH, CURRENT_NOTES);
+
+    // a resposta da busca do aluno anterior chega depois da limpeza e antes da busca nova
+    respondToRequest(staleOldNotes, { old_notes: [OLD_NOTE_OF_PREVIOUS_STUDENT] });
+    respondTo(OLD_NOTES_PATH, { old_notes: [OLD_NOTE_OF_CURRENT_STUDENT] });
+
+    expect($('#old-notes-rows tr').length).toBe(1);
+
+    // o botão casa as duas tabelas por índice, então linha antiga na frente copia nota de outro aluno
+    $('#transfer_note_copy_notes').trigger('click');
+
+    expect($('#current-notes-rows input[id$=_note]').first().val()).toBe(
+      OLD_NOTE_OF_CURRENT_STUDENT.note
+    );
+  });
+
+  it('reports the failure of the latest refresh only', () => {
+    const $student = $('#transfer_note_student_id');
+
+    $student.trigger('change');
+    respondTo(EXISTING_PATH, { exists: false });
+
+    const staleCurrentNotes = latestRequest(CURRENT_NOTES_PATH);
+
+    $student.trigger('change');
+    respondTo(EXISTING_PATH, { exists: false });
+
+    const freshCurrentNotes = latestRequest(CURRENT_NOTES_PATH);
+
+    failRequest(staleCurrentNotes);
+
+    expect(errorMessages()).toEqual([]);
+
+    failRequest(freshCurrentNotes);
+
+    expect(errorMessages()).toEqual(['Ocorreu um erro ao buscar as notas do aluno na turma atual.']);
   });
 });
