@@ -2,7 +2,8 @@ const { test, expect } = require('@playwright/test');
 
 // Oráculo: a resposta HTTP e o HTML que o navegador recebe na tela do relatório. Com o perfil sem
 // turma, a tela abre com o formulário, a Turma em branco e a lista de alunos vazia; no envio sem
-// turma, a validação do formulário responde na própria tela.
+// turma, a validação do formulário responde na própria tela; com a turma escolhida no formulário, o
+// Imprimir gera o PDF da turma escolhida (status do envio, redirecionamento e bytes do PDF).
 //
 // O perfil é coluna de users no banco, não de sessão: enquanto o estado "sem turma" está no ar,
 // toda requisição do usuário atende sem turma, e por isso o arquivo se declara serial e pede
@@ -23,6 +24,11 @@ const CAMPO_ALUNO_DO_FORMULARIO = '#partial_score_record_report_form_students_id
 const ERRO_DO_CAMPO_TURMA = '.control-group.partial_score_record_report_form_classroom_id .help-inline';
 const BOTAO_IMPRIMIR = 'form.smart-form input[type=submit]';
 const MENSAGEM_DA_TURMA = 'não pode ficar em branco';
+
+// Turma e etapa usadas na emissão: é a turma do perfil da base de demonstração, a mesma do spec
+// de emissão do relatório.
+const TURMA_DO_FORMULARIO = '6º Ano 1 - M';
+const ETAPA_DO_FORMULARIO = '3º Trimestre';
 
 const CAMPOS_DO_PERFIL = [
   ['unity', 'current-unity-container'],
@@ -131,29 +137,30 @@ async function limparTurmaDoPerfil(page) {
   expect(await rotuloEscolhido(page, CAMPO_TURMA_DO_PERFIL)).toBe('');
 }
 
+// A turma e a etapa do formulário são select2 do lado do servidor: o campo só abre com a lista
+// carregada, e as etapas chegam por AJAX depois da turma. Fechar e reabrir a cada tentativa garante
+// que a lista aberta seja a já carregada.
+async function selecionarNoFormulario(page, id, texto) {
+  const opcao = page.locator('#select2-drop .select2-results li', { hasText: texto }).first();
+
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await page.locator(`#s2id_${id} a.select2-choice`).click();
+    await expect(opcao).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 20000 });
+
+  await opcao.click();
+  await expect(page.locator(`#${id}`)).toHaveValue(/^\d+$/);
+}
+
 // A troca de perfil passa por cinco seleções encadeadas e dois envios de formulário, e o teto
-// padrão do arquivo de configuração não cabe. Serial porque o caso do segundo bloco depende do
-// perfil esvaziado e devolvido.
+// padrão do arquivo de configuração não cabe. Serial porque os blocos dependem do perfil esvaziado
+// e devolvido.
 test.describe.configure({ mode: 'serial', timeout: 240000 });
 
-test.describe('CT-01: relatório com a turma do perfil', () => {
-  test('o formulário abre com a turma e a lista de alunos do perfil', async ({ page }) => {
-    const resposta = await page.goto(TELA_DO_RELATORIO);
-
-    expect(resposta.status()).toBe(200);
-    await expect(page).toHaveTitle(TITULO_DO_RELATORIO);
-
-    await expect(page.locator(CAMPO_TURMA_DO_FORMULARIO)).toHaveValue(/^\d+$/);
-
-    // O primeiro elemento da lista é a própria opção em branco do select2: com turma, os alunos da
-    // turma vêm depois dela.
-    const alunos = JSON.parse(await page.locator(CAMPO_ALUNO_DO_FORMULARIO).getAttribute('data-elements'));
-
-    expect(alunos.length).toBeGreaterThan(1);
-  });
-});
-
-test.describe('CT-02: relatório com o perfil sem turma', () => {
+// Todo bloco que esvazia o perfil lê o estado atual antes e o devolve no fim, inclusive quando a
+// asserção falha: é uma coluna de users no banco, e as fases seguintes usam o mesmo usuário.
+function usarPerfilSemTurma() {
   let perfilDoUsuario;
 
   test.beforeAll(async ({ browser }) => {
@@ -173,6 +180,27 @@ test.describe('CT-02: relatório com o perfil sem turma', () => {
   test.beforeEach(async ({ page }) => {
     await limparTurmaDoPerfil(page);
   });
+}
+
+test.describe('CT-01: relatório com a turma do perfil', () => {
+  test('o formulário abre com a turma e a lista de alunos do perfil', async ({ page }) => {
+    const resposta = await page.goto(TELA_DO_RELATORIO);
+
+    expect(resposta.status()).toBe(200);
+    await expect(page).toHaveTitle(TITULO_DO_RELATORIO);
+
+    await expect(page.locator(CAMPO_TURMA_DO_FORMULARIO)).toHaveValue(/^\d+$/);
+
+    // O primeiro elemento da lista é a própria opção em branco do select2: com turma, os alunos da
+    // turma vêm depois dela.
+    const alunos = JSON.parse(await page.locator(CAMPO_ALUNO_DO_FORMULARIO).getAttribute('data-elements'));
+
+    expect(alunos.length).toBeGreaterThan(1);
+  });
+});
+
+test.describe('CT-02: relatório com o perfil sem turma', () => {
+  usarPerfilSemTurma();
 
   test('o formulário abre com a turma em branco e a lista de alunos vazia em vez da página de exceção', async ({
     page
@@ -205,5 +233,55 @@ test.describe('CT-02: relatório com o perfil sem turma', () => {
     await expect(abaDoEnvio.locator(CAMPO_TURMA_DO_FORMULARIO)).toHaveValue('');
 
     await abaDoEnvio.close();
+  });
+});
+
+// Com a turma escolhida no formulário, o relatório sai, e é a turma do formulário que define a
+// configuração de avaliação.
+test.describe('CT-04: emissão com a turma escolhida no formulário', () => {
+  usarPerfilSemTurma();
+
+  test('o Imprimir gera o PDF da turma escolhida em vez da página de erro', async ({ page }) => {
+    await page.goto(TELA_DO_RELATORIO);
+    await expect(page.locator(CAMPO_TURMA_DO_FORMULARIO)).toHaveValue('');
+
+    await selecionarNoFormulario(page, 'partial_score_record_report_form_classroom_id', TURMA_DO_FORMULARIO);
+    await selecionarNoFormulario(page, 'partial_score_record_report_form_school_calendar_step_id', ETAPA_DO_FORMULARIO);
+
+    const contexto = page.context();
+    const envio = contexto.waitForEvent(
+      'response',
+      (r) => r.request().method() === 'POST' && r.url().includes(TELA_DO_RELATORIO)
+    );
+
+    await page.locator(BOTAO_IMPRIMIR).click();
+
+    const resposta = await envio;
+    const destino = resposta.headers()['location'] || '';
+
+    // Com a turma escolhida no formulário, a configuração de avaliação é a dela: o envio leva ao
+    // arquivo do relatório, e não à página de Início com o aviso de erro.
+    expect(resposta.status()).toBe(302);
+    expect(destino).toMatch(/\.pdf$/);
+
+    // O corpo da resposta do arquivo não é legível pelo cliente do Playwright quando o Chromium
+    // abre o PDF no visualizador dele: os bytes são lidos pelo próprio browser, como no spec de
+    // emissão do relatório.
+    const arquivoPdf = await page.evaluate(async (endereco) => {
+      const resposta = await fetch(endereco);
+      const bytes = new Uint8Array(await resposta.arrayBuffer());
+
+      return {
+        status: resposta.status,
+        tipo: resposta.headers.get('content-type'),
+        assinatura: String.fromCharCode(...bytes.slice(0, 5)),
+        tamanho: bytes.length
+      };
+    }, new URL(destino, page.url()).toString());
+
+    expect(arquivoPdf.status).toBe(200);
+    expect(arquivoPdf.tipo).toContain('application/pdf');
+    expect(arquivoPdf.assinatura).toBe('%PDF-');
+    expect(arquivoPdf.tamanho).toBeGreaterThan(1000);
   });
 });
