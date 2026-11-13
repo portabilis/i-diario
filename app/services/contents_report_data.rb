@@ -80,6 +80,14 @@ class ContentsReportData
     raise NotImplementedError
   end
 
+  # Blocos da tabela de identificação: uma lista de linhas, cada uma com as células que ficam lado
+  # a lado, { label:, value:, colspan:, width: }. O rótulo vai no cabeçalho de 8pt e o valor numa
+  # linha de 10pt abaixo dele; colspan (1 quando omitido) e largura fixa (livre quando omitida)
+  # são os do prawn-table.
+  def identification_blocks
+    raise NotImplementedError
+  end
+
   # Colunas da tabela de informações gerais: { label:, header_width:, cell_width: }, com a largura
   # fixa que o Prawn dá ao cabeçalho e às células da coluna (nil quando não fixa).
   def general_columns_spec
@@ -384,58 +392,64 @@ class ContentsReportData
   end
 
   # A tabela de identificação é curta; larguras e alturas saem do próprio prawn-table, que
-  # distribui a largura entre as duas colunas conforme o texto de cada célula.
+  # distribui a largura entre as colunas conforme o texto de cada célula.
   def identification_table
-    values = identification_values
-    layout = prawn_identification_layout(values)
-    left, right = layout[:column_widths]
-    heights = layout[:row_heights]
+    blocks = identification_blocks
+    layout = prawn_identification_layout(blocks)
 
-    header = lambda do |text, width, x|
-      @layout.positioned_cell(text, x: x, width: width, size: 8, style: :bold, padding: COLUMN_HEADER_PADDING,
-                                    borders: 'LRT')
+    rows = blocks.each_with_index.flat_map do |block, index|
+      cells = identification_cells(block, layout[:column_widths])
+      [
+        identification_row(layout[:row_heights][2 * index], cells, :label),
+        identification_row(layout[:row_heights][(2 * index) + 1], cells, :value)
+      ]
     end
-    value = lambda do |text, width, x|
-      @layout.positioned_cell(text, x: x, width: width, size: 10, style: :normal, padding: VALUE_PADDING,
-                                    borders: 'LRB')
-    end
-
-    rows = [
-      [header.call('Unidade', left + right, 0)],
-      [value.call(values[:unity], left + right, 0)],
-      [header.call('Disciplina', left, 0), header.call('Turma', right, left)],
-      [value.call(values[:discipline], left, 0), value.call(values[:classroom], right, left)],
-      [header.call('Professor', left, 0), header.call('Período', right, left)],
-      [value.call(values[:teacher], left, 0), value.call(values[:period], right, left)]
-    ].each_with_index.map { |cells, index| { height: heights[index + 1], cells: cells } }
 
     { rows: [full_width_title('Identificação')] + rows }
   end
 
-  def prawn_identification_layout(values)
-    document = Prawn::Document.new(page_size: 'A4', margin: MARGIN)
-    header = ->(text, colspan = 1) {
-      document.make_cell(content: text, size: 8, font_style: :bold,
-                         padding: COLUMN_HEADER_PADDING, colspan: colspan)
-    }
-    value = ->(text, options = {}) {
-      document.make_cell({ content: text, size: 10, padding: VALUE_PADDING }.merge(options))
-    }
-    title = document.make_cell(content: 'Identificação', size: 12, font_style: :bold, height: TITLE_HEIGHT,
-                               padding: COLUMN_HEADER_PADDING, colspan: 2)
+  # Cada célula com a posição e a largura que a coluna (ou colunas, com colspan) lhe dá.
+  def identification_cells(block, column_widths)
+    column = 0
 
-    table = document.make_table(
+    block.map do |cell|
+      span = cell[:colspan] || 1
+      positioned = cell.merge(x: column_widths.first(column).sum, total_width: column_widths[column, span].sum)
+      column += span
+      positioned
+    end
+  end
+
+  def identification_row(height, cells, part)
+    positioned = cells.map do |cell|
+      if part == :label
+        @layout.positioned_cell(cell[:label], x: cell[:x], width: cell[:total_width], size: 8, style: :bold,
+                                              padding: COLUMN_HEADER_PADDING, borders: 'LRT')
+      else
+        @layout.positioned_cell(cell[:value], x: cell[:x], width: cell[:total_width], size: 10, style: :normal,
+                                              padding: VALUE_PADDING, borders: 'LRB')
+      end
+    end
+
+    { height: height, cells: positioned }
+  end
+
+  def prawn_identification_layout(blocks)
+    document = Prawn::Document.new(page_size: 'A4', margin: MARGIN)
+    rows = blocks.flat_map do |block|
       [
-        [title],
-        [header.call('Unidade', 2)],
-        [value.call(values[:unity], width: 240, colspan: 2)],
-        [header.call('Disciplina'), header.call('Turma')],
-        [value.call(values[:discipline]), value.call(values[:classroom])],
-        [header.call('Professor'), header.call('Período')],
-        [value.call(values[:teacher]), value.call(values[:period])]
-      ],
-      width: BOUNDS_WIDTH
-    )
+        block.map do |cell|
+          document.make_cell(content: cell[:label], size: 8, font_style: :bold, padding: COLUMN_HEADER_PADDING,
+                             colspan: cell[:colspan] || 1)
+        end,
+        block.map do |cell|
+          document.make_cell({ content: cell[:value], size: 10, padding: VALUE_PADDING, colspan: cell[:colspan] || 1,
+                               width: cell[:width] }.compact)
+        end
+      ]
+    end
+
+    table = document.make_table(rows, width: BOUNDS_WIDTH)
 
     { column_widths: table.column_widths, row_heights: table.row_heights }
   end
@@ -497,21 +511,7 @@ class ContentsReportData
     "#{entity_name}\n#{organ_name}\n#{record_classroom(@first_record).unity.name}"
   end
 
-  def identification_values
-    classroom = record_classroom(@first_record)
-
-    {
-      unity: classroom.unity.name,
-      discipline: @first_record.discipline.to_s,
-      classroom: classroom.description,
-      teacher: @teacher.name,
-      period: @date_start == '' || @date_end == '' ? '-' : "#{@date_start} a #{@date_end}"
-    }
-  end
-
-  # Os dois relatórios usam no cabeçalho da coluna a tradução dos conteúdos do registro de
-  # conteúdo, customizável por rede.
-  def contents_label
-    @contents_label ||= Translator.t('activerecord.attributes.discipline_content_record.contents')
+  def period_text
+    @date_start == '' || @date_end == '' ? '-' : "#{@date_start} a #{@date_end}"
   end
 end

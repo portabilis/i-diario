@@ -1,6 +1,6 @@
 # Relatório Registros de conteúdos por disciplina - Planos de aula: uma linha por plano, com as
 # datas inicial e final e os conteúdos.
-class DisciplineLessonPlanReportData < ContentsReportData
+class DisciplineLessonPlanReportData < DisciplineContentsReportData
   DATE_COLUMN_WIDTH = 60
 
   def initialize(discipline_lesson_plans:, **args)
