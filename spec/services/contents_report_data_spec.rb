@@ -1,0 +1,174 @@
+require 'rails_helper'
+
+RSpec.describe ContentsReportData, type: :service do
+  # Subclasse mínima: identificação em duas colunas sem colspan e uma linha da tabela por item do
+  # registro, o que a base de disciplina não faz.
+  let(:report_class) do
+    Class.new(described_class) do
+      def initialize(records:, **args)
+        super(records: records, **args)
+      end
+
+      private
+
+      def title
+        'Relatório de teste'
+      end
+
+      def preload_records(relation)
+        relation
+      end
+
+      def record_classroom(record)
+        record.classroom
+      end
+
+      def identification_blocks
+        classroom = record_classroom(@first_record)
+
+        [
+          [{ label: 'Unidade', value: classroom.unity.name, width: 240 },
+           { label: 'Turma', value: classroom.description }],
+          [{ label: 'Professor', value: @teacher.name }, { label: 'Período', value: period_text }]
+        ]
+      end
+
+      def general_columns_spec
+        [{ label: 'Data' }, { label: 'Item' }]
+      end
+
+      def general_texts(record)
+        [record.date, record.items.join(', ')]
+      end
+
+      def general_text_rows(record)
+        record.items.map { |item| [record.date, item] }
+      end
+    end
+  end
+
+  let(:item_class) { Struct.new(:date, :items, :classroom) }
+  let(:unity) { Unity.new(name: 'Escola Municipal Exemplo') }
+  let(:classroom) { Classroom.new(description: '9º ano A', unity: unity) }
+  let(:records) { [item_class.new('01/02/2017', %w[Leitura Escrita], classroom)] }
+
+  subject(:report) do
+    report_class.call(
+      entity_configuration: EntityConfiguration.new(entity_name: 'Prefeitura Exemplo', organ_name: 'Secretaria'),
+      date_start: '01/02/2017',
+      date_end: '28/02/2017',
+      records: records,
+      teacher: Teacher.new(name: 'Professora Exemplo')
+    )
+  end
+
+  before do
+    allow(GeneralConfiguration).to receive(:current).and_return(
+      GeneralConfiguration.new(display_header_on_all_reports_pages: false)
+    )
+  end
+
+  def texts
+    report[:pages].first[:texts]
+  end
+
+  def plain(text)
+    text[:lines].map { |chunks| chunks.map(&:first).join }.join("\n")
+  end
+
+  def text_named(label)
+    texts.find { |text| plain(text) == label }
+  end
+
+  describe 'identification blocks' do
+    # Larguras que o prawn-table dá às duas colunas: a unidade fixa 240pt na célula do valor.
+    def prawn_column_widths
+      document = Prawn::Document.new(page_size: 'A4', margin: described_class::MARGIN)
+      header = ->(text) { document.make_cell(content: text, size: 8, font_style: :bold, padding: [2, 2, 4, 4]) }
+      value = lambda do |text, options = {}|
+        document.make_cell({ content: text, size: 10, padding: [0, 2, 4, 4] }.merge(options))
+      end
+
+      document.make_table(
+        [[header.call('Unidade'), header.call('Turma')],
+         [value.call('Escola Municipal Exemplo', width: 240), value.call('9º ano A')],
+         [header.call('Professor'), header.call('Período')],
+         [value.call('Professora Exemplo'), value.call('01/02/2017 a 28/02/2017')]],
+        width: document.bounds.width
+      ).column_widths
+    end
+
+    it 'prints the cells of a block side by side, with the column widths of the prawn table' do
+      widths = prawn_column_widths
+      left = described_class::MARGIN + 4
+
+      expect(text_named('Unidade')[:x]).to be_within(0.001).of(left)
+      expect(text_named('Turma')[:x]).to be_within(0.001).of(left + widths[0])
+      expect(text_named('Período')[:x]).to be_within(0.001).of(left + widths[0])
+      expect(text_named('Turma')[:y]).to eq(text_named('Unidade')[:y])
+    end
+
+    it 'prints each value under its label' do
+      expect(texts.map { |text| plain(text) }).to include(
+        'Escola Municipal Exemplo', '9º ano A', 'Professora Exemplo', '01/02/2017 a 28/02/2017'
+      )
+    end
+  end
+
+  describe 'rows per record' do
+    let(:records) do
+      [
+        item_class.new('01/02/2017', %w[Leitura Escrita], classroom),
+        item_class.new('08/02/2017', %w[Gramática], classroom)
+      ]
+    end
+
+    it 'prints one table row per line the record asks for, repeating the other columns' do
+      printed = texts.map { |text| plain(text) }
+
+      expect(printed.count('01/02/2017')).to eq(2)
+      expect(printed.count('08/02/2017')).to eq(1)
+      expect(printed).to include('Leitura', 'Escrita', 'Gramática')
+    end
+
+    it 'paginates the rows as one table, with the header of the columns once on the page' do
+      expect(texts.count { |text| plain(text) == 'Item' }).to eq(1)
+    end
+  end
+
+  describe 'the default of the rows per record' do
+    let(:report_class) do
+      Class.new(described_class) do
+        private
+
+        def title
+          'Relatório de teste'
+        end
+
+        def preload_records(relation)
+          relation
+        end
+
+        def record_classroom(record)
+          record.classroom
+        end
+
+        def identification_blocks
+          [[{ label: 'Unidade', value: 'Escola' }]]
+        end
+
+        def general_columns_spec
+          [{ label: 'Data' }, { label: 'Item' }]
+        end
+
+        def general_texts(record)
+          [record.date, record.items.join(', ')]
+        end
+      end
+    end
+
+    it 'prints one row per record with the texts of the record' do
+      expect(texts.map { |text| plain(text) }).to include('Leitura, Escrita')
+    end
+  end
+end
