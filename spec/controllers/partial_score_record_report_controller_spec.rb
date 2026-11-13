@@ -45,7 +45,7 @@ RSpec.describe PartialScoreRecordReportController, type: :controller do
     end
   end
 
-  describe 'POST #report' do
+  describe 'POST #report without a classroom' do
     context 'when the form is submitted without a classroom' do
       it 'renders the form with the classroom error instead of raising' do
         post :report, params: {
@@ -58,5 +58,72 @@ RSpec.describe PartialScoreRecordReportController, type: :controller do
         expect(assigns(:partial_score_record_report_form).errors[:classroom_id]).to be_present
       end
     end
+  end
+
+  describe 'POST #report with the classroom chosen in the form' do
+    let(:discipline) { create(:discipline) }
+    let(:classroom) do
+      create(
+        :classroom,
+        :with_classroom_semester_steps,
+        :with_teacher_discipline_classroom,
+        :with_student_enrollment_classroom,
+        discipline: discipline
+      )
+    end
+
+    before do
+      # O envio grava o PDF em public/ e redireciona para ele; o spec só precisa do caminho até lá.
+      allow(controller).to receive(:send_pdf)
+
+      create_daily_note(classroom)
+    end
+
+    context 'when the profile has no classroom selected' do
+      it 'builds the report with the classroom of the form' do
+        post :report, params: {
+          partial_score_record_report_form: report_params_for(classroom),
+          locale: 'pt-BR'
+        }
+
+        expect(controller).to have_received(:send_pdf)
+        expect(flash[:alert]).to be_blank
+      end
+    end
+  end
+
+  def enrolled_student(classroom)
+    classroom.student_enrollment_classrooms.first.student_enrollment.student
+  end
+
+  # A avaliação é lançada na data de hoje, então o passo do formulário precisa ser o que contém hoje.
+  def current_classroom_step(classroom)
+    classroom.calendar.classroom_steps.detect { |step| Date.current.between?(step.start_at, step.end_at) }
+  end
+
+  def create_daily_note(classroom)
+    avaliation = create(
+      :avaliation,
+      school_calendar: classroom.calendar.school_calendar,
+      classroom: classroom,
+      discipline: classroom.teacher_discipline_classrooms.first.discipline,
+      teacher_id: classroom.teacher_discipline_classrooms.first.teacher_id,
+      test_date: Date.current
+    )
+
+    create(
+      :daily_note_student,
+      daily_note: create(:daily_note, avaliation: avaliation),
+      student: enrolled_student(classroom)
+    )
+  end
+
+  def report_params_for(classroom)
+    {
+      unity_id: classroom.unity_id,
+      classroom_id: classroom.id,
+      students_ids: [enrolled_student(classroom).id],
+      school_calendar_classroom_step_id: current_classroom_step(classroom).id
+    }
   end
 end
