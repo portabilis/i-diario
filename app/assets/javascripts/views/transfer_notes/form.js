@@ -127,6 +127,7 @@ $(function () {
   };
 
   function fetchStudentOldNotes() {
+    var refreshId = studentNotesRefreshId;
     var step_id = $step.select2('val');
     var student_id = $student.select2('val');
 
@@ -141,8 +142,16 @@ $(function () {
             format: 'json'
           }
         ),
-        success: handlefetchStudentOldNotesSuccess,
-        error: handlefetchStudentOldNotesError
+        success: function (data) {
+          if (refreshId !== studentNotesRefreshId) return;
+
+          handlefetchStudentOldNotesSuccess(data);
+        },
+        error: function (xhr) {
+          if (refreshId !== studentNotesRefreshId) return;
+
+          handlefetchStudentOldNotesError(xhr);
+        }
       });
     }
   };
@@ -185,7 +194,11 @@ $(function () {
 
           handlefetchStudentCurrentNotesSuccess(data);
         },
-        error: handlefetchStudentCurrentNotesError
+        error: function (xhr) {
+          if (refreshId !== studentNotesRefreshId) return;
+
+          handlefetchStudentCurrentNotesError(xhr);
+        }
       });
     }
   };
