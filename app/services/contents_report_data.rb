@@ -5,8 +5,10 @@
 # cabeçalho repetido, zebra), e cada elemento sai com a posição em pontos a partir do canto
 # superior esquerdo da folha.
 #
-# A subclasse informa o título, carrega os registros e descreve a tabela de informações gerais:
-# as colunas (`general_columns_spec`) e os textos de cada registro (`general_texts`).
+# A subclasse informa o título, carrega os registros, descreve a tabela de identificação
+# (`identification_blocks`) e a de informações gerais: as colunas (`general_columns_spec`) e os
+# textos de cada registro (`general_texts`, ou `general_text_rows` quando o registro ocupa mais de
+# uma linha).
 class ContentsReportData
   PAGE_WIDTH = PositionedLayout::PixelGrid::PAGE_WIDTH
   PAGE_HEIGHT = PositionedLayout::PixelGrid::PAGE_HEIGHT
@@ -533,7 +535,8 @@ class ContentsReportData
 
   # Conteúdos do plano de aula na posição em que foram ordenados, com o vínculo mais antigo
   # primeiro no empate; vínculo sem posição vai para o fim, como o NULL na ordenação do banco.
-  # Lê os vínculos já carregados, sem uma consulta por plano.
+  # Lê os vínculos que o `preload_records` da subclasse carregou (`contents_lesson_plans: :content`);
+  # sem esse preload, faz uma consulta por plano.
   def lesson_plan_contents(lesson_plan)
     lesson_plan.contents_lesson_plans
                .sort_by { |link| [link.position.nil? ? 1 : 0, link.position.to_i, link.id] }
