@@ -1,5 +1,6 @@
 class KnowledgeAreaLessonPlanReportController < ApplicationController
   include DateValidation
+  include SendsPlutoReport
 
   before_action :require_current_teacher
   before_action :require_current_classroom, only: [:form, :lesson_plan_report, :content_record_report]
@@ -18,20 +19,24 @@ class KnowledgeAreaLessonPlanReportController < ApplicationController
     @knowledge_area_lesson_plan_report_form.report_type = ContentRecordReportTypes::LESSON_PLAN
 
     if @knowledge_area_lesson_plan_report_form.valid?
-      knowledge_area_lesson_plan_report = KnowledgeAreaLessonPlanReport.build(
-        current_entity_configuration,
-        @knowledge_area_lesson_plan_report_form.date_start,
-        @knowledge_area_lesson_plan_report_form.date_end,
-        @knowledge_area_lesson_plan_report_form.knowledge_area_lesson_plan,
-        current_teacher
+      @report_data = KnowledgeAreaLessonPlanReportData.call(
+        entity_configuration: current_entity_configuration,
+        date_start: @knowledge_area_lesson_plan_report_form.date_start,
+        date_end: @knowledge_area_lesson_plan_report_form.date_end,
+        knowledge_area_lesson_plans: @knowledge_area_lesson_plan_report_form.knowledge_area_lesson_plan,
+        teacher: current_teacher
       )
-      send_pdf(t("routes.knowledge_area_content_lesson_plan_records"), knowledge_area_lesson_plan_report.render)
-    else
-      @knowledge_area_lesson_plan_report_form
-      clear_invalid_dates
-      select_options_by_user
-      render :form
+
+      return if send_pluto_report(
+        t('routes.knowledge_area_content_lesson_plan_records'),
+        layout: false,
+        error_context: report_error_context
+      )
     end
+
+    clear_invalid_dates
+    select_options_by_user
+    render :form
   end
 
   def content_record_report
@@ -102,6 +107,10 @@ class KnowledgeAreaLessonPlanReportController < ApplicationController
       :knowledge_area_id,
       :author
     )
+  end
+
+  def report_error_context
+    resource_params.slice(:unity_id, :classroom_id, :knowledge_area_id, :date_start, :date_end).to_h
   end
 
   def clear_invalid_dates
