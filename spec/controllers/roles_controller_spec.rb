@@ -35,6 +35,13 @@ RSpec.describe RolesController, :type => :controller do
     }
   end
 
+  # Vínculo sem unidade é válido para papel fora de professor e servidor; users.fullname é
+  # preenchido por trigger a partir de first_name e last_name.
+  def create_user_role_without_unity(role, first_name, last_name)
+    user = create(:user, first_name: first_name, last_name: last_name)
+    create(:user_role, role: role, unity: nil, user: user)
+  end
+
   # As permissões da tela também vão indexadas por posição, com o id da permissão do papel.
   def indexed_permission_attributes(role_permission)
     {
@@ -305,12 +312,34 @@ RSpec.describe RolesController, :type => :controller do
   end
 
   describe 'GET #edit' do
-    include_context 'with rendered views'
+    context 'with rendered views' do
+      include_context 'with rendered views'
 
-    it 'renders the users tab' do
-      get :edit, params: { locale: 'pt-BR', id: user_role.role.id }
+      it 'renders the users tab' do
+        get :edit, params: { locale: 'pt-BR', id: user_role.role.id }
 
-      expect(Nokogiri::HTML(response.body).css('#li-users')).not_to be_empty
+        expect(Nokogiri::HTML(response.body).css('#li-users')).not_to be_empty
+      end
+    end
+
+    # O filtro de unidade em branco não pode descartar o vínculo sem unidade: joins(:unity)
+    # é um INNER JOIN.
+    context 'when the user roles of the role have no unity' do
+      let(:administrator_role) { create(:role, :administrator) }
+      let!(:matching_user_role) { create_user_role_without_unity(administrator_role, 'Filtrado', 'Sem Unidade') }
+      let!(:other_user_role) { create_user_role_without_unity(administrator_role, 'Outro', 'Vinculo') }
+
+      it 'filters by user name when the unity filter is blank' do
+        get :edit, params: { locale: 'pt-BR', id: administrator_role.id, user_name: 'Filtrado', unity_name: '' }
+
+        expect(assigns(:user_roles)).to contain_exactly(matching_user_role)
+      end
+
+      it 'lists every user role when both filters are blank' do
+        get :edit, params: { locale: 'pt-BR', id: administrator_role.id, user_name: '', unity_name: '' }
+
+        expect(assigns(:user_roles)).to contain_exactly(matching_user_role, other_user_role)
+      end
     end
   end
 
