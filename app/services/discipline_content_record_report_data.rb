@@ -1,6 +1,6 @@
 # Relatório Registros de conteúdos por disciplina - Registros de conteúdo: uma linha por registro,
 # com a data, os conteúdos e, quando a configuração exibe, o registro das atividades.
-class DisciplineContentRecordReportData < DisciplineContentsReportData
+class DisciplineContentRecordReportData < ContentsReportData
   DATE_COLUMN_WIDTH = 60
 
   def initialize(discipline_content_records:, **args)

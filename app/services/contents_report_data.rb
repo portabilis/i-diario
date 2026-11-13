@@ -1,12 +1,13 @@
-# Base dos relatórios Registros de conteúdos por disciplina (registros de conteúdo e planos de
-# aula): monta o relatório já paginado e posicionado, para a view só desenhar. O relatório
-# impresso é uma tabela do Prawn que flui pelas páginas; aqui a mesma paginação é refeita com as
-# regras do prawn-table (altura de linha, quebra de página, cabeçalho repetido, zebra), e cada
-# elemento sai com a posição em pontos a partir do canto superior esquerdo da folha.
+# Base dos relatórios Registros de conteúdos (registros de conteúdo e planos de aula, por
+# disciplina e por áreas de conhecimento): monta o relatório já paginado e posicionado, para a
+# view só desenhar. O relatório impresso é uma tabela do Prawn que flui pelas páginas; aqui a
+# mesma paginação é refeita com as regras do prawn-table (altura de linha, quebra de página,
+# cabeçalho repetido, zebra), e cada elemento sai com a posição em pontos a partir do canto
+# superior esquerdo da folha.
 #
 # A subclasse informa o título, carrega os registros e descreve a tabela de informações gerais:
 # as colunas (`general_columns_spec`) e os textos de cada registro (`general_texts`).
-class DisciplineContentsReportData
+class ContentsReportData
   PAGE_WIDTH = PositionedLayout::PixelGrid::PAGE_WIDTH
   PAGE_HEIGHT = PositionedLayout::PixelGrid::PAGE_HEIGHT
   MARGIN = 5 / 25.4 * 72
