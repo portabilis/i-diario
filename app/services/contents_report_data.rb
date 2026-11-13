@@ -501,12 +501,17 @@ class ContentsReportData
     end
     specs = general_columns_spec
     rows = general_text_rows_of_records.map do |texts|
-      texts.each_with_index.map do |text, index|
-        [text, 10, :normal, CONTENT_PADDING, specs[index][:body_width]].compact
-      end
+      texts.each_with_index.map { |text, index| general_body_cell(text, specs[index]) }
     end
 
     [head] + rows
+  end
+
+  # A largura só entra quando a coluna a fixa: o texto pode ser nil, e o cálculo de larguras o
+  # mede como texto vazio.
+  def general_body_cell(text, spec)
+    cell = [text, 10, :normal, CONTENT_PADDING]
+    spec[:body_width] ? cell + [spec[:body_width]] : cell
   end
 
   def general_text_rows_of_records
