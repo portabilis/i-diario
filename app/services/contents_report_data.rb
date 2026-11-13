@@ -99,6 +99,13 @@ class ContentsReportData
     raise NotImplementedError
   end
 
+  # Linhas da tabela de informações gerais que o registro ocupa, cada uma com os textos das
+  # colunas. Por padrão é uma linha por registro; a subclasse que imprime uma linha por item do
+  # registro sobrescreve este método.
+  def general_text_rows(record)
+    [general_texts(record)]
+  end
+
   # --- carga -----------------------------------------------------------------------------------
 
   def load_records
@@ -170,7 +177,7 @@ class ContentsReportData
 
     columns = general_columns
     head = general_head_row(columns)
-    rows = @records.map { |record| general_row(record, columns) }
+    rows = general_text_rows_of_records.map { |texts| general_row(texts, columns) }
     rows = rows.map { |row| taller_than_page?(row, head) ? without_blank_line_runs(row) : row }
     start_table(head[:height] + (rows.first ? first_segment_height(rows.first) : 0))
     flow_rows(head, rows)
@@ -474,8 +481,7 @@ class ContentsReportData
     { height: @layout.row_height(cells), cells: cells }
   end
 
-  def general_row(record, columns)
-    texts = general_texts(record)
+  def general_row(texts, columns)
     cells = texts.each_with_index.map do |text, index|
       @layout.positioned_cell(text, x: columns[index][:x], width: columns[index][:width], size: 10, style: :normal,
                                     padding: CONTENT_PADDING, borders: 'LRTB')
@@ -491,11 +497,15 @@ class ContentsReportData
     head = general_columns_spec.map do |spec|
       [spec[:label], 8, :bold, COLUMN_HEADER_PADDING, spec[:header_width]].compact
     end
-    rows = @records.map do |record|
-      general_texts(record).map { |text| [text, 10, :normal, CONTENT_PADDING] }
+    rows = general_text_rows_of_records.map do |texts|
+      texts.map { |text| [text, 10, :normal, CONTENT_PADDING] }
     end
 
     [head] + rows
+  end
+
+  def general_text_rows_of_records
+    @general_text_rows_of_records ||= @records.flat_map { |record| general_text_rows(record) }
   end
 
   def draw_row(row, background: row[:background])
