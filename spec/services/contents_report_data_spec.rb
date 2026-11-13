@@ -3,11 +3,13 @@ require 'rails_helper'
 RSpec.describe ContentsReportData, type: :service do
   # Subclasse mínima: identificação em duas colunas sem colspan e uma linha da tabela por item do
   # registro, o que a base de disciplina não faz.
+  let(:columns_spec) { [{ label: 'Data' }, { label: 'Item' }] }
+
   let(:report_class) do
+    columns = columns_spec
+
     Class.new(described_class) do
-      def initialize(records:, **args)
-        super(records: records, **args)
-      end
+      define_method(:general_columns_spec) { columns }
 
       private
 
@@ -31,14 +33,6 @@ RSpec.describe ContentsReportData, type: :service do
            { label: 'Turma', value: classroom.description }],
           [{ label: 'Professor', value: @teacher.name }, { label: 'Período', value: period_text }]
         ]
-      end
-
-      def general_columns_spec
-        [{ label: 'Data' }, { label: 'Item' }]
-      end
-
-      def general_texts(record)
-        [record.date, record.items.join(', ')]
       end
 
       def general_text_rows(record)
@@ -112,6 +106,30 @@ RSpec.describe ContentsReportData, type: :service do
       expect(texts.map { |text| plain(text) }).to include(
         'Escola Municipal Exemplo', '9º ano A', 'Professora Exemplo', '01/02/2017 a 28/02/2017'
       )
+    end
+  end
+
+  describe 'a width fixed only on the body cells' do
+    let(:columns_spec) { [{ label: 'Data', body_width: 80 }, { label: 'Item' }] }
+
+    # O prawn-table toma a largura das células das linhas como a mínima da coluna e a alarga com
+    # a sobra quando o cabeçalho não a fixa.
+    def prawn_column_widths
+      document = Prawn::Document.new(page_size: 'A4', margin: described_class::MARGIN)
+      head = [document.make_cell(content: 'Data', size: 8, font_style: :bold, padding: [2, 2, 4, 4]),
+              document.make_cell(content: 'Item', size: 8, font_style: :bold, padding: [2, 2, 4, 4])]
+      body = %w[Leitura Escrita].map do |item|
+        [document.make_cell(content: '01/02/2017', size: 10, width: 80), document.make_cell(content: item, size: 10)]
+      end
+
+      document.make_table([head] + body, width: document.bounds.width).column_widths
+    end
+
+    it 'widens the column as the prawn table does' do
+      widths = prawn_column_widths
+
+      expect(widths.first).to be > 80
+      expect(text_named('Item')[:x]).to be_within(0.001).of(described_class::MARGIN + 4 + widths.first)
     end
   end
 
