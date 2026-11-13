@@ -133,6 +133,14 @@ RSpec.describe ContentsReportData, type: :service do
     end
   end
 
+  describe 'a nil text in a row' do
+    let(:records) { [item_class.new(nil, %w[Leitura], classroom)] }
+
+    it 'prints the row with the cell blank' do
+      expect(texts.map { |text| plain(text) }).to include('Leitura')
+    end
+  end
+
   describe 'rows per record' do
     let(:records) do
       [
