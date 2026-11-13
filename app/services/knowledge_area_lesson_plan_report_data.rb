@@ -36,7 +36,8 @@ class KnowledgeAreaLessonPlanReportData < ContentsReportData
     ]
   end
 
-  # As células das linhas é que fixam a largura das três primeiras colunas, e não os cabeçalhos.
+  # A largura das três primeiras colunas vai só nas células das linhas, como no Prawn: é a mínima da
+  # coluna, que se alarga quando os conteúdos não ocupam a folha.
   def general_columns_spec
     [
       { label: 'Data inicial', body_width: DATE_COLUMN_WIDTH },
