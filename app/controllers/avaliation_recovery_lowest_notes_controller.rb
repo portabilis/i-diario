@@ -116,8 +116,8 @@ class AvaliationRecoveryLowestNotesController < ApplicationController
   end
 
   def history
-    # The shared history template reads the record from the instance variable named after
-    # the controller, not from @lowest_note_recovery as the rest of this screen does.
+    # O template compartilhado de histórico lê o registro de uma variável de instância com o nome
+    # do controller, e não de @lowest_note_recovery como o resto desta tela.
     @avaliation_recovery_lowest_note = AvaliationRecoveryLowestNote.find(params[:id])
 
     authorize @avaliation_recovery_lowest_note
