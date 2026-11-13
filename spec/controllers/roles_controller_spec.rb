@@ -341,6 +341,25 @@ RSpec.describe RolesController, :type => :controller do
         expect(assigns(:user_roles)).to contain_exactly(matching_user_role, other_user_role)
       end
     end
+
+    # Com o campo preenchido, o filtro de unidade vale: o vínculo da outra unidade não volta.
+    context 'when the unity filter is filled' do
+      let(:unity_role) { create(:role, :administrator) }
+      let!(:matching_user_role) do
+        create(:user_role, role: unity_role, unity: create(:unity, name: 'Escola Alfa'),
+                           user: create(:user, first_name: 'Filtrada'))
+      end
+      let!(:other_user_role) do
+        create(:user_role, role: unity_role, unity: create(:unity, name: 'Escola Beta'),
+                           user: create(:user, first_name: 'Outra'))
+      end
+
+      it 'returns only the user role of the filtered unity' do
+        get :edit, params: { locale: 'pt-BR', id: unity_role.id, user_name: '', unity_name: 'Escola Alfa' }
+
+        expect(assigns(:user_roles)).to contain_exactly(matching_user_role)
+      end
+    end
   end
 
   describe 'PUT #update' do
