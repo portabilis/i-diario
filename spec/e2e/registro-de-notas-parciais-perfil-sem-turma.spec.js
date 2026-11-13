@@ -1,10 +1,8 @@
 const { test, expect } = require('@playwright/test');
 
-// Oráculo: a resposta HTTP e o HTML que o navegador recebe na tela do relatório. O formulário monta
-// a lista de alunos com a turma do perfil e, sem turma, o `classroom_id` nulo chegava à consulta de
-// matrículas, que estourava: a resposta era a página de exceção do Rails (500). Com a guarda, a
-// resposta é 200 com o formulário, a Turma em branco e a lista de alunos vazia; no envio sem turma,
-// a validação do formulário responde na própria tela em vez de estourar no mesmo ponto.
+// Oráculo: a resposta HTTP e o HTML que o navegador recebe na tela do relatório. Com o perfil sem
+// turma, a tela abre com o formulário, a Turma em branco e a lista de alunos vazia; no envio sem
+// turma, a validação do formulário responde na própria tela.
 //
 // O perfil é coluna de users no banco, não de sessão: enquanto o estado "sem turma" está no ar,
 // toda requisição do usuário atende sem turma, e por isso o arquivo se declara serial e pede

@@ -2,11 +2,10 @@
 
 ## Contexto
 
-O formulário do registro de notas parciais monta a lista de alunos a partir da turma do perfil do usuário.
-Quando o perfil está sem turma, o `classroom_id` chega nulo à consulta de matrículas, que faz `Classroom.find(nil)` e levanta `ActiveRecord::RecordNotFound`: a tela respondia com a página de exceção do Rails em vez do formulário.
-
-Com a guarda, sem turma não há aluno a listar: o formulário abre com o campo Turma em branco, a lista de alunos vazia e a etapa em branco, até a pessoa escolher a turma.
-No envio do formulário sem turma, a validação de presença que já existe responde na própria tela, em vez de estourar no mesmo caminho.
+O formulário do registro de notas parciais monta a lista de alunos no servidor, a partir da turma do perfil do usuário; o campo Turma do próprio formulário permite escolher outra turma para o relatório.
+Com o perfil sem turma, não há turma para consultar matrículas: o formulário abre com o campo Turma em branco, a lista de alunos vazia e a etapa em branco, até a pessoa escolher a turma.
+No envio do formulário sem turma, a validação de presença que já existe responde na própria tela.
+Escolhida a turma no próprio formulário, a configuração de avaliação vem dela e não da turma do perfil, então o relatório é gerado com o perfil sem turma.
 
 Telas envolvidas:
 
@@ -84,7 +83,7 @@ Navegabilidade: os três cenários foram percorridos na tela do run antes de vir
 
 | Cenário | Motivo |
 | --- | --- |
-| Emissão do PDF pelo caminho de perfil sem turma | Sem turma não há relatório a emitir; a emissão está coberta por `spec/e2e/registro-de-notas-parciais.spec.js` |
+| Emissão do PDF pelo caminho de perfil sem turma | Coberta por `spec/controllers/partial_score_record_report_controller_spec.rb`, que envia o formulário com a turma escolhida e espera o relatório gerado; a navegação até o PDF não foi automatizada aqui porque o cenário depende do mesmo perfil emprestado do CT-02 |
 | Chamada JSON de `students_by_daily_note` sem `classroom_id` | Devolve 500 por outro motivo (a action não monta o formulário), fora do escopo deste card e registrado como pendência da fase de implementação |
 | Professor sem turma no perfil | O seletor de perfil exige turma para o papel de professor; o caminho do perfil sem turma é o de quem não é professor |
 
