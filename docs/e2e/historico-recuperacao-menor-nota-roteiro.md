@@ -21,7 +21,11 @@ alterações registradas na auditoria do próprio lançamento.
 Oráculo: o status e o conteúdo da resposta da página de histórico.
 Sem a action, a resposta é a página de exceção (500) com "NoMethodError" no corpo; com a action, a
 mesma URL devolve 200 e a tabela `#history`, cujo primeiro registro é a criação do lançamento.
-A URL é a mesma nos dois casos, então o oráculo é o status e o que a página renderiza, não o endereço.
+A página de exceção só aparece no modo de desenvolvimento, que é o do app do run: fora dele o
+`rescue_from Exception` do `ApplicationController` captura a exceção e a navegação termina na raiz
+com o aviso de erro, e o oráculo continua o mesmo porque a tabela do histórico não aparece em
+nenhum dos dois.
+A URL é a mesma com e sem a action, então o oráculo é o status e o que a página renderiza, não o endereço.
 
 ## Pré-requisitos
 
