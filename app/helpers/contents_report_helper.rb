@@ -1,4 +1,4 @@
-module DisciplineContentsReportHelper
+module ContentsReportHelper
   # Uma linha de texto já quebrada, em trechos [texto, espaço entre palavras, espaço entre letras]:
   # o trecho com espaçamento sai num span com o estilo, o trecho sem sai como texto puro.
   def contents_report_line(chunks)

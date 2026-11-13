@@ -1,6 +1,6 @@
 require 'rails_helper'
 
-RSpec.describe DisciplineContentsReportHelper, type: :helper do
+RSpec.describe ContentsReportHelper, type: :helper do
   describe '#contents_report_line' do
     it 'prints a chunk without spacing as plain text' do
       expect(helper.contents_report_line([['Leitura e escrita', nil, nil]])).to eq('Leitura e escrita')
