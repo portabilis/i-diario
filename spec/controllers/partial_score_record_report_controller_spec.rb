@@ -90,6 +90,33 @@ RSpec.describe PartialScoreRecordReportController, type: :controller do
         expect(flash[:alert]).to be_blank
       end
     end
+
+    context 'when the profile has another classroom selected' do
+      let(:profile_classroom) { create(:classroom, :with_classroom_semester_steps) }
+      let(:user) do
+        create(
+          :user,
+          :with_user_role_administrator,
+          current_unity_id: unity.id,
+          current_school_year: school_calendar.year,
+          current_classroom_id: profile_classroom.id
+        )
+      end
+
+      before do
+        create_test_setting(profile_classroom, number_of_decimal_places: 1)
+        create_test_setting(classroom, number_of_decimal_places: 2)
+      end
+
+      it 'uses the test setting of the classroom of the form' do
+        post :report, params: {
+          partial_score_record_report_form: report_params_for(classroom),
+          locale: 'pt-BR'
+        }
+
+        expect(controller.send(:report_test_setting).number_of_decimal_places).to eq(2)
+      end
+    end
   end
 
   def enrolled_student(classroom)
@@ -115,6 +142,18 @@ RSpec.describe PartialScoreRecordReportController, type: :controller do
       :daily_note_student,
       daily_note: create(:daily_note, avaliation: avaliation),
       student: enrolled_student(classroom)
+    )
+  end
+
+  # A configuração é por unidade, então cada unidade do exemplo tem a sua, com escala própria.
+  def create_test_setting(classroom, number_of_decimal_places:)
+    create(
+      :test_setting,
+      :general_by_school,
+      year: current_classroom_step(classroom).school_calendar.year,
+      unities: [classroom.unity_id],
+      grades: [],
+      number_of_decimal_places: number_of_decimal_places
     )
   end
 
