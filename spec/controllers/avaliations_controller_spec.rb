@@ -581,4 +581,34 @@ RSpec.describe AvaliationsController, type: :controller do
       end
     end
   end
+
+  # A falha do save reabre o formulario pela mesma lista da action edit: para administrador e
+  # servidor, o select de Serie sai das series da propria avaliacao, e sem elas o campo volta sem
+  # opcao nenhuma.
+  describe '#update with a save refused by another validation' do
+    render_views
+
+    before do
+      allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+      allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+    end
+
+    it 'renders the form with the grades of the avaliation' do
+      entity.using_connection do
+        avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+        over_limit_description = 'a' * (Avaliation::DESCRIPTION_MAX_LENGTH + 1)
+        allow(controller).to receive(:resource).and_return(avaliation)
+
+        patch :update, params: { locale: 'pt-BR', id: avaliation.id, avaliation: {
+          test_date: I18n.l(avaliation.test_date), description: over_limit_description,
+          grade_ids: avaliation.grade_ids.join(',')
+        } }
+
+        expect(response).to have_http_status(:ok)
+        expect(response).to render_template(:edit)
+        expect(avaliation.reload.description).not_to eq(over_limit_description)
+        expect(assigns(:grades)).to match_array(avaliation.grades)
+      end
+    end
+  end
 end
