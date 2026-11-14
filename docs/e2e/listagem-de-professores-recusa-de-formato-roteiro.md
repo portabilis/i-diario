@@ -23,8 +23,8 @@ que o rastro do monitoramento mostra.
 
 - Aplicação acessível na `E2E_BASE_URL` do run, com a base de demonstração (`demo.localhost`).
 - Sessão autenticada em `spec/e2e/.auth/user.json` (não recriar o login).
-- Ao menos um professor na rede da sessão: sem professor a lista JSON viria vazia e o cenário de
-  não regressão passaria sem provar que a rota continua listando.
+- Ao menos dois professores na rede da sessão: é a amostra que o cenário de não regressão exige
+  (`professores.length` maior que 1), e com um só o teste falha mesmo com a rota listando.
 
 ## Cenários
 
