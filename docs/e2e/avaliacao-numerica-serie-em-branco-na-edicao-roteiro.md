@@ -9,7 +9,7 @@ A edição (`/avaliacoes/:id/editar`) desenha o mesmo formulário do cadastro
 Séries e Observações, e o envia por `PUT` para `/avaliacoes/:id`
 (`app/controllers/avaliations_controller.rb:139`).
 
-O model exige ao menos uma série (`app/models/avaliation.rb:24`), e o `update` tem uma guarda para a
+O model exige ao menos uma série (`app/models/avaliation.rb:49`), e o `update` tem uma guarda para a
 Série em branco: ela grava a mensagem do campo e desenha o formulário de novo.
 Antes da correção essa guarda chegava depois da atribuição dos parâmetros, e duas coisas
 aconteciam:
