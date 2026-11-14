@@ -519,4 +519,66 @@ RSpec.describe AvaliationsController, type: :controller do
       end
     end
   end
+
+  # Salvar a edicao com a Serie vazia precisa devolver o formulario com a mensagem do campo, e nao
+  # a pagina generica de erro. A Serie enviada vazia tambem nao pode apagar as series ja gravadas,
+  # porque a atribuicao de grade_ids regrava avaliations_grades antes do save.
+  describe '#update with blank grades' do
+    render_views
+
+    # Os pacotes do webpack nao sao compilados no ambiente de teste: sem o stub a renderizacao
+    # estoura e o tratamento generico de erro assume antes de o formulario chegar a resposta.
+    before do
+      allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+      allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+    end
+
+    def submit_blank_grades
+      avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+      original_grade_ids = avaliation.grade_ids
+      allow(controller).to receive(:resource).and_return(avaliation)
+
+      patch :update, params: { locale: 'pt-BR', id: avaliation.id, avaliation: {
+        description: 'Avaliacao editada', grade_ids: ''
+      } }
+
+      [avaliation, original_grade_ids]
+    end
+
+    it 'renders the edit form with the grades message instead of the error page' do
+      entity.using_connection do
+        submit_blank_grades
+
+        expect(response).to have_http_status(:ok)
+        expect(response).to render_template(:edit)
+        expect(response.body).to include('Série não pode ficar em branco')
+        expect(response.body).not_to include('Ops!')
+        expect(response.body).to include('Avaliacao editada')
+      end
+    end
+
+    it 'keeps the saved grades of the avaliation' do
+      entity.using_connection do
+        avaliation, original_grade_ids = submit_blank_grades
+
+        expect(avaliation.reload.grade_ids).to match_array(original_grade_ids)
+      end
+    end
+
+    it 'renders the form with the lists of a teacher instead of raising' do
+      entity.using_connection do
+        allow(user).to receive(:current_role_is_admin_or_employee?).and_return(false)
+        allow(TeacherClassroomAndDisciplineFetcher).to receive(:fetch!).and_return(
+          classrooms: Classroom.all, disciplines: Discipline.all, classroom_grades: ClassroomsGrade.all
+        )
+
+        avaliation, original_grade_ids = submit_blank_grades
+
+        expect(response).to have_http_status(:ok)
+        expect(response).to render_template(:edit)
+        expect(TeacherClassroomAndDisciplineFetcher).to have_received(:fetch!)
+        expect(avaliation.reload.grade_ids).to match_array(original_grade_ids)
+      end
+    end
+  end
 end
