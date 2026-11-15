@@ -302,4 +302,37 @@ RSpec.describe AvaliationRecoveryDiaryRecordsController, type: :controller do
       expect(persisted_student.reload.score).to eq(9.0)
     end
   end
+
+  describe '#number_of_decimal_places' do
+    subject(:precision) { controller.send(:number_of_decimal_places) }
+
+    let(:avaliation_test_setting) { instance_double(TestSetting, number_of_decimal_places: 2) }
+    let(:avaliation) { instance_double(Avaliation, test_setting: avaliation_test_setting) }
+    let(:record) { instance_double(AvaliationRecoveryDiaryRecord, avaliation: avaliation) }
+
+    before do
+      controller.instance_variable_set(:@avaliation_recovery_diary_record, record)
+      allow(controller).to receive(:current_test_setting).and_return(profile_test_setting)
+    end
+
+    context 'when only the avaliation has a test setting' do
+      let(:profile_test_setting) { nil }
+
+      it { is_expected.to eq(2) }
+    end
+
+    context 'when the record has no avaliation' do
+      let(:avaliation) { nil }
+      let(:profile_test_setting) { instance_double(TestSetting, number_of_decimal_places: 1) }
+
+      it { is_expected.to eq(1) }
+    end
+
+    context 'when neither the avaliation nor the profile classroom has a test setting' do
+      let(:avaliation) { instance_double(Avaliation, test_setting: nil) }
+      let(:profile_test_setting) { nil }
+
+      it { is_expected.to be_nil }
+    end
+  end
 end
