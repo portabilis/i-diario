@@ -253,5 +253,20 @@ RSpec.describe AvaliationExemptionsController, type: :controller do
       expect(avaliations).to contain_exactly(real_record.avaliation)
       expect(avaliations).not_to include(grouper_record.avaliation)
     end
+
+    # A dependência do aluno é da disciplina real; com o id da agrupadora o aluno sai da lista
+    it 'fetches the students in dependence of the real discipline of the exemption' do
+      dependent_student = create(:student)
+      enrollment = create(:student_enrollment, student: dependent_student, active: 1)
+      create(:student_enrollment_classroom,
+             student_enrollment: enrollment,
+             classrooms_grade: grouped_classroom.classrooms_grades.first)
+      create(:student_enrollment_dependence, student_enrollment: enrollment, discipline: real_discipline)
+
+      controller.instance_variable_set(:@avaliation_exemption, real_record)
+      controller.send(:fetch_students)
+
+      expect(assigns(:students)).to include(dependent_student)
+    end
   end
 end
