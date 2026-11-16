@@ -1,4 +1,6 @@
 class AvaliationRecoveryDiaryRecordsController < ApplicationController
+  include GrouperAreaDisciplines
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -23,7 +25,7 @@ class AvaliationRecoveryDiaryRecordsController < ApplicationController
     @avaliation_recovery_diary_record.build_recovery_diary_record
     @avaliation_recovery_diary_record.recovery_diary_record.unity = current_unity
     @avaliation_recovery_diary_record.recovery_diary_record.classroom = current_user_classroom
-    @avaliation_recovery_diary_record.recovery_diary_record.discipline = current_user_discipline
+    @avaliation_recovery_diary_record.recovery_diary_record.discipline = current_user_posting_discipline
 
     @unities = fetch_unities
     @school_calendar_steps = steps_fetcher.steps
@@ -152,7 +154,7 @@ class AvaliationRecoveryDiaryRecordsController < ApplicationController
   end
 
   def base_query
-    apply_scopes(AvaliationRecoveryDiaryRecord)
+    apply_scopes(AvaliationRecoveryDiaryRecord, filter_params_expanding_grouper)
       .select('DISTINCT ON (avaliation_recovery_diary_records.id, recovery_diary_records.recorded_at) avaliation_recovery_diary_records.*')
       .includes(:avaliation, recovery_diary_record: [:unity, :classroom, :discipline])
   end
@@ -186,7 +188,7 @@ class AvaliationRecoveryDiaryRecordsController < ApplicationController
   end
 
   def fetch_disciplines
-    Discipline.where(id: current_user_discipline).ordered
+    current_user_disciplines_expanding_grouper
   end
 
   def mark_not_existing_students_for_destruction
@@ -409,7 +411,7 @@ class AvaliationRecoveryDiaryRecordsController < ApplicationController
     return if current_user.current_role_is_admin_or_employee?
 
     classroom = @avaliation_recovery_diary_record.recovery_diary_record.classroom
-    @disciplines = @disciplines.by_classroom(classroom).not_descriptor
+    @disciplines = @disciplines.by_classroom(classroom).not_grouper
   end
 
   def steps_fetcher

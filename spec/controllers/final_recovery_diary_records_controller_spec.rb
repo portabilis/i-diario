@@ -28,7 +28,7 @@ RSpec.describe FinalRecoveryDiaryRecordsController, type: :controller do
     )
   end
 
-  def build_final_recovery(classroom, discipline, teacher)
+  def build_final_recovery(classroom, discipline, teacher, date = recorded_at)
     recovery_diary_record = create(
       :recovery_diary_record,
       :with_students,
@@ -36,7 +36,7 @@ RSpec.describe FinalRecoveryDiaryRecordsController, type: :controller do
       classroom: classroom,
       discipline: discipline,
       teacher: teacher,
-      recorded_at: recorded_at
+      recorded_at: date
     )
 
     create(
@@ -116,6 +116,61 @@ RSpec.describe FinalRecoveryDiaryRecordsController, type: :controller do
       get :index, params: { locale: 'pt-BR', filter: { by_discipline_id: '' } }
 
       expect(assigns(:final_recovery_diary_records)).not_to include(other_teacher_record)
+    end
+  end
+
+  # Numa área do conhecimento que agrupa descritores, o professor tem o perfil na agrupadora e só
+  # lança na disciplina real da área. A agrupadora continua valendo como a área inteira no filtro
+  # padrão, inclusive na segunda filtragem da listagem (apply_scopes e filter_from_params).
+  describe 'when the teacher profile is on the grouper of a knowledge area that groups descriptors' do
+    include_context 'teacher profile on a knowledge area grouper'
+
+    let(:grouped_classroom) { create(:classroom, :score_type_numeric) }
+    let(:school_calendar) { create(:school_calendar, :with_one_step, unity: grouped_classroom.unity) }
+    let(:recorded_at) { school_calendar.steps.last.start_at + 1.day }
+
+    let(:later_recorded_at) { recorded_at + 1.day }
+    let!(:grouper_record) do
+      build_final_recovery(grouped_classroom, grouper_discipline, grouped_teacher, later_recorded_at)
+    end
+    let!(:real_record) { build_final_recovery(grouped_classroom, real_discipline, grouped_teacher) }
+
+    before do
+      allow(controller).to receive(:test_setting)
+        .and_return(build_stubbed(:test_setting, number_of_decimal_places: 1))
+    end
+
+    it 'lists the real disciplines of the area and leaves the discipline of the new record empty' do
+      get :new, params: { locale: 'pt-BR' }
+
+      expect(assigns(:final_recovery_diary_record).recovery_diary_record.discipline_id).to be_nil
+      expect(assigns(:disciplines)).to include(real_discipline)
+      expect(assigns(:disciplines)).not_to include(grouper_discipline, unlinked_real_discipline)
+    end
+
+    it 'lists the records of the whole area with the grouper as the default filter' do
+      get :index, params: { locale: 'pt-BR' }
+
+      expect(assigns(:final_recovery_diary_records)).to include(grouper_record, real_record)
+      expect(assigns(:filter).by_discipline_id).to eq(grouper_discipline.id)
+    end
+
+    it 'lists only the records of the discipline chosen in the filter' do
+      get :index, params: { locale: 'pt-BR', filter: { by_discipline_id: real_discipline.id } }
+
+      expect(assigns(:final_recovery_diary_records)).to contain_exactly(real_record)
+    end
+
+    it 'keeps the records of the area in the second filtering of the listing' do
+      get :index, params: {
+        locale: 'pt-BR',
+        filter: {
+          by_discipline_id: grouper_discipline.id,
+          by_recorded_at: I18n.l(real_record.recovery_diary_record.recorded_at, format: '%d/%m/%Y')
+        }
+      }
+
+      expect(assigns(:final_recovery_diary_records)).to contain_exactly(real_record)
     end
   end
 end

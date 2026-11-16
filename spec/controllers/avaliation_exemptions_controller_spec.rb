@@ -201,4 +201,57 @@ RSpec.describe AvaliationExemptionsController, type: :controller do
       end
     end
   end
+
+  # Numa área do conhecimento que agrupa descritores, o professor tem o perfil na agrupadora e só
+  # lança a dispensa na disciplina real da área. A agrupadora continua valendo como a área inteira
+  # no filtro padrão, e a dispensa lançada na disciplina real continua alcançável.
+  describe 'when the teacher profile is on the grouper of a knowledge area that groups descriptors' do
+    include_context 'teacher profile on a knowledge area grouper'
+
+    def build_exemption(discipline)
+      avaliation = create(:avaliation, classroom: grouped_classroom, discipline: discipline,
+                                       teacher_id: grouped_teacher.id)
+
+      create(:avaliation_exemption, avaliation: avaliation, student: create(:student),
+                                    teacher_id: grouped_teacher.id)
+    end
+
+    let!(:grouper_record) { build_exemption(grouper_discipline) }
+    let!(:real_record) { build_exemption(real_discipline) }
+
+    before do
+      allow(controller).to receive(:current_school_calendar)
+        .and_return(SchoolCalendarClassroom.by_classroom(grouped_classroom).first.school_calendar)
+    end
+
+    it 'lists the real disciplines of the area and leaves the discipline of the new record empty' do
+      get :new, params: { locale: 'pt-BR' }
+
+      expect(assigns(:avaliation_exemption).avaliation.discipline_id).to be_nil
+      expect(assigns(:disciplines)).to include(real_discipline)
+      expect(assigns(:disciplines)).not_to include(grouper_discipline, unlinked_real_discipline)
+    end
+
+    it 'lists the exemptions of the whole area with the grouper as the default filter' do
+      get :index, params: { locale: 'pt-BR' }
+
+      expect(assigns(:avaliation_exemptions)).to include(grouper_record, real_record)
+      expect(assigns(:filter).by_discipline).to eq(grouper_discipline.id)
+    end
+
+    it 'lists only the exemptions of the discipline chosen in the filter' do
+      get :index, params: { locale: 'pt-BR', filter: { by_discipline: real_discipline.id } }
+
+      expect(assigns(:avaliation_exemptions)).to contain_exactly(real_record)
+    end
+
+    it 'fetches the avaliations of the real discipline of the exemption' do
+      controller.instance_variable_set(:@avaliation_exemption, real_record)
+
+      avaliations = controller.send(:fetch_avaliations)
+
+      expect(avaliations).to contain_exactly(real_record.avaliation)
+      expect(avaliations).not_to include(grouper_record.avaliation)
+    end
+  end
 end

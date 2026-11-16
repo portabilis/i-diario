@@ -660,4 +660,45 @@ RSpec.describe DailyNotesController, type: :controller do
       end
     end
   end
+
+  # Numa área do conhecimento que agrupa descritores, o professor tem o perfil na agrupadora e só
+  # lança a nota na disciplina real da área. A agrupadora continua valendo como a área inteira no
+  # filtro padrão da listagem.
+  describe 'when the teacher profile is on the grouper of a knowledge area that groups descriptors' do
+    include_context 'teacher profile on a knowledge area grouper'
+
+    def build_daily_note(discipline)
+      avaliation = create(:avaliation, classroom: grouped_classroom, discipline: discipline,
+                                       teacher_id: grouped_teacher.id)
+
+      create(:daily_note, avaliation: avaliation)
+    end
+
+    let!(:grouper_daily_note) { build_daily_note(grouper_discipline) }
+    let!(:real_daily_note) { build_daily_note(real_discipline) }
+
+    before do
+      allow(controller).to receive(:require_teacher).and_return(true)
+    end
+
+    it 'lists the real disciplines of the area in the form' do
+      get :new, params: { locale: 'pt-BR' }
+
+      expect(assigns(:disciplines)).to include(real_discipline)
+      expect(assigns(:disciplines)).not_to include(grouper_discipline)
+    end
+
+    it 'lists the daily notes of the whole area with the grouper as the default filter' do
+      get :index, params: { locale: 'pt-BR' }
+
+      expect(assigns(:daily_notes)).to include(grouper_daily_note, real_daily_note)
+      expect(assigns(:filter).by_discipline_id).to eq(grouper_discipline.id)
+    end
+
+    it 'lists only the daily notes of the discipline chosen in the filter' do
+      get :index, params: { locale: 'pt-BR', filter: { by_discipline_id: real_discipline.id } }
+
+      expect(assigns(:daily_notes)).to contain_exactly(real_daily_note)
+    end
+  end
 end

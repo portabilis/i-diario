@@ -1,5 +1,6 @@
 class AvaliationRecoveryLowestNotesController < ApplicationController
   include DateValidation
+  include GrouperAreaDisciplines
 
   has_scope :page, default: 1
   has_scope :per, default: 10
@@ -13,7 +14,7 @@ class AvaliationRecoveryLowestNotesController < ApplicationController
     set_options_by_user
     set_filters
 
-    @lowest_note_recoverys = apply_scopes(AvaliationRecoveryLowestNote)
+    @lowest_note_recoverys = apply_scopes(AvaliationRecoveryLowestNote, filter_params_expanding_grouper)
                                             .includes(
                                               recovery_diary_record: [
                                                 :unity,
@@ -39,7 +40,7 @@ class AvaliationRecoveryLowestNotesController < ApplicationController
     @lowest_note_recovery = AvaliationRecoveryLowestNote.new.localized
     @lowest_note_recovery.build_recovery_diary_record(
       classroom_id: current_user_classroom.id,
-      discipline_id: current_user_discipline.id
+      discipline_id: current_user_posting_discipline&.id
     )
     @lowest_note_recovery.recovery_diary_record.unity = current_unity
     @students_lowest_note = StudentNotesInStepFetcher.new
@@ -200,7 +201,7 @@ class AvaliationRecoveryLowestNotesController < ApplicationController
   def set_options_by_user
     if current_user.current_role_is_admin_or_employee?
       @classrooms ||= [current_user_classroom]
-      @disciplines ||= [current_user_discipline]
+      @disciplines ||= current_user_disciplines_expanding_grouper
     else
       fetch_linked_by_teacher
     end
@@ -353,7 +354,7 @@ class AvaliationRecoveryLowestNotesController < ApplicationController
 
     @disciplines = @disciplines.by_classroom(
       @lowest_note_recovery.recovery_diary_record.classroom
-    ).not_descriptor
+    ).not_grouper
   end
 
   def set_filters

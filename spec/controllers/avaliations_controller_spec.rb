@@ -519,4 +519,55 @@ RSpec.describe AvaliationsController, type: :controller do
       end
     end
   end
+
+  # Numa área do conhecimento que agrupa descritores, o professor tem o perfil na agrupadora e só
+  # lança na disciplina real da área: a agrupadora some do formulário e o filtro padrão, que
+  # continua na agrupadora, lista a área inteira.
+  describe 'when the teacher profile is on the grouper of a knowledge area that groups descriptors' do
+    include_context 'teacher profile on a knowledge area grouper'
+
+    let!(:grouper_avaliation) do
+      create(:avaliation, discipline: grouper_discipline, classroom: grouped_classroom,
+                          teacher_id: grouped_teacher.id)
+    end
+
+    let!(:real_avaliation) do
+      create(:avaliation, discipline: real_discipline, classroom: grouped_classroom,
+                          teacher_id: grouped_teacher.id)
+    end
+
+    before do
+      allow(controller).to receive(:current_school_calendar).and_return(grouper_avaliation.school_calendar)
+    end
+
+    describe '#new' do
+      it 'lists the real disciplines of the area and not the grouper' do
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(assigns(:disciplines)).to include(real_discipline)
+        expect(assigns(:disciplines)).not_to include(grouper_discipline)
+      end
+
+      it 'leaves the discipline of the new avaliation empty' do
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(assigns(:avaliation).discipline_id).to be_nil
+      end
+    end
+
+    describe '#index' do
+      it 'lists the avaliations of the whole area with the grouper as the default filter' do
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(assigns(:avaliations)).to include(grouper_avaliation, real_avaliation)
+        expect(assigns(:filter).by_discipline_id).to eq(grouper_discipline.id)
+      end
+
+      it 'lists only the avaliations of the discipline chosen in the filter' do
+        get :index, params: { locale: 'pt-BR', filter: { by_discipline_id: real_discipline.id } }
+
+        expect(assigns(:avaliations)).to contain_exactly(real_avaliation)
+      end
+    end
+  end
 end

@@ -302,4 +302,78 @@ RSpec.describe AvaliationRecoveryDiaryRecordsController, type: :controller do
       expect(persisted_student.reload.score).to eq(9.0)
     end
   end
+
+  # Numa área do conhecimento que agrupa descritores, o professor tem o perfil na agrupadora e só
+  # lança na disciplina real da área. A agrupadora continua valendo como a área inteira no filtro
+  # padrão, e o lançamento feito na disciplina real continua alcançável.
+  describe 'when the teacher profile is on the grouper of a knowledge area that groups descriptors' do
+    include_context 'teacher profile on a knowledge area grouper'
+
+    let(:test_setting) { build_stubbed(:test_setting, number_of_decimal_places: 1) }
+    let(:recorded_at) { Date.current }
+
+    def build_recovery(discipline)
+      create(
+        :recovery_diary_record,
+        :with_students,
+        :with_teacher_discipline_classroom,
+        classroom: grouped_classroom,
+        discipline: discipline,
+        teacher: grouped_teacher,
+        recorded_at: recorded_at
+      )
+    end
+
+    let(:grouper_avaliation) do
+      create(:avaliation, discipline: grouper_discipline, classroom: grouped_classroom,
+                          teacher_id: grouped_teacher.id)
+    end
+    let(:real_avaliation) do
+      create(:avaliation, discipline: real_discipline, classroom: grouped_classroom,
+                          teacher_id: grouped_teacher.id)
+    end
+
+    let!(:grouper_record) do
+      create(:avaliation_recovery_diary_record, avaliation: grouper_avaliation,
+                                                recovery_diary_record: build_recovery(grouper_discipline))
+    end
+    let!(:real_record) do
+      create(:avaliation_recovery_diary_record, avaliation: real_avaliation,
+                                                recovery_diary_record: build_recovery(real_discipline))
+    end
+
+    before do
+      allow(controller).to receive(:current_test_setting).and_return(test_setting)
+    end
+
+    it 'lists the real disciplines of the area and leaves the discipline of the new record empty' do
+      get :new, params: { locale: 'pt-BR' }
+
+      expect(assigns(:avaliation_recovery_diary_record).recovery_diary_record.discipline_id).to be_nil
+      expect(assigns(:disciplines)).to include(real_discipline)
+      expect(assigns(:disciplines)).not_to include(grouper_discipline, unlinked_real_discipline)
+    end
+
+    it 'lists the records of the whole area with the grouper as the default filter' do
+      get :index, params: { locale: 'pt-BR' }
+
+      expect(assigns(:avaliation_recovery_diary_records)).to include(grouper_record, real_record)
+      expect(assigns(:filter).by_discipline_id).to eq(grouper_discipline.id)
+    end
+
+    it 'lists only the records of the discipline chosen in the filter' do
+      get :index, params: { locale: 'pt-BR', filter: { by_discipline_id: real_discipline.id } }
+
+      expect(assigns(:avaliation_recovery_diary_records)).to contain_exactly(real_record)
+    end
+
+    it 'fetches the avaliations of the real discipline of the record' do
+      controller.instance_variable_set(:@avaliation_recovery_diary_record, real_record)
+
+      avaliations = controller.send(:fetch_avaliations)
+
+      expect(avaliations).to include(real_avaliation)
+      expect(avaliations).not_to include(grouper_avaliation)
+    end
+  end
 end

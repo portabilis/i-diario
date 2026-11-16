@@ -1,4 +1,6 @@
 class SchoolTermRecoveryDiaryRecordsController < ApplicationController
+  include GrouperAreaDisciplines
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -25,7 +27,7 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
     @school_term_recovery_diary_record.build_recovery_diary_record
     @school_term_recovery_diary_record.recovery_diary_record.unity = current_unity
     @school_term_recovery_diary_record.recovery_diary_record.classroom_id = current_user_classroom.id
-    @school_term_recovery_diary_record.recovery_diary_record.discipline_id = current_user_discipline.id
+    @school_term_recovery_diary_record.recovery_diary_record.discipline_id = current_user_posting_discipline&.id
     set_options_by_user
     fetch_disciplines_by_classroom
 
@@ -295,7 +297,7 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
     return fetch_linked_by_teacher unless @admin_or_teacher
 
     @classrooms ||= [current_user_classroom]
-    @disciplines ||= [current_user_discipline]
+    @disciplines ||= current_user_disciplines_expanding_grouper
   end
 
   def fetch_linked_by_teacher
@@ -333,7 +335,7 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
   end
 
   def base_query
-    apply_scopes(SchoolTermRecoveryDiaryRecord)
+    apply_scopes(SchoolTermRecoveryDiaryRecord, filter_params_expanding_grouper)
       .includes(recovery_diary_record: [:unity, :classroom, :discipline])
   end
 
@@ -341,7 +343,7 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
     return if current_user.current_role_is_admin_or_employee?
 
     classroom = @school_term_recovery_diary_record.recovery_diary_record.classroom
-    @disciplines = @disciplines.by_classroom(classroom).not_descriptor
+    @disciplines = @disciplines.by_classroom(classroom).not_grouper
   end
 
   def filter_students_in_recovery
