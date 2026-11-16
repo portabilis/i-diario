@@ -162,6 +162,10 @@ async function celulaDoParecerDescritivo(page, titulo) {
 
 test.describe('CT-01: as listagens abrem com a disciplina do perfil no filtro', () => {
   test('cada listagem das notas oferece a disciplina do perfil e a mantém escolhida no filtro', async ({ page }) => {
+    // Nove navegações numa só prova: o teto do projeto (60 s) é para um fluxo de tela, não para a
+    // varredura das nove telas.
+    test.setTimeout(240000);
+
     for (const tela of LISTAGENS) {
       await abrirListagem(page, tela.url);
 
@@ -186,6 +190,8 @@ test.describe('CT-01: as listagens abrem com a disciplina do perfil no filtro', 
 
 test.describe('CT-02: as telas de cadastro abrem com a disciplina do perfil', () => {
   test('cada formulário carrega o campo Disciplina com a mesma disciplina das listagens', async ({ page }) => {
+    test.setTimeout(240000);
+
     await abrirListagem(page, LISTAGENS[0].url);
 
     const [disciplinaDoPerfil] = disciplinaEscolhida(await opcoesDoCampo(page, LISTAGENS[0].filtro));
