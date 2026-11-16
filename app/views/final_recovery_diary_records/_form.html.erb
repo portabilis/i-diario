@@ -26,6 +26,7 @@
         <div class="col col-sm-4">
           <% if current_user.current_role_is_admin_or_employee? %>
             <%= recovery_diary_record.association :discipline, as: :select2_discipline, user: current_user,
+              record: f.object,
               classroom_id: @final_recovery_diary_record.recovery_diary_record.classroom_id,
               without_grouper: true %>
           <% else %>

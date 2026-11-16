@@ -172,5 +172,27 @@ RSpec.describe FinalRecoveryDiaryRecordsController, type: :controller do
 
       expect(assigns(:final_recovery_diary_records)).to contain_exactly(real_record)
     end
+
+    context 'when an admin edits a record' do
+      render_views
+
+      before do
+        allow(controller).to receive(:current_user).and_return(grouped_user)
+        allow(grouped_user).to receive(:current_role_is_admin_or_employee?).and_return(true)
+        allow(controller).to receive(:fetch_final_recoveries_by_classroom).and_return([])
+        allow(controller).to receive(:fetch_student_in_final_recovery) { |student_id| Student.find(student_id) }
+      end
+
+      it 'keeps the discipline field locked on the discipline of the record' do
+        get :edit, params: { locale: 'pt-BR', id: grouper_record.id }
+
+        input = Nokogiri::HTML(response.body).at_css(
+          'input[name="final_recovery_diary_record[recovery_diary_record_attributes][discipline_id]"]'
+        )
+
+        expect(input['readonly']).to eq('readonly')
+        expect(input['value']).to eq(grouper_discipline.id.to_s)
+      end
+    end
   end
 end
