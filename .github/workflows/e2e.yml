@@ -167,6 +167,46 @@ jobs:
         env:
           E2E_USER_EMAIL: e2e@example.com
 
+      # A base vem de uma instalação com funcionalidades que este app não define. A permissão de uma
+      # funcionalidade desconhecida deixa o papel inválido, e a edição do papel recusa o salvamento.
+      - name: Drop permissions of unknown features
+        run: |
+          bundle exec rails runner '
+            Entity.find_by!(domain: ENV.fetch("E2E_HOST")).using_connection do
+              puts "Permissões removidas: #{RolePermission.where.not(feature: Features.list).delete_all}"
+            end
+          '
+
+      # Os specs leem do perfil a turma, a disciplina e o professor dos cenários, e os dados que eles
+      # procuram (quadro de aulas, frequências, aluno em busca ativa) estão nesta turma da base. O perfil
+      # passa pela mesma validação da troca de perfil da tela.
+      - name: Set E2E profile
+        run: |
+          bundle exec rails runner '
+            Entity.find_by!(domain: ENV.fetch("E2E_HOST")).using_connection do
+              user = User.find_by!(email: ENV.fetch("E2E_USER_EMAIL"))
+              classroom = Classroom.find_by!(description: ENV.fetch("E2E_CLASSROOM"), year: ENV.fetch("E2E_SCHOOL_YEAR"))
+              discipline = Discipline.find_by!(description: ENV.fetch("E2E_DISCIPLINE"))
+              profile = CurrentRoleForm.new(
+                current_user: user,
+                current_user_role_id: user.current_user_role_id,
+                current_unity_id: classroom.unity_id,
+                current_school_year: classroom.year,
+                current_classroom_id: classroom.id,
+                current_teacher_id: Teacher.find_by!(name: ENV.fetch("E2E_TEACHER")).id,
+                current_discipline_id: discipline.id,
+                current_knowledge_area_id: discipline.knowledge_area_id
+              )
+              abort(profile.errors.full_messages.to_sentence) unless profile.save
+            end
+          '
+        env:
+          E2E_USER_EMAIL: e2e@example.com
+          E2E_SCHOOL_YEAR: "2026"
+          E2E_CLASSROOM: 6º Ano 1 - M
+          E2E_TEACHER: Professor Batman
+          E2E_DISCIPLINE: Ciências
+
       - name: Install JavaScript dependencies
         run: |
           yarn install --frozen-lockfile

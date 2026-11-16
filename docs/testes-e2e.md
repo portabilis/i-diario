@@ -228,7 +228,9 @@ Rascunho não cria tag e só é visível para quem tem escrita no repositório; 
 
 Cada execução baixa o asset e restaura a base limpa, então o que um spec grava não chega à execução seguinte.
 O job registra a rede com o domínio `demo.localhost` e `disabled_sync = true`, para a cópia nunca falar com a API do i-Educar, e roda as migrations pendentes da branch sobre ela.
-O login dos specs é `e2e@example.com`, administrador com escola, turma, disciplina e ano já selecionados no perfil; a senha é gerada a cada execução e não fica em lugar nenhum.
+O login dos specs é `e2e@example.com`, administrador; a senha é gerada a cada execução e não fica em lugar nenhum.
+O passo "Set E2E profile" grava o perfil que os specs supõem: Escola Portabilis, 2026, turma 6º Ano 1 - M, Professor Batman e Ciências.
+É nessa turma que estão os dados dos cenários (quadro de aulas, frequências, aluno em busca ativa); o perfil passa pela mesma validação da troca de perfil da tela.
 
 Para rodar localmente sobre a mesma base:
 
@@ -238,11 +240,11 @@ docker compose exec -T postgres createdb -U idiario idiario_demo
 docker compose exec -T postgres pg_restore -U idiario -d idiario_demo --no-owner --no-privileges < demo.backup
 ```
 
-Depois registre a rede no banco principal como o passo "Register entity" do workflow, defina a senha da conta como o passo "Set E2E password" e aponte o `.env.e2e` para `http://demo.localhost:3000`.
+Depois registre a rede no banco principal como o passo "Register entity" do workflow, defina a senha da conta como o passo "Set E2E password", rode os passos "Drop permissions of unknown features" e "Set E2E profile" e aponte o `.env.e2e` para `http://demo.localhost:3000`.
 
 ### Trocar a base
 
-A base nova precisa manter a conta `e2e@example.com` com papel de administrador e perfil selecionado, e não pode ter dado pessoal.
+A base nova precisa manter a conta `e2e@example.com` com papel de administrador e os registros que o passo "Set E2E profile" procura, e não pode ter dado pessoal.
 Substitua o asset; a próxima execução já usa a base nova:
 
 ```bash
