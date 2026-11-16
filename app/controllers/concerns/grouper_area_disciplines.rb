@@ -11,7 +11,7 @@ module GrouperAreaDisciplines
   end
 
   def current_user_disciplines_expanding_grouper
-    Discipline.where(id: Discipline.ids_expanding_grouper(current_user_discipline&.id)).ordered
+    Discipline.where(id: expanded_discipline_ids(current_user_discipline&.id)).ordered
   end
 
   # O select do filtro mantém a disciplina escolhida; a consulta leva a área inteira quando ela é a agrupadora
@@ -22,9 +22,13 @@ module GrouperAreaDisciplines
     discipline_id = filter[filter_name]
     return params if discipline_id.blank? || discipline_id == Select2Input::EMPTY_ELEMENT_ID
 
-    discipline_ids = Discipline.ids_expanding_grouper(discipline_id)
+    discipline_ids = expanded_discipline_ids(discipline_id)
     return params if discipline_ids.empty?
 
     params.merge(filter: filter.merge(filter_name => discipline_ids))
+  end
+
+  def expanded_discipline_ids(discipline_ids)
+    DisciplinesExpandingGrouperQuery.new(discipline_ids).ids
   end
 end
