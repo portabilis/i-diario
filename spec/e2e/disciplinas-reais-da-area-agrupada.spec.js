@@ -4,20 +4,18 @@ const { test, expect } = require('@playwright/test');
 // select2 monta as opções), o rótulo que o select2 renderiza dessa opção e a coluna Disciplina das
 // linhas da listagem.
 //
-// A mudança do card mexe nas telas de nota numérica, de parecer por disciplina e da cadeia de
-// notas: numa área do conhecimento que agrupa descritores, o formulário passa a oferecer as
-// disciplinas reais da área no lugar da agrupadora, e a agrupadora continua valendo como a área
-// inteira nas listagens. O comportamento depende de uma área com `group_descriptors` e de um
-// perfil na agrupadora, e a base de demonstração não tem nenhum dos dois: zero linhas em
-// `knowledge_areas.group_descriptors` e em `disciplines.grouper`, e o perfil da sessão do run é o
-// de administrador numa disciplina comum. Com esse dado as telas renderizam exatamente o mesmo
-// com o código da base e com o do card, e os cenários da área agrupada ficam em `test.fixme`.
+// Numa área do conhecimento que agrupa descritores, o formulário das telas de nota numérica, de
+// parecer por disciplina e da cadeia de notas oferece as disciplinas reais da área no lugar da
+// agrupadora, e a agrupadora vale como a área inteira nas listagens. O comportamento depende de
+// uma área com `group_descriptors` e de um perfil na agrupadora, e a base de demonstração não tem
+// nenhum dos dois: zero linhas em `knowledge_areas.group_descriptors` e em `disciplines.grouper`, e
+// a sessão do run é de administrador numa disciplina comum. Com esse dado as telas renderizam
+// sempre o mesmo, e os cenários da área agrupada ficam em `test.fixme`.
 //
-// O que este arquivo prende é o que a mudança não pode quebrar: as nove listagens e as nove telas
-// de cadastro continuam abrindo com a disciplina do perfil, a lista de opções continua chegando do
-// servidor com o rótulo da disciplina e a coluna Disciplina das listagens continua mostrando o
-// nome da disciplina. A prova da correção em si é o spec de controller de cada tela, com registro
-// real de agrupadora e de descritora.
+// O que este arquivo prende: as nove listagens e as nove telas de cadastro abrem com a disciplina do
+// perfil, a lista de opções chega do servidor com o rótulo da disciplina e a coluna Disciplina das
+// listagens mostra o nome da disciplina. A prova do caso da área agrupada é o spec de controller de
+// cada tela, com registro real de agrupadora e de descritora.
 //
 // Roteiro: docs/e2e/disciplinas-reais-da-area-agrupada-roteiro.md
 

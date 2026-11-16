@@ -5,12 +5,10 @@
 Quando uma área do conhecimento agrupa descritores, o sincronizador do i-Educar grava as disciplinas da área
 como descritoras e cria uma disciplina agrupadora, que só existe no i-Diário.
 O perfil do professor dessa área aponta para a agrupadora, e as telas de nota numérica, de parecer por
-disciplina e da cadeia de notas montavam a lista de disciplinas do formulário com `.not_descriptor`, que
-mantém a agrupadora e tira as disciplinas reais.
-O que o professor lançava ali não chegava ao i-Educar, que não recebe a agrupadora.
-
-As dez telas passam a montar a lista com `.not_grouper`, a não pré-selecionar a agrupadora do perfil e a
-rotular cada disciplina pela `description` dela, que é o nome real.
+disciplina e da cadeia de notas montam a lista de disciplinas do formulário com `.not_grouper`: a lista
+traz as disciplinas reais, não pré-seleciona a agrupadora do perfil e rotula cada disciplina pela
+`description` dela, que é o nome real.
+O lançamento vai para a disciplina que o i-Educar recebe, que nunca é a agrupadora.
 A agrupadora continua valendo como "a área inteira" nas listagens: o filtro padrão por ela lista o que foi
 lançado nela e nas disciplinas reais da área, e o filtro por uma disciplina real lista só ela.
 
@@ -76,8 +74,8 @@ abrindo sem disciplina aparecem aqui.
 
 Oráculo: o `data-elements` e o `value` do input escondido do campo de disciplina de cada formulário,
 comparados com a opção do filtro da listagem de Avaliações.
-O campo do administrador é o `Select2DisciplineInput`, que passou a receber `without_grouper: true` nestas
-telas, e o nome da disciplina vem do decorator nas telas do professor.
+O campo do administrador é o `Select2DisciplineInput`, que recebe `without_grouper: true` nestas telas, e o
+nome da disciplina vem do decorator nas telas do professor.
 
 **Detalhes Técnicos:**
 - URLs: as nove de formulário da tabela de cima
@@ -98,8 +96,8 @@ telas, e o nome da disciplina vem do decorator nas telas do professor.
 - **Então** toda linha mostra, na coluna Disciplina, o mesmo nome que o filtro exibe
 
 Oráculo: as células da coluna Disciplina de `#resources-tbody`, comparadas com o `text` da opção do filtro.
-A coluna passou a imprimir `discipline&.description` no lugar de `discipline`, que devolve o nome da área
-para toda disciplina de área agrupada.
+A coluna imprime `discipline&.description`, porque `discipline` devolve o nome da área para toda
+disciplina de área agrupada.
 As demais sete listagens abrem vazias para o perfil da base, e nelas não há linha para conferir.
 
 **Detalhes Técnicos:**
