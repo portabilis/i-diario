@@ -1,6 +1,9 @@
 # Professor com o perfil na agrupadora de uma área do conhecimento que agrupa descritores, com
 # vínculo na turma com a agrupadora e com uma disciplina real da área. A outra disciplina real da
 # área não tem vínculo com o professor.
+#
+# Só os specs de controller desta pasta o usam, e cada um o requer: em spec/support ele entraria no
+# carregamento de toda a suíte, inclusive para quem roda só um spec de model.
 RSpec.shared_context 'teacher profile on a knowledge area grouper' do
   let(:grouped_knowledge_area) { create(:knowledge_area, group_descriptors: true) }
   let(:grouper_discipline) do

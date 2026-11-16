@@ -1,4 +1,5 @@
 require 'rails_helper'
+require_relative 'support/teacher_profile_on_grouper'
 
 RSpec.describe AvaliationRecoveryDiaryRecordsController, type: :controller do
   describe '#reuse_existing_student_ids' do

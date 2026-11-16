@@ -1,4 +1,5 @@
 require 'rails_helper'
+require_relative 'support/teacher_profile_on_grouper'
 
 RSpec.describe DisciplinesController, type: :controller do
   include_context 'teacher profile on a knowledge area grouper'

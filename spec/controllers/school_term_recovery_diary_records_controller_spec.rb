@@ -1,4 +1,5 @@
 require 'rails_helper'
+require_relative 'support/teacher_profile_on_grouper'
 
 RSpec.describe SchoolTermRecoveryDiaryRecordsController, type: :controller do
   let(:entity) { Entity.find_by(domain: 'test.host') }
