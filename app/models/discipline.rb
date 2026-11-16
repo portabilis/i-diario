@@ -161,6 +161,16 @@ class Discipline < ApplicationRecord
       .pluck(:id)
   end
 
+  # A agrupadora representa a área do conhecimento inteira: o lançamento da área pode estar nela
+  # ou nas disciplinas reais da área. Disciplina que não é agrupadora vale só por ela mesma.
+  def self.ids_expanding_grouper(discipline_ids)
+    grouper_knowledge_area_ids = where(id: discipline_ids, grouper: true).select(:knowledge_area_id)
+
+    where(id: discipline_ids)
+      .or(where(knowledge_area_id: grouper_knowledge_area_ids))
+      .pluck(:id)
+  end
+
   private
 
   def self.by_unity_year(unity_id, year)
