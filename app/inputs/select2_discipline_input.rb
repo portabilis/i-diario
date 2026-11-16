@@ -3,7 +3,7 @@ class Select2DisciplineInput < Select2Input
   def input(wrapper_options)
     raise "User must be passed" unless options[:user].is_a? User
 
-    if options[:user].current_discipline.present?
+    if options[:user].current_discipline.present? && !grouper_area_choice?
       input_html_options[:readonly] = 'readonly' unless options[:admin_or_employee].presence
       input_html_options[:value] = input_value if input_html_options[:value].blank?
     end
@@ -13,6 +13,12 @@ class Select2DisciplineInput < Select2Input
 
   def parse_collection
     user = options[:user]
+
+    if grouper_area_choice?
+      options[:elements] = DisciplineDecorator.data_for_select2(grouper_area_disciplines(user))
+
+      return super
+    end
 
     disciplines =
       if options[:record]&.persisted? && options[:record]&.discipline
@@ -35,6 +41,22 @@ class Select2DisciplineInput < Select2Input
   end
 
   private
+
+  # Com without_grouper, o perfil na agrupadora oferece as disciplinas reais da área em que o
+  # professor do perfil tem vínculo na turma, e o campo deixa de ser travado
+  def grouper_area_choice?
+    return false unless options[:without_grouper]
+    return false if options[:record]&.persisted?
+
+    options[:user].current_discipline&.grouper?
+  end
+
+  def grouper_area_disciplines(user)
+    Discipline.not_grouper
+              .where(knowledge_area_id: user.current_discipline.knowledge_area_id)
+              .by_teacher_and_classroom(user.current_teacher&.id, user.current_classroom_id)
+              .ordered
+  end
 
   def input_value
     return options[:record].discipline_id if options[:record]&.persisted?
