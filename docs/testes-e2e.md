@@ -164,9 +164,7 @@ test.describe('Nome da funcionalidade', () => {
 - **Foco**: se o teste envia teclas, garanta que o elemento correto está focado com `await expect(locator).toBeFocused()`
 - **Isolamento**: cada teste deve ser independente — não dependa do estado de testes anteriores
 - **Perfil do usuário**: há duas sessões, cada uma de um usuário (o administrador do E2E e o professor do E2E), e o perfil é coluna de `users`, não de sessão.
-  Spec que troca o perfil (unidade, ano, turma, professor, disciplina) precisa ler o perfil que encontrou no começo e devolvê-lo no `afterAll`, e entra na lista `SPECS_QUE_TROCAM_O_PERFIL` do `playwright.config.js`.
-  Os specs dessa lista formam o projeto `troca de perfil`, que roda um arquivo por vez e só depois de todos os outros terminarem: com o perfil trocado, qualquer spec que rodasse ao mesmo tempo na mesma conta abriria com o perfil errado.
-  Esse projeto é o teardown do `setup` e por isso não depende dele: para rodar só um desses arquivos, rode antes `npx playwright test --project=setup`.
+  Spec que troca o perfil (unidade, ano, turma, professor, disciplina) precisa ler o perfil que encontrou no começo e devolvê-lo no `afterAll`, rodar isolado (`npx playwright test <arquivo>`) e nunca junto de outro spec que também troque o perfil: dois arquivos assim, em workers diferentes, atropelam o perfil um do outro.
 - **Idioma**: descreva os testes em português (consistente com o projeto), mas escreva código em inglês
 
 ### 3. Dicas de debug
@@ -202,6 +200,7 @@ O arquivo `playwright.config.js` define:
 O workflow `.github/workflows/e2e.yml` roda a suíte inteira todo sábado às 03:00 (horário de Brasília) na `main`, separado dos testes unitários.
 O job sobe o próprio ambiente nos runners self-hosted: Postgres e Redis como serviços, a base de demonstração restaurada do zero, o Rails em `development` e o Playwright na imagem oficial `mcr.microsoft.com/playwright`, na versão do `@playwright/test` do `yarn.lock`.
 O navegador fica no container porque, direto no host do runner, o Chromium não consegue subir os processos filhos.
+A suíte roda com um worker só (`--workers=1`): dois specs que trocam o perfil da mesma conta, ou um deles e qualquer outro spec, não podem rodar ao mesmo tempo.
 Ele roda só em runner self-hosted com o label `e2e`: Rails, Postgres e navegador juntos chegam a 2 GB de memória, mais do que os demais runners têm livre.
 Sem nenhum runner com esse label, a execução fica na fila e não roda.
 

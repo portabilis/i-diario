@@ -239,12 +239,14 @@ jobs:
           PLAYWRIGHT_HTML_OPEN: never
         # Rede do host para alcançar o Rails em 127.0.0.1; o usuário do runner para que relatório e traces
         # fiquem apagáveis pelo checkout da execução seguinte.
+        # Um worker: o perfil é coluna de users, e enquanto um spec está com o perfil da conta trocado, o
+        # spec que rodasse ao mesmo tempo abriria com o perfil dele.
         run: |
           docker run --rm --network host --ipc=host \
             --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI \
             -e E2E_BASE_URL -e E2E_USER_EMAIL -e E2E_USER_PASSWORD -e PLAYWRIGHT_HTML_OPEN \
             -v "$PWD:/app" -w /app "$PLAYWRIGHT_IMAGE" \
-            npx playwright test --reporter=list,html
+            npx playwright test --workers=1 --reporter=list,html
 
       - name: Upload report
         if: always()

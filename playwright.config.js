@@ -4,13 +4,6 @@ const { defineConfig } = require('@playwright/test');
 
 const STORAGE_STATE = 'spec/e2e/.auth/user.json';
 
-// O perfil é coluna de `users`, não de sessão: enquanto um destes specs está com o perfil trocado,
-// todo spec que roda ao mesmo tempo na mesma conta abre com o perfil dele.
-const SPECS_QUE_TROCAM_O_PERFIL = [
-  '**/dispensa-de-avaliacao-sem-turma.spec.js',
-  '**/frequencia-impressao-por-etapa-sem-etapa.spec.js'
-];
-
 module.exports = defineConfig({
   testDir: './spec/e2e',
   // Duas navegações na listagem mais pesada passam de 30 s quando o app em modo de
@@ -31,29 +24,16 @@ module.exports = defineConfig({
   projects: [
     {
       name: 'setup',
-      testMatch: /auth\.setup\.js/,
-      // O teardown roda depois de todos os projetos que dependem do setup terminarem, com ou sem
-      // falha entre eles; um projeto em `dependencies` seria pulado ao primeiro teste que falhasse.
-      teardown: 'troca de perfil'
+      testMatch: /auth\.setup\.js/
     },
     {
       name: 'chromium',
-      testIgnore: ['**/auth.setup.js', ...SPECS_QUE_TROCAM_O_PERFIL],
+      testIgnore: ['**/auth.setup.js'],
       use: {
         browserName: 'chromium',
         storageState: STORAGE_STATE
       },
       dependencies: ['setup']
-    },
-    {
-      name: 'troca de perfil',
-      testMatch: SPECS_QUE_TROCAM_O_PERFIL,
-      // Um arquivo por vez: dois specs que trocam o perfil ao mesmo tempo atropelam um ao outro.
-      workers: 1,
-      use: {
-        browserName: 'chromium',
-        storageState: STORAGE_STATE
-      }
     }
   ]
 });
