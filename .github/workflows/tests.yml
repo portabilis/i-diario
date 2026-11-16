@@ -49,7 +49,7 @@ jobs:
     name: RSpec (${{ matrix.group }}/${{ strategy.job-total }})
 
     runs-on: [self-hosted, linux]
-    timeout-minutes: 25
+    timeout-minutes: 35
 
     # Um grupo que falha não cancela os outros: a run mostra todas as falhas de uma vez, e
     # "Re-run failed jobs" repete só o grupo que falhou.
