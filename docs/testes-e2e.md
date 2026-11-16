@@ -164,7 +164,9 @@ test.describe('Nome da funcionalidade', () => {
 - **Foco**: se o teste envia teclas, garanta que o elemento correto está focado com `await expect(locator).toBeFocused()`
 - **Isolamento**: cada teste deve ser independente — não dependa do estado de testes anteriores
 - **Perfil do usuário**: há duas sessões, cada uma de um usuário (o administrador do E2E e o professor do E2E), e o perfil é coluna de `users`, não de sessão.
-  Spec que troca o perfil (unidade, ano, turma, professor, disciplina) precisa ler o perfil que encontrou no começo e devolvê-lo no `afterAll`, rodar isolado (`npx playwright test <arquivo>`) e nunca junto de outro spec que também troque o perfil: dois arquivos assim, em workers diferentes, atropelam o perfil um do outro.
+  Spec que troca o perfil (unidade, ano, turma, professor, disciplina) precisa ler o perfil que encontrou no começo e devolvê-lo no `afterAll`, e entra na lista `SPECS_QUE_TROCAM_O_PERFIL` do `playwright.config.js`.
+  Os specs dessa lista formam o projeto `troca de perfil`, que roda um arquivo por vez e só depois de todos os outros terminarem: com o perfil trocado, qualquer spec que rodasse ao mesmo tempo na mesma conta abriria com o perfil errado.
+  Esse projeto é o teardown do `setup` e por isso não depende dele: para rodar só um desses arquivos, rode antes `npx playwright test --project=setup`.
 - **Idioma**: descreva os testes em português (consistente com o projeto), mas escreva código em inglês
 
 ### 3. Dicas de debug
