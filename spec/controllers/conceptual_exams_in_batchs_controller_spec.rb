@@ -362,6 +362,42 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
     end
   end
 
+  # O lote grava só a disciplina do perfil: o seletor não pode oferecer a turma em que o
+  # professor linkado a ela não leciona essa disciplina
+  describe '#classrooms_by_current_profile' do
+    let(:third_discipline) { create(:discipline) }
+    let(:other_teacher) { create(:teacher) }
+    let(:same_discipline_classroom) { create(:classroom, unity: unity, year: classroom.year) }
+    let(:shared_classroom) { create(:classroom, unity: unity, year: classroom.year) }
+
+    before do
+      allow(controller).to receive(:current_school_year).and_return(classroom.year)
+
+      create(
+        :teacher_discipline_classroom,
+        teacher: teacher,
+        classroom: same_discipline_classroom,
+        discipline: discipline
+      )
+      create(
+        :teacher_discipline_classroom,
+        teacher: teacher,
+        classroom: shared_classroom,
+        discipline: third_discipline
+      )
+      create(
+        :teacher_discipline_classroom,
+        teacher: other_teacher,
+        classroom: shared_classroom,
+        discipline: discipline
+      )
+    end
+
+    it 'lists only the classrooms where the teacher teaches the discipline of the profile' do
+      expect(controller.send(:classrooms_by_current_profile)).to contain_exactly(classroom, same_discipline_classroom)
+    end
+  end
+
   describe '#student_enrollments' do
     let(:memory_store) { ActiveSupport::Cache::MemoryStore.new }
     let(:step) { StepsFetcher.new(classroom).steps.first }
@@ -612,6 +648,70 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
 
         expect(memory_store.exist?(own_entity_key)).to be(false)
         expect(memory_store.exist?(other_entity_key)).to be(true)
+      end
+    end
+
+    # Alcançar a turma não basta: o vínculo do professor com ela precisa ser na disciplina que
+    # o lote grava, senão o conceito sobrescreve o de outro professor
+    context 'when the current teacher is linked to the classroom only by another discipline' do
+      let(:other_subject_teacher) { create(:teacher) }
+
+      before do
+        create(
+          :teacher_discipline_classroom,
+          teacher: other_subject_teacher,
+          classroom: classroom,
+          discipline: other_discipline,
+          score_type: ScoreTypes::CONCEPT
+        )
+        sign_in_as(
+          create(:user, :with_user_role_teacher, admin: false, teacher: other_subject_teacher),
+          teacher: other_subject_teacher
+        )
+      end
+
+      it 'denies the exclusion and keeps the concepts of both disciplines' do
+        delete :destroy_multiple, params: params
+
+        expect_denied
+        expect(
+          ConceptualExamValue.where(conceptual_exam_id: exam_both_disciplines.id).count
+        ).to eq(2)
+      end
+
+      it 'denies the write and keeps the concept of the discipline' do
+        original_value = value_of(discipline.id).value
+
+        put :create_or_update_multiple, params: multiple_values_params(discipline.id, original_value.to_i + 1)
+
+        expect_denied
+        expect(value_of(discipline.id).reload.value).to eq(original_value)
+      end
+
+      it 'denies the launch of the whole classroom' do
+        post :create, params: create_params
+
+        expect_denied
+      end
+    end
+
+    # A recusa vale apenas para o papel de professor: administrador e servidor seguem somente
+    # pelo ClassroomReach, o caminho de quem responde pelo professor assumido
+    context 'when the user is an administrator and the assumed teacher has no link by the discipline' do
+      let(:unlinked_teacher) { create(:teacher) }
+
+      before do
+        allow(controller).to receive(:current_teacher).and_return(unlinked_teacher)
+        allow(controller).to receive(:current_teacher_id).and_return(unlinked_teacher.id)
+      end
+
+      it 'destroys the concepts of the discipline of the profile' do
+        delete :destroy_multiple, params: params
+
+        expect(flash[:success]).to eq(I18n.t('conceptual_exams_in_batchs.messages.destroy_success'))
+        expect(
+          ConceptualExamValue.where(conceptual_exam_id: exam_both_disciplines.id).pluck(:discipline_id)
+        ).to eq([other_discipline.id])
       end
     end
 

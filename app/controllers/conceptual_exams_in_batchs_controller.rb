@@ -284,8 +284,13 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
   helper_method :steps_current_classroom
 
+  # O lote grava a disciplina do perfil: só entram as turmas em que o professor a leciona.
+  # Os dois escopos fazem o mesmo joins, que o Rails junta: professor e disciplina valem para o
+  # mesmo vínculo, não para vínculos diferentes da mesma turma
   def classrooms_by_current_profile
-    Classroom.by_unity_and_teacher(current_unity, current_teacher_id).by_year(current_school_year)
+    Classroom.by_unity_and_teacher(current_unity, current_teacher_id)
+             .by_teacher_discipline(current_user_discipline&.id)
+             .by_year(current_school_year)
   end
   helper_method :classrooms_by_current_profile
 
@@ -439,6 +444,22 @@ class ConceptualExamsInBatchsController < ApplicationController
   def authorize_classroom_change
     authorize ConceptualExam, :update?
     authorize_classroom_reach(resource_params[:classroom_id])
+    authorize_profile_discipline_in_classroom(resource_params[:classroom_id])
+  end
+
+  # Para o professor, alcançar a turma não basta: o vínculo com ela precisa ser na disciplina do
+  # perfil, que é a que o lote grava. Administrador e servidor ficam no alcance do ClassroomReach
+  def authorize_profile_discipline_in_classroom(classroom_id)
+    return unless current_user.teacher?
+
+    teacher_relation = TeacherRelationFetcher.new(
+      teacher_id: current_teacher_id,
+      classroom: classroom_id,
+      discipline_id: current_user_discipline&.id
+    )
+    return if teacher_relation.exists_classroom_and_discipline_in_relation?
+
+    raise Pundit::NotAuthorizedError
   end
 
   # O lote só monta conceitos da disciplina do perfil: outra disciplina no pedido não veio da tela
