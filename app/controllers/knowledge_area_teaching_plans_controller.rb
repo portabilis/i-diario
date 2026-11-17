@@ -83,6 +83,12 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
     authorize @knowledge_area_teaching_plan
 
     if @knowledge_area_teaching_plan.save
+      ProductAnalytics.track(
+        'plano_de_ensino_salvo',
+        acao: 'criado',
+        tipo: 'area_conhecimento',
+        ano: @knowledge_area_teaching_plan.teaching_plan.year
+      )
       respond_with @knowledge_area_teaching_plan, location: knowledge_area_teaching_plans_path
     else
       yearly_term_type_id
@@ -126,6 +132,12 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
     authorize @knowledge_area_teaching_plan
 
     if @knowledge_area_teaching_plan.save
+      ProductAnalytics.track(
+        'plano_de_ensino_salvo',
+        acao: 'atualizado',
+        tipo: 'area_conhecimento',
+        ano: @knowledge_area_teaching_plan.teaching_plan.year
+      )
       respond_with @knowledge_area_teaching_plan, location: knowledge_area_teaching_plans_path
     else
       yearly_term_type_id
@@ -203,6 +215,13 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
     )
 
     flash[:success] = t('knowledge_area_teaching_plans.do_copy.copying')
+
+    ProductAnalytics.track(
+      'plano_de_ensino_salvo',
+      acao: 'copiado',
+      tipo: 'area_conhecimento',
+      ano: form[:year].presence&.to_i
+    )
 
     redirect_to :knowledge_area_teaching_plans
   end

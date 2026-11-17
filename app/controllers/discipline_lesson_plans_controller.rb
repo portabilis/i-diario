@@ -88,6 +88,13 @@ class DisciplineLessonPlansController < ApplicationController
     authorize @discipline_lesson_plan
 
     if @discipline_lesson_plan.save
+      ProductAnalytics.track(
+        'plano_de_aula_salvo',
+        acao: 'criado',
+        tipo: 'disciplina',
+        turma_id: @discipline_lesson_plan.lesson_plan.classroom_id,
+        disciplina_id: @discipline_lesson_plan.discipline_id
+      )
       respond_with @discipline_lesson_plan, location: discipline_lesson_plans_path
     else
       fetch_disciplines_by_classroom
@@ -130,6 +137,13 @@ class DisciplineLessonPlansController < ApplicationController
     authorize @discipline_lesson_plan
 
     if @discipline_lesson_plan.save
+      ProductAnalytics.track(
+        'plano_de_aula_salvo',
+        acao: 'atualizado',
+        tipo: 'disciplina',
+        turma_id: @discipline_lesson_plan.lesson_plan.classroom_id,
+        disciplina_id: @discipline_lesson_plan.discipline_id
+      )
       respond_with @discipline_lesson_plan, location: discipline_lesson_plans_path
     else
       fetch_disciplines_by_classroom
@@ -159,7 +173,14 @@ class DisciplineLessonPlansController < ApplicationController
       clone_params.merge(teacher: current_teacher, entity_id: current_entity.id)
     )
 
-    flash[:success] = t('.messages.copy_succeed') if @form.clone!
+    return unless @form.clone!
+
+    flash[:success] = t('.messages.copy_succeed')
+    ProductAnalytics.track(
+      'plano_de_aula_salvo',
+      acao: 'copiado',
+      tipo: 'disciplina'
+    )
   end
 
   def teaching_plan_contents

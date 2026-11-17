@@ -127,6 +127,12 @@ class ConceptualExamsInBatchsController < ApplicationController
 
     if conceptual_exams_creator.call!
       flash[:success] = t('conceptual_exams_in_batchs.messages.create_success')
+      ProductAnalytics.track(
+        'notas_lancadas',
+        tipo: 'conceitual_em_lote',
+        turma_id: @classroom.id,
+        etapa: @step&.step_number
+      )
 
       redirect_to conceptual_exams_in_batchs_path
     else

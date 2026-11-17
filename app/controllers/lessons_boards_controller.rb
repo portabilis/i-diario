@@ -52,6 +52,12 @@ class LessonsBoardsController < ApplicationController
     authorize resource
 
     if resource.save
+      ProductAnalytics.track(
+        'quadro_de_aulas_salvo',
+        acao: 'criado',
+        turma_id: resource.classroom_id,
+        periodo: resource.period
+      )
       respond_with resource, location: lessons_boards_path
     elsif resource.duplicated?
       redirect_to lessons_boards_path, alert: t('lessons_boards.form.already_exists')
@@ -77,6 +83,12 @@ class LessonsBoardsController < ApplicationController
     authorize resource
 
     if resource.save
+      ProductAnalytics.track(
+        'quadro_de_aulas_salvo',
+        acao: 'atualizado',
+        turma_id: resource.classroom_id,
+        periodo: resource.period
+      )
       respond_with resource, location: lessons_boards_path
     elsif resource.duplicated?
       redirect_to lessons_boards_path, alert: t('lessons_boards.form.already_exists')

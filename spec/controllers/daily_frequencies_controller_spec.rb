@@ -236,12 +236,32 @@ RSpec.describe DailyFrequenciesController, type: :controller do
 
         expect(response).to redirect_to /#{edit_multiple_daily_frequencies_path}/
       end
+
+      it 'tracks the saved daily frequency' do
+        allow(ProductAnalytics).to receive(:track)
+
+        post :create_or_update_multiple, params: multiple_params(classroom)
+
+        expect(ProductAnalytics).to have_received(:track).with(
+          'frequencia_registrada',
+          turma_id: classroom.id, disciplina_id: discipline.id, tipo_frequencia: 'por_disciplina',
+          data_aula: Date.current
+        )
+      end
     end
 
     # A turma vem da requisição: sem o alcance, o professor grava frequência em qualquer turma
     context 'when the current teacher has no link to the classroom' do
       let(:other_classroom) do
         create(:classroom, :with_classroom_trimester_steps, unity: unity, school_calendar: school_calendar)
+      end
+
+      it 'does not track a denied write' do
+        allow(ProductAnalytics).to receive(:track)
+
+        post :create_or_update_multiple, params: multiple_params(other_classroom)
+
+        expect(ProductAnalytics).not_to have_received(:track).with('frequencia_registrada', any_args)
       end
 
       it 'denies the write and redirects to the home page' do

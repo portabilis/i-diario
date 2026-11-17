@@ -88,6 +88,12 @@ class AvaliationsController < ApplicationController
     end
 
     if @avaliation_multiple_creator_form.save
+      ProductAnalytics.track(
+        'avaliacao_cadastrada',
+        acao: 'criado',
+        disciplina_id: params_avaliation_multiple['discipline_id'].presence&.to_i,
+        multiplas_turmas: true
+      )
       has_recovery_flag = @avaliation_multiple_creator_form.avaliations.any? { |a|
         a.include && a.persisted? && a.should_create_recovery
       }
@@ -112,6 +118,13 @@ class AvaliationsController < ApplicationController
 
     authorize resource
     if resource.save
+      ProductAnalytics.track(
+        'avaliacao_cadastrada',
+        acao: 'criado',
+        turma_id: resource.classroom_id,
+        disciplina_id: resource.discipline_id,
+        multiplas_turmas: false
+      )
       respond_to_save
     else
       @avaliation = resource
@@ -161,6 +174,13 @@ class AvaliationsController < ApplicationController
 
     if resource.save
       create_recovery_if_needed
+      ProductAnalytics.track(
+        'avaliacao_cadastrada',
+        acao: 'atualizado',
+        turma_id: resource.classroom_id,
+        disciplina_id: resource.discipline_id,
+        multiplas_turmas: false
+      )
       respond_to_save
     else
       @avaliation.dismiss_description_length_error

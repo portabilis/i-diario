@@ -17,6 +17,7 @@ class ApplicationController < ActionController::Base
 
   include BootstrapFlashHelper
   include Pundit
+  include ProductAnalyticsTracking
   skip_around_action :set_locale_from_url
   around_action :handle_customer
   before_action :set_honeybadger_context

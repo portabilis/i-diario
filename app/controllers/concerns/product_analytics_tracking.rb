@@ -1,0 +1,40 @@
+# frozen_string_literal: true
+
+# Eventos de navegação (tela inicial e abertura de módulo do menu) e apoio às propriedades dos
+# eventos disparados pelos controllers. O envio é de ProductAnalytics.
+module ProductAnalyticsTracking
+  extend ActiveSupport::Concern
+
+  included do
+    after_action :track_page_access, if: :user_signed_in?
+  end
+
+  private
+
+  # Conta a abertura da tela, não o uso dela: só GET de página inteira com sucesso. XHR, JSON, PDF e
+  # redirecionamento ficam fora, e os filtros por GET que recarregam a tela contam de novo.
+  def track_page_access
+    return unless ProductAnalytics.configured? && page_access?
+
+    if controller_path == 'dashboard' && action_name == 'index'
+      ProductAnalytics.track('home_acessada')
+    elsif (menu = ProductAnalytics::MenuMap.module_for(controller_path, action_name))
+      ProductAnalytics.track('modulo_acessado', modulo: menu, tela: controller_name, acao_tela: action_name)
+    end
+  end
+
+  def page_access?
+    request.get? && !request.xhr? && request.format.html? && response.status == 200
+  end
+
+  def analytics_frequency_type(discipline_id)
+    discipline_id.present? ? 'por_disciplina' : 'geral'
+  end
+
+  # Data vinda do formulário, já aceita pela ação; valor que não é data vai vazio.
+  def analytics_date(value)
+    value.presence&.to_date
+  rescue ArgumentError
+    nil
+  end
+end
