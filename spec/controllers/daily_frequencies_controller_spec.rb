@@ -138,6 +138,17 @@ RSpec.describe DailyFrequenciesController, type: :controller do
       }
     end
 
+    context 'without a school calendar for the profile' do
+      it 'redirects to the root path asking for a school calendar' do
+        allow(controller).to receive(:current_school_calendar).and_return(nil)
+
+        post_frequency('')
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.daily_frequencies.require_school_calendar'))
+      end
+    end
+
     context 'when no absence justification is sent' do
       it 'saves the frequency of the whole classroom' do
         post_frequency('')
@@ -473,6 +484,19 @@ RSpec.describe DailyFrequenciesController, type: :controller do
 
         expect(response).to redirect_to(root_path)
         expect(flash[:alert]).to eq(I18n.t('errors.daily_frequencies.require_school_calendar'))
+      end
+    end
+
+    context 'with a unity discarded after it was chosen in the profile' do
+      it 'redirects to the root path asking for a unity' do
+        unity.discard
+
+        expect(user.reload.current_unity).to be_nil
+
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
       end
     end
   end
