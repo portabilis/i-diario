@@ -24,7 +24,7 @@ RSpec.describe ProductAnalyticsWorker, type: :worker do
   it 'runs on the low queue, with bounded retries and no unique lock' do
     options = described_class.get_sidekiq_options
 
-    expect(options).to include('queue' => :low, 'retry' => 5, 'dead' => false)
+    expect(options).to include('queue' => :low, 'retry' => 10, 'dead' => false)
     expect(options).not_to include('lock')
   end
 

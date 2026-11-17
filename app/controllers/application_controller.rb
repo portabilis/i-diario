@@ -17,12 +17,13 @@ class ApplicationController < ActionController::Base
 
   include BootstrapFlashHelper
   include Pundit
-  include ProductAnalyticsTracking
   skip_around_action :set_locale_from_url
   around_action :handle_customer
   before_action :set_honeybadger_context
   around_action :set_user_current
   around_action :set_thread_origin_type
+  # Depois dos around_action: o after_action dele precisa da rede, do usuário e da origem da requisição
+  include ProductAnalyticsTracking
 
   respond_to :html, :json
 

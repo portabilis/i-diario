@@ -16,13 +16,18 @@ class ProductAnalyticsWorker
   OPEN_TIMEOUT = 2
   READ_TIMEOUT = 5
 
-  # O evento perde valor com o tempo; 5 tentativas cobrem algumas horas de PostHog fora do ar.
-  sidekiq_options queue: :low, retry: 5, dead: false
+  # O evento perde valor com o tempo: com o intervalo padrão do Sidekiq, 10 tentativas cobrem cerca de
+  # quatro horas de PostHog fora do ar, e depois o evento é descartado.
+  sidekiq_options queue: :low, retry: 10, dead: false
 
   def perform(event)
-    return unless ProductAnalytics.configured?
+    unless ProductAnalytics.configured?
+      logger.info("ProductAnalytics: #{event['event']} descartado, envio desligado")
+      return
+    end
 
     response = post_batch([event])
+    logger.info("ProductAnalytics: PostHog respondeu #{response.code} ao evento #{event['event']}")
 
     return if response.is_a?(Net::HTTPSuccess)
 

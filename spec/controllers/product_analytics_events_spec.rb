@@ -358,3 +358,36 @@ RSpec.describe LessonsBoardsController, type: :controller do
     end
   end
 end
+
+# Sem stub em ProductAnalytics: o evento de navegação precisa enxergar o usuário, a rede e a origem
+# da requisição, que só existem dentro dos around_action do ApplicationController.
+RSpec.describe DashboardController, type: :controller do
+  let(:entity) { Entity.find_by(domain: 'test.host') }
+  let(:user) { create(:user, :with_user_role_teacher, admin: false) }
+  let(:secrets) { Rails.application.secrets }
+
+  around do |example|
+    entity.using_connection { example.run }
+  end
+
+  before do
+    Sidekiq::Worker.clear_all
+    allow(secrets).to receive(:posthog_api_key).and_return('phc_test')
+    allow(secrets).to receive(:posthog_host).and_return('https://posthog.example.com')
+    allow(secrets).to receive(:posthog_identity_secret).and_return('identity-secret')
+    allow(secrets).to receive(:posthog_disabled_events).and_return(nil)
+    sign_in(user)
+    request.env['REQUEST_PATH'] = ''
+  end
+
+  it 'enqueues the home event with the context of the request' do
+    get :index, params: { locale: 'pt-BR' }
+
+    events = ProductAnalyticsWorker.jobs.map { |job| job['args'].first }
+
+    expect(events.map { |event| event['event'] }).to eq(['home_acessada'])
+    expect(events.first['properties']).to include(
+      'entidade_id' => entity.id, 'perfil_acesso' => AccessLevel::TEACHER, 'origem' => 'web'
+    )
+  end
+end
