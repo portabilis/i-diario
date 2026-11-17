@@ -200,6 +200,7 @@ O arquivo `playwright.config.js` define:
 O workflow `.github/workflows/e2e.yml` roda a suíte inteira todo sábado às 03:00 (horário de Brasília) na `main`, separado dos testes unitários.
 O job sobe o próprio ambiente nos runners self-hosted: Postgres e Redis como serviços, a base de demonstração restaurada do zero, o Rails em `development` e o Playwright na imagem oficial `mcr.microsoft.com/playwright`, na versão do `@playwright/test` do `yarn.lock`.
 O navegador fica no container porque, direto no host do runner, o Chromium não consegue subir os processos filhos.
+A suíte roda com um worker só (`--workers=1`): dois specs que trocam o perfil da mesma conta, ou um deles e qualquer outro spec, não podem rodar ao mesmo tempo.
 Ele roda só em runner self-hosted com o label `e2e`: Rails, Postgres e navegador juntos chegam a 2 GB de memória, mais do que os demais runners têm livre.
 Sem nenhum runner com esse label, a execução fica na fila e não roda.
 
@@ -228,7 +229,9 @@ Rascunho não cria tag e só é visível para quem tem escrita no repositório; 
 
 Cada execução baixa o asset e restaura a base limpa, então o que um spec grava não chega à execução seguinte.
 O job registra a rede com o domínio `demo.localhost` e `disabled_sync = true`, para a cópia nunca falar com a API do i-Educar, e roda as migrations pendentes da branch sobre ela.
-O login dos specs é `e2e@example.com`, administrador com escola, turma, disciplina e ano já selecionados no perfil; a senha é gerada a cada execução e não fica em lugar nenhum.
+O login dos specs é `e2e@example.com`, administrador; a senha é gerada a cada execução e não fica em lugar nenhum.
+O passo "Set E2E profile" grava o perfil que os specs supõem: Escola Portabilis, 2026, turma 6º Ano 1 - M, Professor Batman e Ciências.
+É nessa turma que estão os dados dos cenários (quadro de aulas, frequências, aluno em busca ativa); o perfil passa pela mesma validação da troca de perfil da tela.
 
 Para rodar localmente sobre a mesma base:
 
@@ -238,11 +241,11 @@ docker compose exec -T postgres createdb -U idiario idiario_demo
 docker compose exec -T postgres pg_restore -U idiario -d idiario_demo --no-owner --no-privileges < demo.backup
 ```
 
-Depois registre a rede no banco principal como o passo "Register entity" do workflow, defina a senha da conta como o passo "Set E2E password" e aponte o `.env.e2e` para `http://demo.localhost:3000`.
+Depois registre a rede no banco principal como o passo "Register entity" do workflow, defina a senha da conta como o passo "Set E2E password", rode os passos "Drop permissions of unknown features" e "Set E2E profile" e aponte o `.env.e2e` para `http://demo.localhost:3000`.
 
 ### Trocar a base
 
-A base nova precisa manter a conta `e2e@example.com` com papel de administrador e perfil selecionado, e não pode ter dado pessoal.
+A base nova precisa manter a conta `e2e@example.com` com papel de administrador e os registros que o passo "Set E2E profile" procura, e não pode ter dado pessoal.
 Substitua o asset; a próxima execução já usa a base nova:
 
 ```bash
