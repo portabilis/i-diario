@@ -1,0 +1,196 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe ProductAnalytics, type: :service do
+  let(:entity) { Entity.find_by(domain: 'test.host') }
+  let(:secrets) { Rails.application.secrets }
+  let(:api_key) { 'phc_test' }
+  let(:host) { 'https://posthog.example.com/' }
+  let(:identity_secret) { 'identity-secret' }
+  let(:disabled_events) { nil }
+  let(:user) { create(:user, :with_user_role_teacher, current_school_year: 2017) }
+
+  around do |example|
+    entity.using_connection { example.run }
+  end
+
+  before do
+    Sidekiq::Worker.clear_all
+    allow(secrets).to receive(:posthog_api_key).and_return(api_key)
+    allow(secrets).to receive(:posthog_host).and_return(host)
+    allow(secrets).to receive(:posthog_identity_secret).and_return(identity_secret)
+    allow(secrets).to receive(:posthog_disabled_events).and_return(disabled_events)
+  end
+
+  def track(event = 'notas_lancadas', **arguments)
+    described_class.track(event, **{ user: user, entity: entity }.merge(arguments))
+  end
+
+  def user_with_access_level(access_level)
+    user.tap { allow(user).to receive(:current_access_level).and_return(access_level) }
+  end
+
+  def enqueued_event
+    expect(ProductAnalyticsWorker.jobs.size).to eq(1)
+
+    ProductAnalyticsWorker.jobs.first['args'].first
+  end
+
+  describe '.track' do
+    it 'enqueues the event on the low queue with uuid, action time and pseudonymous distinct_id' do
+      track
+
+      job = ProductAnalyticsWorker.jobs.first
+      event = enqueued_event
+      expected_id = OpenSSL::HMAC.hexdigest('SHA256', identity_secret, "#{entity.id}:#{user.id}")[0, 32]
+
+      expect(job['queue']).to eq('low')
+      expect(event['event']).to eq('notas_lancadas')
+      expect(event['distinct_id']).to eq(expected_id)
+      expect(event['uuid']).to match(/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/)
+      expect(Time.iso8601(event['timestamp'])).to be_within(1.second).of(Time.current)
+    end
+
+    it 'sends the common properties of the request context' do
+      track
+
+      expect(enqueued_event['properties']).to eq(
+        'entidade_id' => entity.id,
+        'entidade_nome' => entity.name,
+        'escola_id' => user.current_unity.id,
+        'escola_nome' => user.current_unity.name,
+        'perfil_acesso' => AccessLevel::TEACHER,
+        'ano_letivo' => 2017,
+        'origem' => 'web',
+        '$geoip_disable' => true
+      )
+    end
+
+    it 'keeps only the properties listed for the event and serializes dates' do
+      track('frequencia_registrada', turma_id: 10, data_aula: Date.new(2017, 3, 1), observacao: 'texto livre',
+                                     aluno_id: 7)
+
+      properties = enqueued_event['properties']
+
+      expect(properties).to include('turma_id' => 10, 'data_aula' => '2017-03-01')
+      expect(properties).not_to include('observacao', 'aluno_id')
+    end
+
+    it 'does not let event properties override the common ones' do
+      track('notas_lancadas', entidade_id: 999, perfil_acesso: 'student')
+
+      expect(enqueued_event['properties']).to include('entidade_id' => entity.id, 'perfil_acesso' => 'teacher')
+    end
+
+    it 'marks the origin as api inside the API thread context' do
+      Thread.current[:origin_type] = OriginTypes::API_V2
+      track
+      expect(enqueued_event['properties']['origem']).to eq('api')
+    ensure
+      Thread.current[:origin_type] = nil
+    end
+
+    it 'sets the person profile only on login, without personal data' do
+      track('login_realizado', metodo: 'senha')
+
+      expect(enqueued_event['properties']['$set']).to eq(
+        'perfil_acesso' => AccessLevel::TEACHER, 'entidade_id' => entity.id
+      )
+    end
+
+    it 'uses the current thread user and entity by default' do
+      User.current = user
+      described_class.track('home_acessada')
+
+      expect(enqueued_event['properties']['entidade_id']).to eq(entity.id)
+    ensure
+      User.current = nil
+    end
+
+    it 'raises for an event outside the tracking plan, even when disabled' do
+      allow(secrets).to receive(:posthog_api_key).and_return(nil)
+
+      expect { track('evento_inventado') }.to raise_error(ArgumentError, /evento_inventado/)
+    end
+
+    [AccessLevel::ADMINISTRATOR, AccessLevel::EMPLOYEE].each do |access_level|
+      it "tracks the #{access_level} profile" do
+        track('home_acessada', user: user_with_access_level(access_level))
+
+        expect(ProductAnalyticsWorker.jobs.size).to eq(1)
+      end
+    end
+
+    [AccessLevel::STUDENT, AccessLevel::PARENT].each do |access_level|
+      it "does not track the #{access_level} profile" do
+        track('home_acessada', user: user_with_access_level(access_level))
+
+        expect(ProductAnalyticsWorker.jobs).to be_empty
+      end
+    end
+
+    it 'does not track a user without a current profile' do
+      track('home_acessada', user: create(:user))
+
+      expect(ProductAnalyticsWorker.jobs).to be_empty
+    end
+
+    it 'does not track without a user or an entity' do
+      track('home_acessada', user: nil)
+      track('home_acessada', entity: nil)
+
+      expect(ProductAnalyticsWorker.jobs).to be_empty
+    end
+
+    [
+      [:posthog_api_key, nil],
+      [:posthog_host, '  '],
+      [:posthog_identity_secret, '']
+    ].each do |key, value|
+      it "sends nothing when #{key} is missing" do
+        allow(secrets).to receive(key).and_return(value)
+
+        track
+
+        expect(ProductAnalyticsWorker.jobs).to be_empty
+      end
+    end
+
+    context 'when the event is in posthog_disabled_events' do
+      let(:disabled_events) { %w[modulo_acessado notas_lancadas] }
+
+      it 'sends nothing for that event and keeps the others' do
+        track('notas_lancadas')
+        track('home_acessada')
+
+        expect(ProductAnalyticsWorker.jobs.map { |job| job['args'].first['event'] }).to eq(['home_acessada'])
+      end
+    end
+
+    context 'when posthog_disabled_events is a comma separated string' do
+      let(:disabled_events) { 'modulo_acessado, notas_lancadas' }
+
+      it 'disables each listed event' do
+        track('notas_lancadas')
+
+        expect(ProductAnalyticsWorker.jobs).to be_empty
+      end
+    end
+
+    it 'does not break the request when the enqueue fails' do
+      allow(ProductAnalyticsWorker).to receive(:perform_async).and_raise(Redis::CannotConnectError)
+      allow(Honeybadger).to receive(:notify)
+
+      expect(track).to be_nil
+      expect(Honeybadger).to have_received(:notify)
+        .with(an_instance_of(Redis::CannotConnectError), context: { product_analytics_event: 'notas_lancadas' })
+    end
+  end
+
+  describe '.host' do
+    it 'drops the trailing slash' do
+      expect(described_class.host).to eq('https://posthog.example.com')
+    end
+  end
+end
