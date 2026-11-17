@@ -70,6 +70,15 @@ RSpec.describe ExamRecordReportController, type: :controller do
   end
 
   describe 'GET #form' do
+    it 'redirects to the root path asking for a unity' do
+      allow(controller).to receive(:current_unity).and_return(nil)
+
+      get :form, params: { locale: 'pt-BR' }
+
+      expect(response).to redirect_to(root_path)
+      expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
+    end
+
     it 'lists only the unities where the profile teacher has classrooms' do
       create(
         :classroom,

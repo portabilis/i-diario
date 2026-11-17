@@ -453,6 +453,30 @@ RSpec.describe DailyFrequenciesController, type: :controller do
     end
   end
 
+  describe 'GET #new' do
+    context 'without a unity in the profile' do
+      it 'redirects to the root path asking for a unity' do
+        allow(controller).to receive(:current_unity).and_return(nil)
+
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
+      end
+    end
+
+    context 'without a school calendar for the profile' do
+      it 'redirects to the root path asking for a school calendar' do
+        allow(controller).to receive(:current_school_calendar).and_return(nil)
+
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.daily_frequencies.require_school_calendar'))
+      end
+    end
+  end
+
   describe 'DELETE #destroy_multiple' do
     let!(:daily_frequency_1) {
       create(

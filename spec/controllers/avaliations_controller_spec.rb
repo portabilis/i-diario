@@ -117,6 +117,19 @@ RSpec.describe AvaliationsController, type: :controller do
   # Professores nao podem desabilitar a criacao automatica de recuperacao quando a
   # configuracao geral esta habilitada: o checkbox fica travado e o valor e forcado
   # no servidor. Usuarios administradores/funcionarios continuam podendo desmarcar.
+  describe '#index' do
+    it 'redirects to the root path asking for a unity' do
+      entity.using_connection do
+        allow(controller).to receive(:current_unity).and_return(nil)
+
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
+      end
+    end
+  end
+
   describe 'should_create_recovery lock for teachers' do
     before do
       allow(controller).to receive(:current_user).and_return(user)
