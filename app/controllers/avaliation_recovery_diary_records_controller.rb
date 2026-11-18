@@ -54,7 +54,7 @@ class AvaliationRecoveryDiaryRecordsController < ApplicationController
       set_options_by_user
       fetch_disciplines_by_classroom
 
-      @number_of_decimal_places = current_test_setting.number_of_decimal_places
+      @number_of_decimal_places = number_of_decimal_places
       reload_students_list if daily_note_students.present?
 
       render :new
@@ -80,7 +80,7 @@ class AvaliationRecoveryDiaryRecordsController < ApplicationController
     reload_students_list
     @existing_recovery_scores = existing_recovery_scores_map
 
-    @number_of_decimal_places = current_test_setting.number_of_decimal_places
+    @number_of_decimal_places = number_of_decimal_places
   end
 
   def update
@@ -102,7 +102,7 @@ class AvaliationRecoveryDiaryRecordsController < ApplicationController
       set_options_by_user
       fetch_disciplines_by_classroom
 
-      @number_of_decimal_places = current_test_setting.number_of_decimal_places
+      @number_of_decimal_places = number_of_decimal_places
       reload_students_list if daily_note_students.present?
 
       render :edit
@@ -239,6 +239,14 @@ class AvaliationRecoveryDiaryRecordsController < ApplicationController
       .by_discipline_id(@avaliation_recovery_diary_record.recovery_diary_record.discipline_id)
       .by_classroom_id(@avaliation_recovery_diary_record.recovery_diary_record.classroom_id)
       .ordered
+  end
+
+  # A precisão da nota vem da avaliação recuperada, que sempre tem configuração de avaliação;
+  # a configuração do perfil só serve de reserva quando o registro ainda não tem avaliação.
+  def number_of_decimal_places
+    test_setting = @avaliation_recovery_diary_record.avaliation&.test_setting || current_test_setting
+
+    test_setting&.number_of_decimal_places
   end
 
   def fetch_student_enrollments
