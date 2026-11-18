@@ -7,13 +7,6 @@ module ProductAnalytics
   # YAML: um decorator pode trocar o menu inteiro no initialize, e os itens dele também contam. A ação
   # de entrada é a do `path` do item (index, new ou edit), resolvida pelas rotas.
   class MenuMap
-    ROUTING_ERRORS = [
-      NoMethodError,
-      ArgumentError,
-      ActionController::RoutingError,
-      ActionController::UrlGenerationError
-    ].freeze
-
     # O menu não depende do usuário: o render só seria usado para desenhar, e aqui nada é desenhado.
     class NullRender
       def initialize(*); end
@@ -51,13 +44,21 @@ module ProductAnalytics
         [menu['path'], *submenus].compact
       end
 
-      # Item cujo path não gera URL sem parâmetro (ou não existe) fica fora do mapa.
+      # Item cujo path não existe ou não gera URL sem parâmetro fica fora do mapa, e a tela dele não
+      # gera modulo_acessado: o log diz qual item, porque no evento a falta não aparece.
       def recognize(path_helper)
-        url = Rails.application.routes.url_helpers.public_send(path_helper)
-        route = Rails.application.routes.recognize_path(url, method: :get)
+        helpers = Rails.application.routes.url_helpers
+        return skip(path_helper, 'rota inexistente') unless helpers.respond_to?(path_helper)
+
+        route = Rails.application.routes.recognize_path(helpers.public_send(path_helper), method: :get)
 
         [route[:controller], route[:action]]
-      rescue *ROUTING_ERRORS
+      rescue ActionController::RoutingError, ActionController::UrlGenerationError => e
+        skip(path_helper, e.class.name)
+      end
+
+      def skip(path_helper, reason)
+        Rails.logger.warn("ProductAnalytics: item de menu #{path_helper} fora do mapa de navegação (#{reason})")
         nil
       end
     end
