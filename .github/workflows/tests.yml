@@ -222,7 +222,7 @@ jobs:
     name: Result
     if: always()
     needs: [rspec, javascript]
-    runs-on: [self-hosted, linux]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
