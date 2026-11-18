@@ -66,9 +66,9 @@ module ConceptualExamsInBatchs
     end
 
     def clear_status_cache
-      cache_key = "#{StepsFetcher.new(@classroom).steps.size}-steps-#{@classroom.id}-#{@teacher.id}"
+      steps_size = StepsFetcher.new(@classroom).steps.size
 
-      Rails.cache.delete(cache_key)
+      Rails.cache.delete(status_cache_key(@classroom, @teacher.id, steps_size))
     end
   end
 end

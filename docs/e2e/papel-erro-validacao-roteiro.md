@@ -1,4 +1,4 @@
-# Roteiro E2E: erro de validação ao criar papel
+# Roteiro E2E: erro de validação ao salvar papel
 
 ## Contexto
 
@@ -22,10 +22,16 @@ mesmo fluxo:
 - envio com o vínculo de usuário de outro papel: o vínculo tem de ser descartado, e não derrubar a
   tela para o erro genérico.
 
+A edição de papel gravado segue outro caminho: quando o envio reprova na validação de um vínculo de
+usuário, o controller redireciona de volta para a edição com as mensagens no aviso do layout.
+O nome do campo do vínculo é o que a mensagem exibe, e ele precisa sair em português ("Unidade não
+pode ficar em branco", "Usuário não pode ficar em branco"), e não no nome técnico do atributo.
+
 Oráculo: o status da resposta do envio do formulário, o estado do formulário renderizado (campo com
 o erro, mensagem da regra e valor preservado), a lista de abas do formulário (`ul.nav-tabs` dentro de
 `form.smart-form`) e, na edição, a tabela de vínculos dentro do painel da aba e o papel ainda na
-listagem depois de salvar.
+listagem depois de salvar. Quando o erro volta pelo redirecionamento, o oráculo é o texto do aviso
+`#flash-messages .alert-danger` e a contagem de vínculos, que é o que vem do banco.
 A tela com o defeito responde 500 (ou leva para o Início com "Ops! Ocorreu um erro") e não tem
 formulário nenhum: qualquer asserção sobre o formulário devolvido separa os dois estados.
 
@@ -209,6 +215,54 @@ em 500 (`UnknownAttributeError`) e a tela não volta para a listagem.
 - Asserções: `resposta.status() === 302`, caminho da página `/permissoes` e o link "Editar" do
   papel enviado na tabela
 
+### Mensagens do vínculo na edição
+
+#### CT-09: vínculo sem unidade volta com o nome do campo em português
+
+- **Dado que** o usuário abre a edição de um papel gravado com nível Professor ou Servidor, abre a
+  aba "Usuários" e acrescenta um vínculo escolhendo um usuário
+- **Quando** o usuário salva com a unidade do vínculo em branco
+- **Então** o servidor responde 302, a edição volta com o aviso "Unidade não pode ficar em branco" e
+  o vínculo não é gravado
+
+Oráculo: o texto do aviso de alerta do layout depois do redirecionamento e o total de vínculos do
+rodapé da tabela, que é a contagem que vem do banco. Sem a tradução, o nome do campo sai como
+"User roles unity", e é o texto do aviso que separa os dois estados. O total igual antes e depois é
+a prova de que a validação não gravou nada.
+
+**Detalhes Técnicos:**
+- URL: `/permissoes/<id>/editar`, aberta pelo link "Editar" da primeira linha cujo "Nível de
+  acesso" seja Professor ou Servidor; a aba "Usuários" abre pelo link `#a-users`
+- A linha nova entra pelo link `a.add_fields` ("Adicionar permissão"), que numera os campos dela
+- O usuário é escolhido no select2 remoto: o clique vai em `#user-roles tr:last-child td:first-child
+  a.select2-choice`, a busca só dispara com três caracteres em `#select2-drop .select2-input`, e a
+  opção é uma `li.select2-result-selectable` da lista que chega por ajax
+- Envio: `form.smart-form button[type=submit]`; a espera é pela resposta do envio
+- Asserções: `resposta.status() === 302`, o aviso `#flash-messages .alert-danger` com o texto
+  `['Unidade não pode ficar em branco']` e `#users #page_entries_info` com o mesmo total de antes
+
+#### CT-10: vínculo com usuário e unidade em branco volta com uma mensagem por campo
+
+- **Dado que** o usuário abre a edição de um papel gravado com nível Professor ou Servidor que já tem
+  vínculo de usuário, e o envio leva o vínculo com usuário e unidade em branco
+- **Quando** o usuário salva
+- **Então** o servidor responde 302, a edição volta com o aviso "Usuário não pode ficar em branco e
+  Unidade não pode ficar em branco" e o vínculo continua gravado como estava
+
+Oráculo: o texto do aviso, com uma mensagem por campo e sem repetição, e os campos do vínculo
+relidos do banco depois do redirecionamento. Sem a tradução saem "User roles user" e "User roles
+unity"; se o envio tivesse gravado, o vínculo voltaria com os campos em branco.
+
+**Detalhes Técnicos:**
+- URL: a mesma do CT-09, com a aba "Usuários" aberta
+- A linha em branco que o link "Adicionar permissão" acrescenta é descartada pelo `reject_if:
+  :all_blank` antes da validação: as duas mensagens só aparecem num vínculo já gravado, cujos campos
+  são apagados no envio (`role[user_roles_attributes][N][user_id]` e `[unity_id]` em branco), o mesmo
+  pedido de quem limpa os dois campos da linha no navegador
+- Asserções: `resposta.status() === 302`, o aviso `#flash-messages .alert-danger` com o texto
+  `['Usuário não pode ficar em branco e Unidade não pode ficar em branco']`, e a linha do vínculo
+  (achada pelo `input[name$="[id]"]`) com o usuário e a unidade que tinha antes do envio
+
 ## Autovalidação do roteiro
 
 | Critério de aceite | Cenário | Verificação |
@@ -219,6 +273,8 @@ em 500 (`UnknownAttributeError`) e a tela não volta para a listagem.
 | Nome repetido também é um erro de validação que devolve o formulário | CT-03 | Coberto; mensagem "já está em uso" |
 | Permissão incompatível com o nível mostra a mensagem da regra, e não o aviso genérico | CT-06 | Coberto; texto da regra no bloco de erro de base, aviso genérico ausente |
 | Vínculo de usuário de outro papel no envio da criação não derruba a tela | CT-07 | Coberto; resposta 200 com o erro do Nome no formulário |
+| Vínculo sem unidade volta com o nome do campo em português | CT-09 | Coberto; aviso "Unidade não pode ficar em branco" e total de vínculos inalterado |
+| Vínculo com usuário e unidade em branco volta com as duas mensagens, uma por campo, sem repetição | CT-10 | Coberto; aviso "Usuário não pode ficar em branco e Unidade não pode ficar em branco" e o vínculo ainda gravado |
 
 Achados e decisões:
 
@@ -230,8 +286,12 @@ Achados e decisões:
 | O formulário de edição manda os vínculos indexados por posição ("0", "1"...), e não uma lista | O filtro de vínculos do controller converte as duas formas antes de escolher o que é atribuível ao papel; CT-07 cobre a forma da criação e CT-08 a da edição | `app/controllers/roles_controller.rb:117-129`; parâmetros do envio no log de desenvolvimento |
 | O aviso de sucesso do papel não aparece na listagem depois do salvamento | A base de demonstração tem sincronizações do i-Educar não notificadas, e o aviso delas é escrito no mesmo `flash[:notice]` da requisição seguinte, no lugar da mensagem do papel. O cenário confere a listagem em vez do aviso | `app/controllers/application_controller.rb:181-196`; página do envio com o aviso "Integração com i-Educar realizada com sucesso!" no lugar do aviso do papel |
 | O aviso genérico do simple_form e o bloco de erro de base usam a mesma classe `alert-danger` | O cenário distingue pelo pai do bloco (`.col-sm-12` para o erro de base, filho direto do formulário para o aviso genérico) | `app/views/shared/_base_error_alert.erb:2-3` |
+| O envio recusado da edição não devolve o formulário: redireciona para a edição e leva a mensagem no aviso do layout | CT-09 e CT-10 medem o texto do aviso `#flash-messages .alert-danger`; o formulário com o campo em erro não existe nesse caminho | `app/controllers/roles_controller.rb:66-69` |
+| A unidade do vínculo só é exigida nos níveis que trabalham numa escola | Os dois cenários escolhem papel de nível Professor ou Servidor; num papel de nível Administrador a unidade em branco não reprova e a mensagem não aparece | `app/models/user_role.rb:12` |
+| O vínculo é um select2 remoto e a busca só responde depois de meio segundo, com o aviso de "nenhum resultado" na lista enquanto isso | A escolha espera a opção selecionável que casa com o termo digitado, e não a primeira linha da lista | Captura da lista aberta com o aviso antes do resultado; `app/assets/javascripts/select2_remote.js:15` |
+| A linha em branco de "Adicionar permissão" não chega à validação | CT-10 usa um vínculo já gravado, com os campos apagados no envio; CT-09 usa a linha nova com o usuário escolhido e só a unidade em branco | `app/models/role.rb:17` |
 
-Contadores: 8 cenários, 8 cobertos, 8 verificados na tela, 0 não verificados, 0 critérios sem
+Contadores: 10 cenários, 10 cobertos, 10 verificados na tela, 0 não verificados, 0 critérios sem
 cenário.
 
 ## Divergências contra o pedido
@@ -239,3 +299,5 @@ cenário.
 Nenhuma. Com a correção, o envio com validação reprovada devolve o formulário com a mensagem (do
 campo ou da regra de permissão), a aba "Usuários" só aparece em papel gravado, o vínculo de outro
 papel é descartado sem derrubar a tela e a edição continua salvando.
+Na edição, o erro do vínculo de usuário sai em português: "Unidade não pode ficar em branco" quando
+só a unidade falta, e uma mensagem por campo quando faltam os dois.

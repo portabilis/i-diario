@@ -14,7 +14,9 @@ class DisciplineContentRecord < ActiveRecord::Base
   before_destroy :valid_for_destruction?
 
   belongs_to :content_record, dependent: :destroy
-  accepts_nested_attributes_for :content_record
+  # update_only: o nested sempre atualiza o registro de conteúdo do próprio discipline_content_record;
+  # sem ele, atributos sem o id constroem um ContentRecord novo, sem professor, e o atual fica órfão
+  accepts_nested_attributes_for :content_record, update_only: true
 
   belongs_to :discipline
 

@@ -113,6 +113,25 @@ RSpec.describe DisciplineContentRecordsController, type: :controller do
 
   end
 
+  describe 'POST #create without content record attributes' do
+    before do
+      GeneralConfiguration.current.update(
+        require_daily_activities_record: RequireDailyActivitiesRecordTypes::DOES_NOT_REQUIRE
+      )
+    end
+
+    it 'renders the new template with the content record errors' do
+      params[:discipline_content_record].delete(:content_record_attributes)
+
+      expect do
+        post :create, params: params
+      end.to change(DisciplineContentRecord, :count).by(0)
+
+      expect(response).to render_template(:new)
+      expect(assigns(:discipline_content_record).content_record.errors).to be_present
+    end
+  end
+
   describe 'GET #new when class number is allowed' do
     render_views
 
@@ -208,6 +227,63 @@ RSpec.describe DisciplineContentRecordsController, type: :controller do
         expect(field['disabled']).to be_nil
         expect(field['value']).to eq('1,2')
         expect(field['data-without-json-parser']).to eq('true')
+      end
+    end
+  end
+
+  describe 'PUT #update' do
+    let(:content_record) do
+      record = create(
+        :content_record,
+        :with_contents,
+        teacher: current_teacher,
+        classroom: classroom,
+        record_date: '2017-02-28'
+      )
+
+      # o autosave do content_record dispara a validação de update, que exige o usuário corrente
+      record.current_user = user
+
+      record
+    end
+
+    let!(:discipline_content_record) do
+      create(
+        :discipline_content_record,
+        content_record: content_record,
+        discipline: discipline,
+        teacher_id: current_teacher.id
+      )
+    end
+
+    before do
+      GeneralConfiguration.current.update(
+        require_daily_activities_record: RequireDailyActivitiesRecordTypes::DOES_NOT_REQUIRE
+      )
+    end
+
+    context 'when the content record attributes come without the id' do
+      it 'updates the existing content record instead of building a new one' do
+        params[:discipline_content_record][:content_record_attributes][:daily_activities_record] = 'updated'
+
+        expect do
+          put :update, params: params.merge(id: discipline_content_record.id)
+        end.to change(ContentRecord, :count).by(0)
+
+        expect(response).to redirect_to(discipline_content_records_path)
+        expect(discipline_content_record.reload.content_record_id).to eq(content_record.id)
+        expect(content_record.reload.daily_activities_record).to eq('updated')
+      end
+    end
+
+    context 'when the content record attributes are missing' do
+      it 'keeps the content record and redirects' do
+        params[:discipline_content_record].delete(:content_record_attributes)
+
+        put :update, params: params.merge(id: discipline_content_record.id)
+
+        expect(response).to redirect_to(discipline_content_records_path)
+        expect(discipline_content_record.reload.content_record_id).to eq(content_record.id)
       end
     end
   end
