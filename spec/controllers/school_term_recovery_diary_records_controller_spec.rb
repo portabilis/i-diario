@@ -133,6 +133,48 @@ RSpec.describe SchoolTermRecoveryDiaryRecordsController, type: :controller do
         expect(assigns(:school_term_recovery_diary_record).errors[:step_id]).to include(step_error_message)
       end
     end
+
+    context 'when the step belongs to the classroom of the record' do
+      it 'tracks the saved recovery' do
+        allow(ProductAnalytics).to receive(:track)
+        # O lançamento só grava na turma e na disciplina do perfil
+        current_user.update!(current_classroom_id: recovery_classroom.id, current_discipline_id: discipline.id)
+        allow(controller).to receive(:current_user_classroom).and_return(recovery_classroom)
+
+        patch :update, params: {
+          id: school_term_recovery_diary_record.id,
+          locale: 'pt-BR',
+          school_term_recovery_diary_record: {
+            step_id: school_term_recovery_diary_record.step_id,
+            recorded_at: school_term_recovery_diary_record.recorded_at,
+            recovery_diary_record_attributes: { id: recovery_diary_record.id }
+          }
+        }
+
+        expect(ProductAnalytics).to have_received(:track).with(
+          'recuperacao_lancada',
+          tipo: 'etapa', acao: 'atualizado', turma_id: recovery_classroom.id, disciplina_id: discipline.id
+        )
+      end
+    end
+
+    context 'when the step is from another classroom calendar and nothing is saved' do
+      it 'does not track the recovery' do
+        allow(ProductAnalytics).to receive(:track)
+
+        patch :update, params: {
+          id: school_term_recovery_diary_record.id,
+          locale: 'pt-BR',
+          school_term_recovery_diary_record: {
+            step_id: classroom.calendar.classroom_steps.first.id,
+            recorded_at: school_term_recovery_diary_record.recorded_at,
+            recovery_diary_record_attributes: { id: recovery_diary_record.id }
+          }
+        }
+
+        expect(ProductAnalytics).not_to have_received(:track).with('recuperacao_lancada', any_args)
+      end
+    end
   end
 
   describe '#create' do

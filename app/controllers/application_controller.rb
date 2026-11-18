@@ -458,6 +458,8 @@ class ApplicationController < ActionController::Base
       system("rsync -aHAXx --remove-source-files --quiet \"ssh -T -c aes128-gcm@openssh.com -o Compression=no -x \" #{Rails.root}/public#{name} #{username}@#{server}:#{dir}")
     end
 
+    ProductAnalytics.track('relatorio_emitido', relatorio: prefix, tela: controller_name)
+
     redirect_to name
   end
 

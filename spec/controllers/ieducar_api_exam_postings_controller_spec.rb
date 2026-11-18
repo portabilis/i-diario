@@ -27,6 +27,19 @@ RSpec.describe IeducarApiExamPostingsController, :type => :controller do
       allow(controller).to receive(:authorize).and_return(true)
     end
 
+    let(:posting) { IeducarApiExamPosting.new(post_type: ApiPostingTypes::ABSENCE, school_calendar_step: step) }
+
+    it 'tracks the posting request with its type and step' do
+      allow(IeducarExamPostingLauncher).to receive(:call).and_return(posting)
+      allow(ProductAnalytics).to receive(:track)
+
+      post :create, params: { locale: 'pt-BR', school_calendar_step_id: step.id, post_type: ApiPostingTypes::ABSENCE }
+
+      expect(ProductAnalytics).to have_received(:track).with(
+        'envio_ieducar_solicitado', tipo_envio: ApiPostingTypes::ABSENCE, etapa: step.step_number
+      )
+    end
+
     # Perder o automatic: false faria um envio automático (de uma turma só) virar base incremental
     # do envio manual, que passaria a pular as demais turmas do professor.
     it 'launches a manual posting for the current user and teacher' do
@@ -41,6 +54,7 @@ RSpec.describe IeducarApiExamPostingsController, :type => :controller do
         )
         expect(arguments[:entity_id]).to eq(entity.id)
         expect(arguments[:force_posting]).to eq('true')
+        posting
       end
 
       post :create, params: {
@@ -175,7 +189,9 @@ RSpec.describe IeducarApiExamPostingsController, :type => :controller do
 
         it 'accepts a posting for the classroom step' do
           allow(controller).to receive(:authorize).and_return(true)
-          expect(IeducarExamPostingLauncher).to receive(:call)
+          expect(IeducarExamPostingLauncher).to receive(:call).and_return(
+            IeducarApiExamPosting.new(post_type: ApiPostingTypes::NUMERICAL_EXAM, school_calendar_classroom_step: classroom_step)
+          )
 
           post :create, params: {
             locale: 'pt-BR',

@@ -391,3 +391,23 @@ RSpec.describe DashboardController, type: :controller do
     )
   end
 end
+
+RSpec.describe ApplicationController, type: :controller do
+  controller do
+    def index
+      send_pdf('relatorio_de_teste', '%PDF')
+    end
+  end
+
+  include_context 'with a teacher tracked by product analytics'
+
+  it 'tracks every report generated through send_pdf' do
+    allow(File).to receive(:open)
+
+    get :index, params: { locale: 'pt-BR' }
+
+    expect(ProductAnalytics).to have_received(:track).with(
+      'relatorio_emitido', relatorio: 'relatorio_de_teste', tela: 'anonymous'
+    )
+  end
+end

@@ -36,6 +36,13 @@ class FinalRecoveryDiaryRecordsController < ApplicationController
     authorize @final_recovery_diary_record
 
     if @final_recovery_diary_record.save
+      ProductAnalytics.track(
+        'recuperacao_lancada',
+        tipo: 'final',
+        acao: 'criado',
+        turma_id: @final_recovery_diary_record.classroom_id,
+        disciplina_id: @final_recovery_diary_record.discipline_id
+      )
       respond_with @final_recovery_diary_record, location: final_recovery_diary_records_path
     else
       set_options_by_user
@@ -79,6 +86,13 @@ class FinalRecoveryDiaryRecordsController < ApplicationController
     fetch_final_recoveries_by_classroom
 
     if @final_recovery_diary_record.save
+      ProductAnalytics.track(
+        'recuperacao_lancada',
+        tipo: 'final',
+        acao: 'atualizado',
+        turma_id: @final_recovery_diary_record.classroom_id,
+        disciplina_id: @final_recovery_diary_record.discipline_id
+      )
       respond_with @final_recovery_diary_record, location: final_recovery_diary_records_path
     else
       set_options_by_user
