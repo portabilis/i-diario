@@ -21,6 +21,14 @@ module ProductAnalyticsTracking
     elsif (menu = ProductAnalytics::MenuMap.module_for(controller_path, action_name))
       ProductAnalytics.track('modulo_acessado', modulo: menu, tela: controller_name, acao_tela: action_name)
     end
+  rescue StandardError => e
+    # Roda depois de a página ter sido montada: uma falha aqui chegaria ao rescue_from do controller,
+    # que tenta redirecionar uma resposta já pronta e troca a tela por erro.
+    Rails.logger.error(
+      "ProductAnalytics: acesso a #{controller_path}##{action_name} não registrado: #{e.class}: #{e.message}"
+    )
+    Honeybadger.notify(e, context: { product_analytics_event: 'navegacao' })
+    nil
   end
 
   def page_access?
