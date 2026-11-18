@@ -103,10 +103,13 @@ RSpec.describe Api::V2::ContentRecordsController, type: :controller do
         locale: 'en'
       }, xhr: true
 
+      classroom = teacher_discipline_classroom.classroom
+
       expect(ProductAnalytics).to have_received(:track).with(
         'registro_de_conteudo_salvo',
-        user: user, acao: 'criado', tipo: 'disciplina', turma_id: teacher_discipline_classroom.classroom_id,
-        disciplina_id: teacher_discipline_classroom.discipline_id, data_aula: Date.new(2017, 2, 28)
+        user: user, unity: classroom.unity, school_year: classroom.year, acao: 'criado', tipo: 'disciplina',
+        turma_id: classroom.id, disciplina_id: teacher_discipline_classroom.discipline_id,
+        data_aula: Date.new(2017, 2, 28)
       )
     end
   end

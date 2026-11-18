@@ -67,6 +67,20 @@ RSpec.describe ProductAnalytics, type: :service do
       )
     end
 
+    # A API dispara fora do perfil atual do usuário: a escola e o ano vêm do registro gravado, e a
+    # escola do perfil nem é consultada.
+    it 'sends the given school and year in place of the ones of the current profile' do
+      unity = create(:unity)
+      allow(user).to receive(:current_unity).and_call_original
+
+      track(unity: unity, school_year: 2019)
+
+      expect(enqueued_event['properties']).to include(
+        'escola_id' => unity.id, 'escola_nome' => unity.name, 'ano_letivo' => 2019
+      )
+      expect(user).not_to have_received(:current_unity)
+    end
+
     it 'keeps only the properties listed for the event and serializes dates' do
       track('frequencia_registrada', turma_id: 10, data_aula: Date.new(2017, 3, 1), observacao: 'texto livre',
                                      aluno_id: 7)
