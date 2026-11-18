@@ -56,6 +56,9 @@ class DisciplineContentRecordsController < ApplicationController
 
   def create
     @discipline_content_record = DisciplineContentRecord.new(resource_params)
+    # requisição sem content_record_attributes chega aqui sem registro de conteúdo; sem ele, a
+    # atribuição abaixo estoura antes da validação e as validações do ContentRecord não aparecem
+    @discipline_content_record.build_content_record if @discipline_content_record.content_record.nil?
     @discipline_content_record.content_record.teacher = current_teacher
     @discipline_content_record.content_record.content_ids = content_ids
     @discipline_content_record.content_record.origin = OriginTypes::WEB
@@ -85,7 +88,8 @@ class DisciplineContentRecordsController < ApplicationController
   def update
     @discipline_content_record = DisciplineContentRecord.find(params[:id])
     @discipline_content_record.assign_attributes(resource_params)
-    @discipline_content_record.content_record.content_ids = content_ids
+    # requisição sem os atributos do registro de conteúdo não apaga os conteúdos já gravados
+    @discipline_content_record.content_record.content_ids = content_ids if content_record_attributes?
     @discipline_content_record.teacher_id = current_teacher_id
     @discipline_content_record.content_record.current_user = current_user
     @discipline_content_record.current_user = current_user
@@ -191,10 +195,18 @@ class DisciplineContentRecordsController < ApplicationController
   end
 
   def content_ids
-    param_content_ids = params[:discipline_content_record][:content_record_attributes][:content_ids] || []
-    content_descriptions = params[:discipline_content_record][:content_record_attributes][:content_descriptions] || []
+    param_content_ids = posted_content_record_attributes[:content_ids] || []
+    content_descriptions = posted_content_record_attributes[:content_descriptions] || []
     new_contents_ids = content_descriptions.map{|v| Content.find_or_create_by_description!(v).id }
     param_content_ids + new_contents_ids
+  end
+
+  def content_record_attributes?
+    posted_content_record_attributes.present?
+  end
+
+  def posted_content_record_attributes
+    params.dig(:discipline_content_record, :content_record_attributes) || {}
   end
 
   def resource_params

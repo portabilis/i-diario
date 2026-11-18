@@ -22,6 +22,26 @@ RSpec.describe Role, :type => :model do
     end
   end
 
+  describe 'user roles validation messages' do
+    it 'translates the unity field name when the user role has no unity' do
+      role = build(:role, :teacher)
+      role.user_roles.build(user: build(:user), role: role)
+
+      role.valid?
+
+      expect(role.errors.full_messages).to eq(['Unidade não pode ficar em branco'])
+    end
+
+    it 'translates the user field name when the user role has no user' do
+      role = build(:role, :teacher)
+      role.user_roles.build(role: role)
+
+      role.valid?
+
+      expect(role.errors.full_messages).to include('Usuário não pode ficar em branco')
+    end
+  end
+
   describe "#to_s" do
     it "returns name" do
       subject.name = "administrador"

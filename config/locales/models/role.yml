@@ -10,6 +10,9 @@ pt-BR:
         author: "Autor"
         author_id: "Autor"
         access_level: "Nível de acesso"
+      role/user_roles:
+        user: "Usuário"
+        unity: "Unidade"
   roles:
     index:
       new_html: "<i class='fa fa-plus'></i> Nova permissão"

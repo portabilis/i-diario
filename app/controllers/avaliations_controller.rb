@@ -130,33 +130,33 @@ class AvaliationsController < ApplicationController
   end
 
   def edit
-    fetch_linked_by_teacher unless current_user.current_role_is_admin_or_employee?
-
     @avaliation = resource
-    @grades = @avaliation.grades
-
-    test_settings
-    fetch_disciplines_by_classroom
+    fetch_edit_form_options
 
     authorize @avaliation
   end
 
   def update
     @avaliation = resource
-    @avaliation.localized.assign_attributes(resource_params)
+
+    # grade_ids= numa avaliacao ja gravada regrava avaliations_grades na hora da atribuicao, antes
+    # do save: a lista vazia fica fora da atribuicao para a avaliacao nao perder as series gravadas.
+    avaliation_params = resource_params
+    grades_blank = avaliation_params[:grade_ids].empty?
+    avaliation_params = avaliation_params.except(:grade_ids) if grades_blank
+
+    @avaliation.localized.assign_attributes(avaliation_params)
     @avaliation.should_create_recovery = true if @force_recovery_creation
     @avaliation.teacher_id = current_teacher_id
     @avaliation.current_user = current_user
 
     authorize @avaliation
 
-    if resource.grade_ids.empty?
-      flash[:error] = 'Série não pode ficar em branco'
-      test_settings
+    if grades_blank
+      flash.now[:error] = 'Série não pode ficar em branco'
+      fetch_edit_form_options
 
       return render :edit
-    else
-      flash.clear
     end
 
     if resource.save
@@ -164,9 +164,7 @@ class AvaliationsController < ApplicationController
       respond_to_save
     else
       @avaliation.dismiss_description_length_error
-      fetch_linked_by_teacher unless current_user.current_role_is_admin_or_employee?
-      fetch_disciplines_by_classroom
-      test_settings
+      fetch_edit_form_options
 
       render :edit
     end
@@ -549,6 +547,16 @@ class AvaliationsController < ApplicationController
       flash.now[:alert] = t('avaliation.grades_not_allow_numeric_exam')
       return false
     end
+  end
+
+  # Listas que o formulario de edicao desenha: o select de Serie parte de @grades e os campos de
+  # Turma e Disciplina usam as listas do professor, entao todo caminho que reabre o formulario
+  # (edit, serie em branco e falha do save) precisa monta-las antes do render.
+  def fetch_edit_form_options
+    fetch_linked_by_teacher unless current_user.current_role_is_admin_or_employee?
+    @grades = @avaliation.grades
+    fetch_disciplines_by_classroom
+    test_settings
   end
 
   def fetch_disciplines_by_classroom
