@@ -4,9 +4,10 @@ module ProductAnalytics
   # Evento como vai para o job: Hash só com tipos JSON (chaves string), porque é argumento do Sidekiq e
   # fica no Redis.
   #
-  # `unity` e `school_year` são o contexto do registro gravado. Sem eles valem a escola e o ano do
-  # perfil atual do usuário, que só descrevem a requisição na web: na API o perfil atual é o último
-  # escolhido na web, e quem lança pelo aplicativo em outra escola sairia com a escola errada.
+  # `classroom` é a turma do registro gravado: a escola e o ano do evento são os dela. Sem turma valem
+  # a escola e o ano do perfil atual do usuário, que só descrevem a requisição na web: na API o perfil
+  # atual é o último escolhido na web, e quem lança pelo aplicativo em outra escola sairia com a
+  # escola errada.
   class Payload
     # Além de datas, que saem em ISO 8601. Qualquer outro valor (um model, um Hash de parâmetros) viraria
     # texto no evento e poderia levar nome de pessoa: fica de fora.
@@ -14,13 +15,12 @@ module ProductAnalytics
 
     attr_reader :event, :user, :entity
 
-    def initialize(event:, properties:, user:, entity:, unity: nil, school_year: nil)
+    def initialize(event:, properties:, user:, entity:, classroom: nil)
       @event = event
       @properties = properties
       @user = user
       @entity = entity
-      @unity = unity
-      @school_year = school_year
+      @classroom = classroom
     end
 
     def build
@@ -39,7 +39,7 @@ module ProductAnalytics
     private
 
     def common_properties
-      unity = @unity || user.current_unity
+      unity = @classroom ? @classroom.unity : user.current_unity
 
       {
         'entidade_id' => entity.id,
@@ -47,7 +47,7 @@ module ProductAnalytics
         'escola_id' => unity&.id,
         'escola_nome' => unity&.name,
         'perfil_acesso' => user.current_access_level,
-        'ano_letivo' => @school_year || user.current_school_year,
+        'ano_letivo' => @classroom ? @classroom.year : user.current_school_year,
         'origem' => ORIGINS.fetch(Thread.current[:origin_type], 'web')
       }
     end

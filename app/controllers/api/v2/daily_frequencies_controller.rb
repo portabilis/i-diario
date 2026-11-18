@@ -117,8 +117,7 @@ module Api
         ProductAnalytics.track(
           'frequencia_registrada',
           user: current_user,
-          unity: unity,
-          school_year: classroom.year,
+          classroom: classroom,
           turma_id: daily_frequency.classroom_id,
           disciplina_id: daily_frequency.discipline_id,
           tipo_frequencia: analytics_frequency_type(daily_frequency.discipline_id),

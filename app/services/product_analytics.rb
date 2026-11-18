@@ -52,21 +52,17 @@ module ProductAnalytics
 
   # Ponto único de disparo: `ProductAnalytics.track('notas_lancadas', turma_id: 10)`.
   # `user` e `entity` vêm do contexto do request; o callback do Warden passa os dois e a API passa o
-  # usuário de quem lançou (o `current_user` dela pode ser o usuário de fallback). `unity` e
-  # `school_year` são a escola e o ano do registro gravado, para quem dispara fora do perfil atual do
-  # usuário (a API). Evento fora de EVENTS é erro de programação e levanta ArgumentError mesmo com o
-  # envio desligado.
-  def track(event, user: User.current, entity: Entity.current, unity: nil, school_year: nil, **properties)
+  # usuário de quem lançou (o `current_user` dela pode ser o usuário de fallback). `classroom` é a
+  # turma do registro gravado, para quem dispara fora do perfil atual do usuário (a API): a escola e o
+  # ano do evento passam a ser os dela. Evento fora de EVENTS é erro de programação e levanta
+  # ArgumentError mesmo com o envio desligado.
+  def track(event, user: User.current, entity: Entity.current, classroom: nil, **properties)
     event = event.to_s
     raise ArgumentError, "evento fora do plano de rastreamento: #{event}" unless EVENTS.key?(event)
     return unless enabled?(event)
     return if user.blank? || entity.blank?
 
-    enqueue(
-      Payload.new(
-        event: event, properties: properties, user: user, entity: entity, unity: unity, school_year: school_year
-      )
-    )
+    enqueue(Payload.new(event: event, properties: properties, user: user, entity: entity, classroom: classroom))
   end
 
   def enqueue(payload)

@@ -61,8 +61,8 @@ RSpec.describe Api::V2::DailyFrequenciesController, type: :controller do
         expect(response).to have_http_status(:ok)
         expect(ProductAnalytics).to have_received(:track).with(
           'frequencia_registrada',
-          user: user, unity: classroom.unity, school_year: classroom.year, turma_id: classroom.id,
-          disciplina_id: nil, tipo_frequencia: 'geral', data_aula: Date.new(2017, 3, 1)
+          user: user, classroom: classroom, turma_id: classroom.id, disciplina_id: nil,
+          tipo_frequencia: 'geral', data_aula: Date.new(2017, 3, 1)
         )
       end
 
