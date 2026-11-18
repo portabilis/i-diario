@@ -8,6 +8,10 @@ module ProductAnalytics
   # perfil atual do usuário, que só descrevem a requisição na web: na API o perfil atual é o último
   # escolhido na web, e quem lança pelo aplicativo em outra escola sairia com a escola errada.
   class Payload
+    # Além de datas, que saem em ISO 8601. Qualquer outro valor (um model, um Hash de parâmetros) viraria
+    # texto no evento e poderia levar nome de pessoa: fica de fora.
+    SCALAR_TYPES = [String, Integer, TrueClass, FalseClass, NilClass].freeze
+
     attr_reader :event, :user, :entity
 
     def initialize(event:, properties:, user:, entity:, unity: nil, school_year: nil)
@@ -26,7 +30,7 @@ module ProductAnalytics
         'uuid' => SecureRandom.uuid,
         'timestamp' => Time.current.utc.iso8601(3),
         # O IP que o PostHog vê é o do servidor, não o do usuário: sem geolocalização.
-        'properties' => common_properties.merge(event_properties, '$geoip_disable' => true)
+        'properties' => event_properties.merge(common_properties, '$geoip_disable' => true)
       }
       payload['properties']['$set'] = person_properties if event == 'login_realizado'
       payload
@@ -49,9 +53,24 @@ module ProductAnalytics
     end
 
     def event_properties
-      allowed = @properties.stringify_keys.slice(*EVENTS.fetch(event))
+      given = @properties.stringify_keys
+      accepted = given.slice(*EVENTS.fetch(event)).select { |_name, value| sendable?(value) }
+      warn_dropped(given.keys - accepted.keys)
 
-      allowed.transform_values { |value| value.respond_to?(:iso8601) ? value.iso8601 : value }
+      accepted.transform_values { |value| value.respond_to?(:iso8601) ? value.iso8601 : value }
+    end
+
+    def sendable?(value)
+      value.respond_to?(:iso8601) || SCALAR_TYPES.any? { |type| value.is_a?(type) }
+    end
+
+    # Só os nomes: o valor descartado pode ser justamente o que não deve ir para o log.
+    def warn_dropped(names)
+      return if names.empty?
+
+      Rails.logger.warn(
+        "ProductAnalytics: #{event} sem #{names.join(', ')} (fora da lista do evento ou de tipo não aceito)"
+      )
     end
 
     def person_properties

@@ -10,7 +10,7 @@
 # `low`; o request nunca espera o PostHog nem falha por causa dele.
 #
 # Chamar só no ramo de sucesso do controller, nunca em callback de model: o mesmo model é salvo pela
-# sincronização e pela API, e contaria ações que o usuário não fez.
+# sincronização, e no callback não dá para saber quem agiu.
 module ProductAnalytics
   # Alunos e responsáveis não são rastreados; usuário sem perfil atual também fica de fora.
   TRACKED_ACCESS_LEVELS = [
@@ -22,8 +22,11 @@ module ProductAnalytics
   DISTINCT_ID_LENGTH = 32
 
   # Lista fechada: evento => propriedades aceitas além das comuns. Qualquer outra chave é descartada,
-  # para que nunca saia texto digitado, nome, nota ou falta por engano. Só entra o que o request já
-  # tem em mãos (ids, datas, tipo, ação), nunca contagem ou dado que exija consulta extra.
+  # para que nunca saia texto digitado, nome de pessoa, nota ou falta por engano. Só entra o que o
+  # request já tem em mãos (ids, datas, tipo, ação), nunca contagem ou dado que exija consulta extra.
+  #
+  # Evento sem ponto de disparo neste repositório é emitido por código carregado pelo Gemfile.plugins:
+  # tirá-lo da lista faz o disparo de lá levantar ArgumentError depois de o registro ter sido gravado.
   EVENTS = {
     'login_realizado' => %w[metodo],
     'home_acessada' => %w[],
@@ -73,7 +76,10 @@ module ProductAnalytics
   rescue StandardError => e
     # Amplo de propósito: falha de analytics (Redis fora, perfil sem papel) não pode derrubar a ação
     # do usuário, que já foi gravada. Chega ao Honeybadger com o nome do evento.
-    Rails.logger.error("ProductAnalytics: #{payload.event} não enfileirado: #{e.class}: #{e.message}")
+    Rails.logger.error(
+      "ProductAnalytics: #{payload.event} não enfileirado (rede #{payload.entity.id}, usuário " \
+      "#{payload.user.id}): #{e.class}: #{e.message}"
+    )
     Honeybadger.notify(e, context: { product_analytics_event: payload.event })
     nil
   end
