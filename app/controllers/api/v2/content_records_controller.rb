@@ -98,11 +98,16 @@ module Api
 
       private
 
-      # Sem usuário do professor o evento não sai (ProductAnalytics.track ignora usuário vazio).
+      # Sem usuário do professor o evento não sai (ProductAnalytics.track ignora usuário vazio). A escola
+      # e o ano são os da turma: o perfil atual do usuário é o último escolhido na web.
       def track_content_record(user, created)
+        classroom = @content_record.classroom
+
         ProductAnalytics.track(
           'registro_de_conteudo_salvo',
           user: user,
+          unity: classroom.unity,
+          school_year: classroom.year,
           acao: created ? 'criado' : 'atualizado',
           tipo: params[:discipline_id] ? 'disciplina' : 'area_conhecimento',
           turma_id: @content_record.classroom_id,

@@ -106,13 +106,19 @@ module Api
       end
 
       # Sem o usuário de quem lançou, current_user cai no usuário 1 e o uso iria para a pessoa errada:
-      # nesse caso o evento não sai.
+      # nesse caso o evento não sai. A escola e o ano são os da turma: o perfil atual do usuário é o
+      # último escolhido na web e pode ser de outra escola.
+      #
+      # O create é find-or-create do diário, então o evento sai a cada chamada, exista ou não o diário:
+      # quem lê o evento conta diários únicos por turma e data.
       def track_daily_frequency(daily_frequency)
         return if requesting_user_id.blank?
 
         ProductAnalytics.track(
           'frequencia_registrada',
           user: current_user,
+          unity: unity,
+          school_year: classroom.year,
           turma_id: daily_frequency.classroom_id,
           disciplina_id: daily_frequency.discipline_id,
           tipo_frequencia: analytics_frequency_type(daily_frequency.discipline_id),

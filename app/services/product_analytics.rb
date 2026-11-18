@@ -48,27 +48,33 @@ module ProductAnalytics
   module_function
 
   # Ponto único de disparo: `ProductAnalytics.track('notas_lancadas', turma_id: 10)`.
-  # `user` e `entity` vêm do contexto do request; quem não tem esse contexto (callback do Warden, API)
-  # passa os dois explicitamente. Evento fora de EVENTS é erro de programação e levanta ArgumentError
-  # mesmo com o envio desligado.
-  def track(event, user: User.current, entity: Entity.current, **properties)
+  # `user` e `entity` vêm do contexto do request; o callback do Warden passa os dois e a API passa o
+  # usuário de quem lançou (o `current_user` dela pode ser o usuário de fallback). `unity` e
+  # `school_year` são a escola e o ano do registro gravado, para quem dispara fora do perfil atual do
+  # usuário (a API). Evento fora de EVENTS é erro de programação e levanta ArgumentError mesmo com o
+  # envio desligado.
+  def track(event, user: User.current, entity: Entity.current, unity: nil, school_year: nil, **properties)
     event = event.to_s
     raise ArgumentError, "evento fora do plano de rastreamento: #{event}" unless EVENTS.key?(event)
     return unless enabled?(event)
     return if user.blank? || entity.blank?
 
-    enqueue(event: event, properties: properties, user: user, entity: entity)
+    enqueue(
+      Payload.new(
+        event: event, properties: properties, user: user, entity: entity, unity: unity, school_year: school_year
+      )
+    )
   end
 
-  def enqueue(event:, properties:, user:, entity:)
-    return unless user.current_access_level.in?(TRACKED_ACCESS_LEVELS)
+  def enqueue(payload)
+    return unless payload.user.current_access_level.in?(TRACKED_ACCESS_LEVELS)
 
-    ProductAnalyticsWorker.perform_async(build(event: event, properties: properties, user: user, entity: entity))
+    ProductAnalyticsWorker.perform_async(payload.build)
   rescue StandardError => e
     # Amplo de propósito: falha de analytics (Redis fora, perfil sem papel) não pode derrubar a ação
     # do usuário, que já foi gravada. Chega ao Honeybadger com o nome do evento.
-    Rails.logger.error("ProductAnalytics: #{event} não enfileirado: #{e.class}: #{e.message}")
-    Honeybadger.notify(e, context: { product_analytics_event: event })
+    Rails.logger.error("ProductAnalytics: #{payload.event} não enfileirado: #{e.class}: #{e.message}")
+    Honeybadger.notify(e, context: { product_analytics_event: payload.event })
     nil
   end
 
@@ -97,43 +103,6 @@ module ProductAnalytics
   # A chave é dedicada: rotacionar o secret_key_base não pode trocar a identidade de todo mundo.
   def distinct_id(entity, user)
     OpenSSL::HMAC.hexdigest('SHA256', identity_secret, "#{entity.id}:#{user.id}")[0, DISTINCT_ID_LENGTH]
-  end
-
-  # Hash só com tipos JSON (chaves string), porque vai como argumento do job para o Redis.
-  def build(event:, properties:, user:, entity:)
-    allowed = properties.stringify_keys.slice(*EVENTS.fetch(event))
-    payload = {
-      'event' => event,
-      'distinct_id' => distinct_id(entity, user),
-      'uuid' => SecureRandom.uuid,
-      'timestamp' => Time.current.utc.iso8601(3),
-      # O IP que o PostHog vê é o do servidor, não o do usuário: sem geolocalização.
-      'properties' => common_properties(user, entity).merge(json_values(allowed), '$geoip_disable' => true)
-    }
-    payload['properties']['$set'] = person_properties(user, entity) if event == 'login_realizado'
-    payload
-  end
-
-  def common_properties(user, entity)
-    unity = user.current_unity
-
-    {
-      'entidade_id' => entity.id,
-      'entidade_nome' => entity.name,
-      'escola_id' => unity&.id,
-      'escola_nome' => unity&.name,
-      'perfil_acesso' => user.current_access_level,
-      'ano_letivo' => user.current_school_year,
-      'origem' => ORIGINS.fetch(Thread.current[:origin_type], 'web')
-    }
-  end
-
-  def person_properties(user, entity)
-    { 'perfil_acesso' => user.current_access_level, 'entidade_id' => entity.id }
-  end
-
-  def json_values(properties)
-    properties.transform_values { |value| value.respond_to?(:iso8601) ? value.iso8601 : value }
   end
 
   def identity_secret
