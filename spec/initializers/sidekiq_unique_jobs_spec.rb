@@ -39,6 +39,11 @@ RSpec.describe 'config/initializers/sidekiq_unique_jobs.rb' do
     expect(SidekiqUniqueJobs.config.enabled).to eq(false)
   end
 
+  it 'expires the locks after one day and keeps the orphan reaper alive' do
+    expect(SidekiqUniqueJobs.config.lock_ttl).to eq(1.day.to_i)
+    expect(SidekiqUniqueJobs.config.reaper_resurrector_enabled).to eq(true)
+  end
+
   it 'holds its own startup hook, not the one that reraises the v6 lock conversion failure' do
     expect(lifecycle_hooks.keys).to contain_exactly(:startup, :shutdown)
     expect(lifecycle_hooks[:startup].source_location.first).to end_with('config/initializers/sidekiq_unique_jobs.rb')
@@ -48,6 +53,7 @@ RSpec.describe 'config/initializers/sidekiq_unique_jobs.rb' do
     allow(SidekiqUniqueJobs::UpgradeLocks).to receive(:call)
       .and_raise(Redis::CommandError.new("ERR wrong number of arguments for 'hmset' command"))
     allow(SidekiqUniqueJobs::Orphans::Manager).to receive(:start)
+    allow(SidekiqUniqueJobs::Orphans::ReaperResurrector).to receive(:start)
     allow(Rails.logger).to receive(:error)
 
     expect { lifecycle_hooks[:startup].call }.not_to raise_error

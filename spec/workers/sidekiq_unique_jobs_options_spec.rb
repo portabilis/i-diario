@@ -25,6 +25,12 @@ RSpec.describe 'sidekiq-unique-jobs options', type: :worker do
     it "declares a lock recognized by sidekiq-unique-jobs in #{worker}" do
       expect { SidekiqUniqueJobs.validate_worker!(worker.get_sidekiq_options) }.not_to raise_error
     end
+
+    # Sem TTL a trava órfã fica no Redis para sempre; o exemplo passa pelo mesmo caminho que a gem
+    # usa ao enfileirar, então também falha se o worker sobrescrever o prazo do config.
+    it "expires the lock of #{worker} after one day" do
+      expect(SidekiqUniqueJobs::LockTTL.calculate('class' => worker.name)).to eq(1.day.to_i)
+    end
   end
 
   it 'leaves no worker with the keys that sidekiq-unique-jobs 7 ignores' do
