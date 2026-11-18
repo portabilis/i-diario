@@ -20,4 +20,31 @@ RSpec.describe ProductAnalytics::MenuMap, type: :service do
   it 'does not map a screen that is not in the menu' do
     expect(described_class.module_for('accounts', 'update')).to be_nil
   end
+
+  context 'when a menu item has a path that is not a route' do
+    let(:menu) do
+      [
+        { 'menu' => { 'type' => 'broken_menu', 'path' => 'route_that_does_not_exist_path' } },
+        { 'menu' => { 'type' => 'frequencies_menu', 'path' => 'new_daily_frequency_path' } }
+      ]
+    end
+
+    # O mapa é memoizado na classe: o do menu real volta depois do exemplo
+    around do |example|
+      memoized = described_class.instance_variable_get(:@entry_points)
+      described_class.instance_variable_set(:@entry_points, nil)
+      example.run
+    ensure
+      described_class.instance_variable_set(:@entry_points, memoized)
+    end
+
+    it 'leaves the item out, logs which one and keeps the others' do
+      allow(described_class).to receive(:menu_in_use).and_return(menu)
+      allow(Rails.logger).to receive(:warn)
+
+      expect(described_class.module_for('daily_frequencies', 'new')).to eq('frequencies_menu')
+      expect(described_class.entry_points.values).not_to include('broken_menu')
+      expect(Rails.logger).to have_received(:warn).with(/route_that_does_not_exist_path/)
+    end
+  end
 end

@@ -19,6 +19,7 @@ RSpec.describe ProductAnalyticsWorker, type: :worker do
     allow(secrets).to receive(:posthog_api_key).and_return('phc_test')
     allow(secrets).to receive(:posthog_host).and_return('https://posthog.example.com')
     allow(secrets).to receive(:posthog_identity_secret).and_return('identity-secret')
+    allow(secrets).to receive(:posthog_disabled_events).and_return(nil)
   end
 
   it 'runs on the low queue, with bounded retries and no unique lock' do
@@ -53,6 +54,40 @@ RSpec.describe ProductAnalyticsWorker, type: :worker do
     ).to have_been_made.twice
   end
 
+  it 'says why PostHog refused, without the project key' do
+    stub_request(:post, batch_url).to_return(status: 401, body: '{"detail":"Invalid API key phc_test"}')
+
+    expect { described_class.new.perform(event) }.to raise_error(described_class::DeliveryError) { |error|
+      expect(error.message).to include('401', 'Invalid API key [chave]')
+      expect(error.message).not_to include('phc_test')
+    }
+  end
+
+  it 'points to the host setting when it has no scheme' do
+    allow(secrets).to receive(:posthog_host).and_return('posthog.example.com')
+
+    expect { described_class.new.perform(event) }.to raise_error(described_class::DeliveryError, /posthog_host/)
+    expect(a_request(:any, //)).not_to have_been_made
+  end
+
+  # Sem os limites o Net::HTTP espera até 60 segundos em cada fase, com a thread da fila presa
+  it 'bounds the connection and the read time' do
+    http = nil
+    allow(Net::HTTP).to receive(:new).and_wrap_original { |original, *arguments| http = original.call(*arguments) }
+    stub_request(:post, batch_url).to_return(status: 200)
+
+    described_class.new.perform(event)
+
+    expect(http.open_timeout).to eq(described_class::OPEN_TIMEOUT)
+    expect(http.read_timeout).to eq(described_class::READ_TIMEOUT)
+  end
+
+  it 'lets a timeout reach Sidekiq' do
+    stub_request(:post, batch_url).to_timeout
+
+    expect { described_class.new.perform(event) }.to raise_error(Net::OpenTimeout)
+  end
+
   it 'lets network errors reach Sidekiq' do
     stub_request(:post, batch_url).to_raise(Errno::ECONNREFUSED)
 
@@ -65,5 +100,15 @@ RSpec.describe ProductAnalyticsWorker, type: :worker do
     described_class.new.perform(event)
 
     expect(a_request(:any, //)).not_to have_been_made
+  end
+
+  it 'drops an event that was disabled after the enqueue and still sends the others' do
+    allow(secrets).to receive(:posthog_disabled_events).and_return(%w[notas_lancadas])
+    request = stub_request(:post, batch_url).to_return(status: 200)
+
+    described_class.new.perform(event)
+    described_class.new.perform(event.merge('event' => 'home_acessada'))
+
+    expect(request).to have_been_requested.once
   end
 end

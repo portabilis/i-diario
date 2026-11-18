@@ -67,16 +67,16 @@ RSpec.describe ProductAnalytics, type: :service do
       )
     end
 
-    # A API dispara fora do perfil atual do usuário: a escola e o ano vêm do registro gravado, e a
-    # escola do perfil nem é consultada.
-    it 'sends the given school and year in place of the ones of the current profile' do
-      unity = create(:unity)
+    # A API dispara fora do perfil atual do usuário: a escola e o ano vêm da turma do registro gravado,
+    # e a escola do perfil nem é consultada.
+    it 'sends the school and the year of the given classroom in place of the ones of the current profile' do
+      classroom = create(:classroom, year: 2019)
       allow(user).to receive(:current_unity).and_call_original
 
-      track(unity: unity, school_year: 2019)
+      track(classroom: classroom)
 
       expect(enqueued_event['properties']).to include(
-        'escola_id' => unity.id, 'escola_nome' => unity.name, 'ano_letivo' => 2019
+        'escola_id' => classroom.unity_id, 'escola_nome' => classroom.unity.name, 'ano_letivo' => 2019
       )
       expect(user).not_to have_received(:current_unity)
     end
@@ -91,7 +91,28 @@ RSpec.describe ProductAnalytics, type: :service do
       expect(properties).not_to include('observacao', 'aluno_id')
     end
 
+    it 'drops a value that is not a scalar or a date and logs only its name' do
+      allow(Rails.logger).to receive(:warn)
+
+      track('frequencia_registrada', turma_id: user, disciplina_id: { 'id' => 3 }, data_aula: Date.new(2017, 3, 1))
+
+      expect(enqueued_event['properties']).to include('data_aula' => '2017-03-01')
+      expect(enqueued_event['properties']).not_to include('turma_id', 'disciplina_id')
+      expect(Rails.logger).to have_received(:warn).with(/frequencia_registrada sem turma_id, disciplina_id/)
+    end
+
+    it 'logs the name of a property outside the list of the event' do
+      allow(Rails.logger).to receive(:warn)
+
+      track('notas_lancadas', turma: 10)
+
+      expect(Rails.logger).to have_received(:warn).with(/notas_lancadas sem turma /)
+    end
+
+    # Mesmo que uma propriedade comum entre por engano na lista de um evento
     it 'does not let event properties override the common ones' do
+      stub_const('ProductAnalytics::EVENTS', 'notas_lancadas' => %w[entidade_id perfil_acesso])
+
       track('notas_lancadas', entidade_id: 999, perfil_acesso: 'student')
 
       expect(enqueued_event['properties']).to include('entidade_id' => entity.id, 'perfil_acesso' => 'teacher')
@@ -118,6 +139,7 @@ RSpec.describe ProductAnalytics, type: :service do
       described_class.track('home_acessada')
 
       expect(enqueued_event['properties']['entidade_id']).to eq(entity.id)
+      expect(enqueued_event['distinct_id']).to eq(described_class.distinct_id(entity, user))
     ensure
       User.current = nil
     end
@@ -195,10 +217,29 @@ RSpec.describe ProductAnalytics, type: :service do
     it 'does not break the request when the enqueue fails' do
       allow(ProductAnalyticsWorker).to receive(:perform_async).and_raise(Redis::CannotConnectError)
       allow(Honeybadger).to receive(:notify)
+      allow(Rails.logger).to receive(:error)
 
       expect(track).to be_nil
+      expect(Rails.logger).to have_received(:error).with(/notas_lancadas.*rede #{entity.id}, usuário #{user.id}/)
       expect(Honeybadger).to have_received(:notify)
         .with(an_instance_of(Redis::CannotConnectError), context: { product_analytics_event: 'notas_lancadas' })
+    end
+  end
+
+  # Os dois eventos abaixo não têm ponto de disparo neste repositório: são emitidos por código
+  # carregado pelo Gemfile.plugins, e o disparo de lá levanta ArgumentError se o nome sair da lista.
+  describe 'EVENTS' do
+    it 'keeps the events emitted by plugin code, with their properties' do
+      expect(described_class::EVENTS).to include(
+        'publicacao_criada' => %w[acao agendada],
+        'mensagem_enviada' => %w[tipo]
+      )
+    end
+
+    it 'does not list a common property as a property of an event' do
+      common = %w[entidade_id entidade_nome escola_id escola_nome perfil_acesso ano_letivo origem]
+
+      expect(described_class::EVENTS.values.flatten & common).to be_empty
     end
   end
 
