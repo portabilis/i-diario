@@ -18,13 +18,11 @@ class IeducarApiExamPostingsController < ApplicationController
       automatic: false
     )
 
-    posting = IeducarExamPostingLauncher.call(
+    IeducarExamPostingLauncher.call(
       attributes: posting_attributes,
       entity_id: current_entity.id,
       force_posting: params[:force_posting]
     )
-
-    track_posting_request(posting)
 
     redirect_to ieducar_api_exam_postings_path
   end
@@ -36,11 +34,6 @@ class IeducarApiExamPostingsController < ApplicationController
   end
 
   private
-
-  # O evento marca o pedido; o envio em si roda no worker e pode falhar depois.
-  def track_posting_request(posting)
-    ProductAnalytics.track('envio_ieducar_solicitado', tipo_envio: posting.post_type, etapa: posting.step&.step_number)
-  end
 
   def permitted_attributes
     params.permit(

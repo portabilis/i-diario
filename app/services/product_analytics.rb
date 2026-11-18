@@ -39,7 +39,6 @@ module ProductAnalytics
     'avaliacao_cadastrada' => %w[acao turma_id disciplina_id multiplas_turmas],
     'notas_lancadas' => %w[tipo acao turma_id disciplina_id etapa],
     'recuperacao_lancada' => %w[tipo acao turma_id disciplina_id],
-    'envio_ieducar_solicitado' => %w[tipo_envio etapa],
     'relatorio_emitido' => %w[relatorio tela],
     'mensagem_enviada' => %w[tipo]
   }.freeze
