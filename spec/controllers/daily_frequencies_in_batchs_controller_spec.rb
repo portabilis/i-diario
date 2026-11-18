@@ -377,10 +377,10 @@ RSpec.describe DailyFrequenciesInBatchsController, type: :controller do
         allow(AutomaticAbsencePostingEnqueuer).to receive(:call)
       end
 
-      def post_batch(absence_justification_student_id)
+      def post_batch(absence_justification_student_id, period_dates = {})
         payload = {
-          start_date: valid_frequency_date.strftime('%d/%m/%Y'),
-          end_date: valid_frequency_date.strftime('%d/%m/%Y'),
+          start_date: period_dates.fetch(:start_date, valid_frequency_date.strftime('%d/%m/%Y')),
+          end_date: period_dates.fetch(:end_date, valid_frequency_date.strftime('%d/%m/%Y')),
           unity_id: unity.id,
           classroom_id: classroom.id,
           discipline_id: discipline.id,
@@ -419,6 +419,19 @@ RSpec.describe DailyFrequenciesInBatchsController, type: :controller do
           'frequencia_em_lote_registrada',
           turma_id: classroom.id, disciplina_id: discipline.id, tipo_frequencia: 'por_disciplina',
           data_inicial: valid_frequency_date, data_final: valid_frequency_date
+        )
+      end
+
+      # O corpo JSON aceita qualquer tipo no período: a data que não é texto vai vazia no evento, e a
+      # frequência gravada não pode terminar em erro por causa dele.
+      it 'tracks the saved batch without the period when the dates are not strings' do
+        allow(ProductAnalytics).to receive(:track)
+
+        post_batch('', start_date: 20_170_301, end_date: ['01/03/2017'])
+
+        expect(JSON.parse(response.body)['success']).to be true
+        expect(ProductAnalytics).to have_received(:track).with(
+          'frequencia_em_lote_registrada', hash_including(data_inicial: nil, data_final: nil)
         )
       end
 

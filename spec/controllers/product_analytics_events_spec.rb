@@ -288,10 +288,33 @@ RSpec.describe LessonsBoardsController, type: :controller do
     expect_not_tracked('modulo_acessado')
   end
 
+  # Com Accept de página, só a checagem de XHR separa esta requisição da abertura da tela
+  it 'does not track an XHR request that asks for HTML' do
+    request.headers['Accept'] = 'text/html'
+
+    get :index, params: { locale: 'pt-BR' }, xhr: true
+
+    expect(response).to have_http_status(:ok)
+    expect_not_tracked('modulo_acessado')
+  end
+
   it 'does not track a screen that is not the entry of a menu item' do
     get :new, params: { locale: 'pt-BR' }
 
     expect_not_tracked('modulo_acessado')
+  end
+
+  # O registro roda depois de a página ter sido montada: a falha dele não pode trocar a tela por erro
+  it 'opens the screen and reports the failure when the tracking of the navigation fails' do
+    allow(ProductAnalytics::MenuMap).to receive(:module_for).and_raise('mapa do menu quebrado')
+    allow(Honeybadger).to receive(:notify)
+
+    get :index, params: { locale: 'pt-BR' }
+
+    expect(response).to have_http_status(:ok)
+    expect(Honeybadger).to have_received(:notify).with(
+      an_instance_of(RuntimeError), context: { product_analytics_event: 'navegacao' }
+    )
   end
 
   context 'when product analytics is not configured' do
@@ -307,8 +330,8 @@ RSpec.describe LessonsBoardsController, type: :controller do
   end
 end
 
-# Sem stub em ProductAnalytics: o evento de navegação precisa enxergar o usuário, a rede e a origem
-# da requisição, que só existem dentro dos around_action do ApplicationController.
+# Sem stub em ProductAnalytics: o evento de navegação precisa enxergar o usuário da requisição, que só
+# existe dentro dos around_action do ApplicationController.
 RSpec.describe DashboardController, type: :controller do
   let(:entity) { Entity.find_by(domain: 'test.host') }
   let(:user) { create(:user, :with_user_role_teacher, admin: false) }
@@ -337,6 +360,51 @@ RSpec.describe DashboardController, type: :controller do
     expect(events.first['properties']).to include(
       'entidade_id' => entity.id, 'perfil_acesso' => AccessLevel::TEACHER, 'origem' => 'web'
     )
+  end
+end
+
+# Cada resposta abaixo difere da abertura de tela em uma única condição: o formato ou o status.
+RSpec.describe ApplicationController, 'page access', type: :controller do
+  controller do
+    def index
+      render plain: 'tela'
+    end
+
+    def show
+      render json: {}
+    end
+
+    def new
+      render plain: 'tela', status: :accepted
+    end
+  end
+
+  include_context 'with a teacher tracked by product analytics'
+
+  before do
+    allow(ProductAnalytics).to receive(:configured?).and_return(true)
+    allow(ProductAnalytics::MenuMap).to receive(:module_for).and_return('menu_de_teste')
+  end
+
+  it 'tracks a full page answered with success' do
+    get :index, params: { locale: 'pt-BR' }
+
+    expect(response).to have_http_status(:ok)
+    expect_tracked('modulo_acessado', modulo: 'menu_de_teste')
+  end
+
+  it 'does not track an answer that is not HTML' do
+    get :show, params: { locale: 'pt-BR', id: 1, format: :json }
+
+    expect(response).to have_http_status(:ok)
+    expect_not_tracked('modulo_acessado')
+  end
+
+  it 'does not track an answer with a status other than 200' do
+    get :new, params: { locale: 'pt-BR' }
+
+    expect(response).to have_http_status(:accepted)
+    expect_not_tracked('modulo_acessado')
   end
 end
 
