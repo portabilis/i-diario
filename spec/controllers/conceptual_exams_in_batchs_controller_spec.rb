@@ -362,6 +362,121 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
     end
   end
 
+  # O lote grava só a disciplina do perfil: o seletor não pode oferecer a turma em que o
+  # professor linkado a ela não leciona essa disciplina
+  describe '#classrooms_by_current_profile' do
+    let(:third_discipline) { create(:discipline) }
+    let(:other_teacher) { create(:teacher) }
+    let(:same_discipline_classroom) { create(:classroom, unity: unity, year: classroom.year) }
+    let(:shared_classroom) { create(:classroom, unity: unity, year: classroom.year) }
+
+    before do
+      allow(controller).to receive(:current_school_year).and_return(classroom.year)
+
+      create(
+        :teacher_discipline_classroom,
+        teacher: teacher,
+        classroom: same_discipline_classroom,
+        discipline: discipline
+      )
+      create(
+        :teacher_discipline_classroom,
+        teacher: teacher,
+        classroom: shared_classroom,
+        discipline: third_discipline
+      )
+      create(
+        :teacher_discipline_classroom,
+        teacher: other_teacher,
+        classroom: shared_classroom,
+        discipline: discipline
+      )
+    end
+
+    it 'lists only the classrooms where the teacher teaches the discipline of the profile' do
+      expect(controller.send(:classrooms_by_current_profile)).to contain_exactly(classroom, same_discipline_classroom)
+    end
+  end
+
+  describe '#student_enrollments' do
+    let(:memory_store) { ActiveSupport::Cache::MemoryStore.new }
+    let(:step) { StepsFetcher.new(classroom).steps.first }
+
+    before do
+      allow(Rails).to receive(:cache).and_return(memory_store)
+      allow(StudentEnrollmentsList).to receive(:new) do |args|
+        double(student_enrollments: [args[:classroom].id, args[:discipline].id])
+      end
+    end
+
+    def enrollments_of(target_classroom)
+      controller.send(:student_enrollments, step.start_at, step.end_at, target_classroom)
+    end
+
+    it 'does not reuse the enrollments cached for another classroom with the same description' do
+      homonym_classroom = create(:classroom, description: classroom.description)
+
+      enrollments_of(homonym_classroom)
+
+      expect(enrollments_of(classroom)).to eq([classroom.id, discipline.id])
+    end
+
+    it 'does not reuse the enrollments cached for another discipline of the same classroom' do
+      allow(controller).to receive(:current_user_discipline).and_return(other_discipline)
+      enrollments_of(classroom)
+
+      allow(controller).to receive(:current_user_discipline).and_return(discipline)
+
+      expect(enrollments_of(classroom)).to eq([classroom.id, discipline.id])
+    end
+
+    it 'does not reuse the enrollments cached for another period of the same classroom and discipline' do
+      allow(StudentEnrollmentsList).to receive(:new) do |args|
+        double(student_enrollments: [args[:classroom].id, args[:period]])
+      end
+      allow(controller).to receive(:adjusted_period).and_call_original
+
+      allow(controller).to receive(:current_teacher_period).and_return(Periods::FULL.to_i)
+      controller.send(:adjusted_period)
+      enrollments_of(classroom)
+
+      allow(controller).to receive(:current_teacher_period).and_return(Periods::MATUTINAL.to_i)
+      controller.send(:adjusted_period)
+
+      expect(enrollments_of(classroom)).to eq([classroom.id, Periods::MATUTINAL.to_i])
+    end
+
+    it 'does not reuse the enrollments cached by another entity for the same classroom id' do
+      allow(controller).to receive(:current_entity).and_return(build(:entity, id: entity.id + 1))
+      enrollments_of(classroom)
+
+      allow(StudentEnrollmentsList).to receive(:new).and_return(double(student_enrollments: [:own_entity]))
+      allow(controller).to receive(:current_entity).and_return(entity)
+
+      expect(enrollments_of(classroom)).to eq([:own_entity])
+    end
+  end
+
+  describe '#conceptual_exams_status' do
+    let(:memory_store) { ActiveSupport::Cache::MemoryStore.new }
+
+    before do
+      allow(Rails).to receive(:cache).and_return(memory_store)
+      allow(controller).to receive(:conceptual_exams_status).and_call_original
+    end
+
+    it 'does not reuse the status cached by another entity for the same classroom and teacher ids' do
+      current_exams = ConceptualExam.where(id: exam_both_disciplines.id)
+
+      Entity.current = build(:entity, id: entity.id + 1)
+      other_entity_status = controller.send(:conceptual_exams_status, current_exams)
+      Entity.current = entity
+
+      expect(other_entity_status).not_to be_empty
+      expect(controller.send(:conceptual_exams_status, ConceptualExam.none)).to eq({})
+    end
+  end
+
   # A turma e a disciplina chegam no pedido: sem o alcance por turma e sem a conferência da
   # disciplina do perfil, o lote grava e apaga em turma alheia e em disciplina que a tela não
   # oferece. O rescue_from Exception da ApplicationController também redireciona para a raiz, e
@@ -511,6 +626,92 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
 
         expect(flash[:success]).to eq(I18n.t('conceptual_exams_in_batchs.messages.create_success'))
         expect(value_of(discipline.id).reload.value).to eq(original_value + 1)
+      end
+
+      it 'clears only the status cached for the entity of the request' do
+        memory_store = ActiveSupport::Cache::MemoryStore.new
+        allow(Rails).to receive(:cache).and_return(memory_store)
+
+        base_service = ConceptualExamsInBatchs::Base.new
+        steps_size = StepsFetcher.new(classroom).steps.size
+
+        Entity.current = build(:entity, id: entity.id + 1)
+        other_entity_key = base_service.status_cache_key(classroom, teacher.id, steps_size)
+        Entity.current = entity
+        own_entity_key = base_service.status_cache_key(classroom, teacher.id, steps_size)
+
+        memory_store.write(other_entity_key, {})
+        memory_store.write(own_entity_key, {})
+
+        original_value = value_of(discipline.id).value
+        put :create_or_update_multiple, params: multiple_values_params(discipline.id, original_value.to_i + 1)
+
+        expect(memory_store.exist?(own_entity_key)).to be(false)
+        expect(memory_store.exist?(other_entity_key)).to be(true)
+      end
+    end
+
+    # Alcançar a turma não basta: o vínculo do professor com ela precisa ser na disciplina que
+    # o lote grava, senão o conceito sobrescreve o de outro professor
+    context 'when the current teacher is linked to the classroom only by another discipline' do
+      let(:other_subject_teacher) { create(:teacher) }
+
+      before do
+        create(
+          :teacher_discipline_classroom,
+          teacher: other_subject_teacher,
+          classroom: classroom,
+          discipline: other_discipline,
+          score_type: ScoreTypes::CONCEPT
+        )
+        sign_in_as(
+          create(:user, :with_user_role_teacher, admin: false, teacher: other_subject_teacher),
+          teacher: other_subject_teacher
+        )
+      end
+
+      it 'denies the exclusion and keeps the concepts of both disciplines' do
+        delete :destroy_multiple, params: params
+
+        expect_denied
+        expect(
+          ConceptualExamValue.where(conceptual_exam_id: exam_both_disciplines.id).count
+        ).to eq(2)
+      end
+
+      it 'denies the write and keeps the concept of the discipline' do
+        original_value = value_of(discipline.id).value
+
+        put :create_or_update_multiple, params: multiple_values_params(discipline.id, original_value.to_i + 1)
+
+        expect_denied
+        expect(value_of(discipline.id).reload.value).to eq(original_value)
+      end
+
+      it 'denies the launch of the whole classroom' do
+        post :create, params: create_params
+
+        expect_denied
+      end
+    end
+
+    # A recusa vale apenas para o papel de professor: administrador e servidor seguem somente
+    # pelo ClassroomReach, o caminho de quem responde pelo professor assumido
+    context 'when the user is an administrator and the assumed teacher has no link by the discipline' do
+      let(:unlinked_teacher) { create(:teacher) }
+
+      before do
+        allow(controller).to receive(:current_teacher).and_return(unlinked_teacher)
+        allow(controller).to receive(:current_teacher_id).and_return(unlinked_teacher.id)
+      end
+
+      it 'destroys the concepts of the discipline of the profile' do
+        delete :destroy_multiple, params: params
+
+        expect(flash[:success]).to eq(I18n.t('conceptual_exams_in_batchs.messages.destroy_success'))
+        expect(
+          ConceptualExamValue.where(conceptual_exam_id: exam_both_disciplines.id).pluck(:discipline_id)
+        ).to eq([other_discipline.id])
       end
     end
 
