@@ -58,13 +58,13 @@ module ProductAnalytics
     return unless enabled?(event)
     return if user.blank? || entity.blank?
 
-    enqueue(event, properties, user, entity)
+    enqueue(event: event, properties: properties, user: user, entity: entity)
   end
 
-  def enqueue(event, properties, user, entity)
+  def enqueue(event:, properties:, user:, entity:)
     return unless user.current_access_level.in?(TRACKED_ACCESS_LEVELS)
 
-    ProductAnalyticsWorker.perform_async(build(event, properties, user, entity))
+    ProductAnalyticsWorker.perform_async(build(event: event, properties: properties, user: user, entity: entity))
   rescue StandardError => e
     # Amplo de propósito: falha de analytics (Redis fora, perfil sem papel) não pode derrubar a ação
     # do usuário, que já foi gravada. Chega ao Honeybadger com o nome do evento.
@@ -101,7 +101,7 @@ module ProductAnalytics
   end
 
   # Hash só com tipos JSON (chaves string), porque vai como argumento do job para o Redis.
-  def build(event, properties, user, entity)
+  def build(event:, properties:, user:, entity:)
     allowed = properties.stringify_keys.slice(*EVENTS.fetch(event))
     payload = {
       'event' => event,

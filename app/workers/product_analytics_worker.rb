@@ -16,9 +16,10 @@ class ProductAnalyticsWorker
   OPEN_TIMEOUT = 2
   READ_TIMEOUT = 5
 
-  # O evento perde valor com o tempo: com o intervalo padrão do Sidekiq, 10 tentativas cobrem cerca de
-  # quatro horas de PostHog fora do ar, e depois o evento é descartado.
-  sidekiq_options queue: :low, retry: 10, dead: false
+  # O evento perde valor com o tempo: com o intervalo padrão do Sidekiq, 8 tentativas cobrem pouco mais de
+  # uma hora de PostHog fora do ar, e depois o evento é descartado. Com o limiar do Honeybadger
+  # em 8 (config/initializers/honeybadger.rb), o alerta sai uma vez por evento, na última tentativa.
+  sidekiq_options queue: :low, retry: 8, dead: false
 
   def perform(event)
     unless ProductAnalytics.configured?
