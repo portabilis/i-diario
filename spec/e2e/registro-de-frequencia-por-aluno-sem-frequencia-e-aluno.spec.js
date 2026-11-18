@@ -8,8 +8,8 @@ const { test, expect } = require('@playwright/test');
 // O recorte que chega a esse caso usa todas as turmas da escola e uma janela de datas do ano
 // anterior ao do formulário: a consulta de frequência não filtra por ano letivo, mas a de
 // matrículas filtra pelo ano da turma. Assim há frequência lançada no período e nenhum aluno
-// enturmado nele. Com uma turma só, a consulta de frequência voltaria vazia e o aviso sairia pelo
-// caminho que já existia antes da correção, sem exercitar a correção.
+// enturmado nele. O recorte precisa de mais de uma turma: com uma turma só, a consulta de
+// frequência voltaria vazia e o aviso sairia pela guarda de nenhuma frequência no período.
 
 const FORMULARIO = '/relatorios/registro-de-frequencia-por-aluno';
 const AVISO = 'Não foram encontradas frequencias nessa turma e nesse periodo';
@@ -73,7 +73,6 @@ async function enviarRelatorio(page, context) {
 
   const download = await Promise.race([
     popup.waitForEvent('download', { timeout: ENVIO_TIMEOUT }),
-    page.waitForEvent('download', { timeout: ENVIO_TIMEOUT }),
     aviso.waitFor({ state: 'visible', timeout: ENVIO_TIMEOUT }).then(() => null)
   ]).then((resultado) => resultado || null, () => null);
 
