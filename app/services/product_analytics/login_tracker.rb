@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
 module ProductAnalytics
-  # Evento de login, chamado pelo callback do Warden depois de toda autenticação: senha, sessão
-  # lembrada (cookie do rememberable) e SSO. A troca de perfil e a navegação comum não passam por aqui,
-  # porque o Warden só dispara o evento :authentication quando o usuário entra.
+  # Evento de login, chamado pelo callback do Warden no evento :authentication: senha, sessão lembrada
+  # (cookie do rememberable) e SSO. A troca de perfil e a navegação comum não passam por aqui.
+  #
+  # O sign_in direto do Devise sem `event: :authentication` (entrada depois de redefinir a senha,
+  # cadastro) usa o evento :set_user, não chama o callback e não conta como login.
   class LoginTracker
     def self.call(user, warden)
       ProductAnalytics.track('login_realizado', user: user, entity: Entity.current, metodo: login_method(warden))
@@ -15,8 +17,8 @@ module ProductAnalytics
     end
 
     # As estratégias do Devise não têm nome próprio: a de senha e a de sessão lembrada se distinguem
-    # pela classe. O SSO entra por sign_in direto no callback do OmniAuth, sem estratégia vencedora;
-    # outros sign_in diretos (como o da troca de senha) entram como senha.
+    # pela classe. O SSO entra por sign_in com `event: :authentication` no callback do OmniAuth, sem
+    # estratégia vencedora.
     def self.login_method(warden)
       return 'sso' if warden.env['omniauth.auth'].present?
       return 'lembrar_me' if warden.winning_strategy.is_a?(Devise::Strategies::Rememberable)

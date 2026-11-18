@@ -37,12 +37,6 @@ RSpec.describe ProductAnalytics::LoginTracker, type: :service do
     expect_login_method('lembrar_me')
   end
 
-  it 'tracks a direct sign in without strategy as senha' do
-    described_class.call(user, warden)
-
-    expect_login_method('senha')
-  end
-
   it 'tracks the OmniAuth callback as sso' do
     described_class.call(user, warden(env: { 'omniauth.auth' => { 'info' => {} } }))
 

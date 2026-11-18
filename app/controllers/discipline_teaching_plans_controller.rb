@@ -212,6 +212,7 @@ class DisciplineTeachingPlansController < ApplicationController
 
     flash[:success] = t('discipline_teaching_plans.do_copy.copying')
 
+    # A cópia roda no worker enfileirado acima: o evento marca o pedido, e a cópia pode falhar depois
     ProductAnalytics.track(
       'plano_de_ensino_salvo',
       acao: 'copiado',
