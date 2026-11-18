@@ -38,11 +38,4 @@ module ProductAnalyticsTracking
   def analytics_frequency_type(discipline_id)
     discipline_id.present? ? 'por_disciplina' : 'geral'
   end
-
-  # Data vinda do formulário, já aceita pela ação; valor que não é data vai vazio.
-  def analytics_date(value)
-    value.presence&.to_date
-  rescue ArgumentError
-    nil
-  end
 end
