@@ -111,6 +111,18 @@ RSpec.describe DisciplineContentRecordsController, type: :controller do
       expect(response).to redirect_to(discipline_content_records_path)
     end
 
+    it 'tracks the created content record with the class date' do
+      allow(ProductAnalytics).to receive(:track)
+
+      post :create, params: params
+
+      expect(ProductAnalytics).to have_received(:track).with(
+        'registro_de_conteudo_salvo',
+        acao: 'criado', tipo: 'disciplina', turma_id: classroom.id, disciplina_id: discipline.id,
+        data_aula: Date.new(2017, 2, 28)
+      )
+    end
+
   end
 
   describe 'POST #create without content record attributes' do
@@ -118,6 +130,15 @@ RSpec.describe DisciplineContentRecordsController, type: :controller do
       GeneralConfiguration.current.update(
         require_daily_activities_record: RequireDailyActivitiesRecordTypes::DOES_NOT_REQUIRE
       )
+    end
+
+    it 'does not track a content record that was not saved' do
+      allow(ProductAnalytics).to receive(:track)
+      params[:discipline_content_record].delete(:content_record_attributes)
+
+      post :create, params: params
+
+      expect(ProductAnalytics).not_to have_received(:track).with('registro_de_conteudo_salvo', any_args)
     end
 
     it 'renders the new template with the content record errors' do
@@ -273,6 +294,18 @@ RSpec.describe DisciplineContentRecordsController, type: :controller do
         expect(response).to redirect_to(discipline_content_records_path)
         expect(discipline_content_record.reload.content_record_id).to eq(content_record.id)
         expect(content_record.reload.daily_activities_record).to eq('updated')
+      end
+
+      it 'tracks the updated content record' do
+        allow(ProductAnalytics).to receive(:track)
+
+        put :update, params: params.merge(id: discipline_content_record.id)
+
+        expect(ProductAnalytics).to have_received(:track).with(
+          'registro_de_conteudo_salvo',
+          acao: 'atualizado', tipo: 'disciplina', turma_id: classroom.id, disciplina_id: discipline.id,
+          data_aula: Date.new(2017, 2, 28)
+        )
       end
     end
 

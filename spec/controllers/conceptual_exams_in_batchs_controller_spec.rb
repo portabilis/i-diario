@@ -279,6 +279,34 @@ RSpec.describe ConceptualExamsInBatchsController, type: :controller do
       }
     end
 
+    context 'when the step belongs to the classroom calendar' do
+      let(:step) { StepsFetcher.new(classroom).steps.first }
+      let(:step_id) { step.id }
+
+      before { allow(ProductAnalytics).to receive(:track) }
+
+      def save_batch(saved)
+        creator = instance_double(ConceptualExamsInBatchs::CreateOrUpdateMultiple, call!: saved)
+        allow(ConceptualExamsInBatchs::CreateOrUpdateMultiple).to receive(:new).and_return(creator)
+
+        put :create_or_update_multiple, params: update_params
+      end
+
+      it 'tracks the saved batch of concepts' do
+        save_batch(true)
+
+        expect(ProductAnalytics).to have_received(:track).with(
+          'notas_lancadas', tipo: 'conceitual_em_lote', turma_id: classroom.id, etapa: step.step_number
+        )
+      end
+
+      it 'does not track a batch that was not saved' do
+        save_batch(false)
+
+        expect(ProductAnalytics).not_to have_received(:track).with('notas_lancadas', any_args)
+      end
+    end
+
     context 'when the step does not belong to the classroom calendar' do
       let(:step_id) { create(:school_calendar_step).id }
 
