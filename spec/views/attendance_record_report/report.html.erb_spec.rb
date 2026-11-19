@@ -96,11 +96,18 @@ RSpec.describe 'attendance_record_report/report', type: :view do
 
   context 'when the page prints the total absences column' do
     let(:grid_page) { super().merge(show_total_absences: true) }
+    let(:report_data) { super().merge(columns_count: 46) }
 
     it 'prints the total absences header and the total of each student' do
       expect(rendered).to include('Total de<br>faltas')
       expect(rendered).to include('<col class="total-absences-column">')
-      expect(rendered).to include('<td class="fixed-column">3</td>')
+    end
+
+    it 'prints the absences, the frequency percentage and the total in this order' do
+      expect(rendered).to match(
+        %r{<td class="fixed-column">1</td>\s*<td class="fixed-column">50%</td>\s*<td class="fixed-column">3</td>}
+      )
+      expect(rendered).to include('colspan="46"')
     end
   end
 
