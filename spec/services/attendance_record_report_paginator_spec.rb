@@ -5,6 +5,7 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
     described_class.new(
       display_header_on_all_pages: display_header_on_all_pages,
       show_percentage: show_percentage,
+      show_total_absences: show_total_absences,
       second_teacher_signature: second_teacher_signature,
       dependence_note: dependence_note,
       extra_school_events_band: extra_school_events_band,
@@ -14,6 +15,7 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
 
   let(:display_header_on_all_pages) { false }
   let(:show_percentage) { false }
+  let(:show_total_absences) { false }
   let(:second_teacher_signature) { false }
   let(:dependence_note) { false }
   let(:extra_school_events_band) { false }
@@ -23,6 +25,9 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
   # O nome social ocupa duas linhas: o nome social e o nome de registro, que tem 202pt de largura
   # e cabe na célula do nome só quando o relatório não tem a coluna de percentual.
   let(:social_name_row) { student_row("CAROL \n Nome de registro: CAROLINA FONSECA DE ANDRADE") }
+  # O nome de registro cabe na célula mais larga (240,39pt úteis) e quebra numa terceira linha na
+  # mais estreita (204,39pt úteis).
+  let(:wide_social_name_row) { student_row("CAROL \n Nome de registro: CAROLINA FONSECA DE ANDRADE SILVA") }
   # O nome de registro passa da largura da célula sem a coluna de percentual e quebra numa terceira linha.
   let(:three_lines_row) { student_row("QUIM \n Nome de registro: JOAQUIM PEREIRA DE ALBUQUERQUE NETO") }
 
@@ -74,6 +79,22 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
   it 'reserves the classes given row on the last page' do
     # A última página comporta 29 linhas de 13,25pt com a linha de "Aulas dadas" (394,76pt)
     expect(rows_by_page([block(Array.new(29) { one_line_row })])).to eq([29])
+  end
+
+  context 'when the report has the total absences column' do
+    let(:show_total_absences) { true }
+
+    it 'measures the names of the last block in the narrower name cell' do
+      # Com a coluna de total de faltas a célula do nome fica com 204,39pt úteis: o nome de registro
+      # quebra numa terceira linha e as linhas passam de 22,5pt para 31,75pt.
+      expect(rows_by_page([block(Array.new(20) { wide_social_name_row })])).to eq([12, 8])
+    end
+
+    it 'keeps the wider name cell on the blocks before the last' do
+      blocks = [block(Array.new(20) { wide_social_name_row }), block([one_line_row])]
+
+      expect(rows_by_page(blocks)).to eq([18, 2, 1])
+    end
   end
 
   context 'when the report has the frequency percentage column' do

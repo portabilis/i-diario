@@ -25,7 +25,8 @@ RSpec.describe AttendanceRecordReportData, type: :service do
       do_not_send_justified_absence: false,
       allow_active_search_frequency: false,
       display_header_on_all_reports_pages: false,
-      hide_no_school_events_on_attendance_record_report: false
+      hide_no_school_events_on_attendance_record_report: false,
+      show_total_absences_on_attendance_record_report: false
     )
     allow(current_user).to receive(:current_role_is_admin_or_employee?).and_return(false)
   end
@@ -630,6 +631,7 @@ RSpec.describe AttendanceRecordReportData, type: :service do
         [
           {
             show_grid: false,
+            show_total_absences: false,
             class_numbers: [],
             days: [],
             months: [],
@@ -644,6 +646,162 @@ RSpec.describe AttendanceRecordReportData, type: :service do
           }
         ]
       )
+    end
+  end
+
+  describe 'total absences' do
+    def absent_frequency(student:, date:, justified: false)
+      daily_frequency = create_daily_frequency(date: date)
+      justification = create(:absence_justifications_student, student: student) if justified
+
+      create(
+        :daily_frequency_student,
+        daily_frequency: daily_frequency,
+        student: student,
+        present: false,
+        absence_justification_student_id: justification&.id
+      )
+
+      daily_frequency
+    end
+
+    def present_frequency(student:, date:)
+      daily_frequency = create_daily_frequency(date: date)
+      create(:daily_frequency_student, daily_frequency: daily_frequency, student: student, present: true)
+
+      daily_frequency
+    end
+
+    context 'when the configuration is enabled' do
+      before { GeneralConfiguration.current.update!(show_total_absences_on_attendance_record_report: true) }
+
+      it 'sums the absences of every block on the pages of the last block' do
+        enrollment = enroll_student(name: 'Ana')
+        # 42 dias letivos é o que cabe entre 02/01 e a data simulada no ambiente de teste.
+        daily_frequencies = school_days(42).each_with_index.map do |date, index|
+          if index < 8 || index >= 40
+            absent_frequency(student: enrollment[:student], date: date)
+          else
+            present_frequency(student: enrollment[:student], date: date)
+          end
+        end
+
+        data = build_data(daily_frequencies: daily_frequencies, enrollments: [enrollment])
+        first_page, last_page = data[:pages]
+
+        expect(data[:pages].size).to eq(2)
+        expect(first_page[:rows].first[:absences]).to eq(8)
+        expect(first_page[:rows].first[:total_absences]).to eq(8)
+        expect(last_page[:rows].first[:absences]).to eq(2)
+        expect(last_page[:rows].first[:total_absences]).to eq(10)
+        # O acumulado só vira coluna no último bloco.
+        expect(first_page[:show_total_absences]).to eq(false)
+        expect(last_page[:show_total_absences]).to eq(true)
+        expect(data[:columns_count]).to eq(45)
+      end
+
+      it 'keeps justified absences out of the total when the configuration forbids sending them' do
+        GeneralConfiguration.current.update!(do_not_send_justified_absence: true)
+        enrollment = enroll_student(name: 'Ana')
+        dates = school_days(41)
+        daily_frequencies = dates.each_with_index.map do |date, index|
+          if index.zero?
+            absent_frequency(student: enrollment[:student], date: date, justified: true)
+          elsif index == dates.size - 1
+            absent_frequency(student: enrollment[:student], date: date)
+          else
+            present_frequency(student: enrollment[:student], date: date)
+          end
+        end
+
+        data = build_data(daily_frequencies: daily_frequencies, enrollments: [enrollment])
+        last_page = data[:pages].last
+
+        # A falta justificada do primeiro bloco fica fora do acumulado; a falta comum do segundo bloco entra.
+        expect(last_page[:rows].first[:absences]).to eq(1)
+        expect(last_page[:rows].first[:total_absences]).to eq(1)
+      end
+
+      it 'keeps exempted and active search days out of the total' do
+        enrolled = enroll_student(name: 'Ana')
+        active_search_student = enroll_student(name: 'Bruno', sequence: 2)
+        exempted_student = enroll_student(name: 'Carla', sequence: 3)
+        create(
+          :student_enrollment_exempted_discipline,
+          student_enrollment: exempted_student[:student_enrollment],
+          discipline: discipline,
+          steps: '1'
+        )
+
+        dates = school_days(41)
+        create(
+          :active_search,
+          student_enrollment: active_search_student[:student_enrollment],
+          start_date: dates.first,
+          end_date: dates.first
+        )
+
+        absent_dates = [dates.first, dates.last]
+        enrollments = [enrolled, active_search_student, exempted_student]
+        daily_frequencies = dates.map do |date|
+          daily_frequency = create_daily_frequency(date: date)
+
+          enrollments.each do |enrollment|
+            create(:daily_frequency_student, daily_frequency: daily_frequency, student: enrollment[:student],
+                                             present: !absent_dates.include?(date))
+          end
+
+          daily_frequency
+        end
+
+        data = build_data(daily_frequencies: daily_frequencies, enrollments: enrollments)
+        totals = data[:pages].last[:rows].map { |row| row[:total_absences] }
+
+        # Ana tem as duas faltas; a de Bruno no dia de busca ativa não conta; a dispensa de Carla zera a dela.
+        expect(totals).to eq([2, 1, 0])
+      end
+
+      it 'prints the total on every page of the last block when the students break into pages' do
+        enrollments = 30.times.map { |index| enroll_student(name: "Aluno #{format('%02d', index)}", sequence: index) }
+        dates = school_days(41)
+        absent_dates = [dates.first, dates.last]
+        daily_frequencies = dates.map do |date|
+          daily_frequency = create_daily_frequency(date: date)
+          create(:daily_frequency_student, daily_frequency: daily_frequency, student: enrollments.first[:student],
+                                           present: !absent_dates.include?(date))
+          daily_frequency
+        end
+
+        data = build_data(daily_frequencies: daily_frequencies, enrollments: enrollments)
+
+        expect(data[:pages].size).to eq(4)
+        expect(data[:pages].map { |page| page[:show_total_absences] }).to eq([false, false, true, true])
+        expect(data[:pages][2][:rows].first[:total_absences]).to eq(2)
+      end
+
+      it 'adds the total absences column to the classes given row' do
+        GeneralConfiguration.current.update!(show_percentage_on_attendance_record_report: true)
+        enrollment = enroll_student(name: 'Ana')
+        daily_frequency = present_frequency(student: enrollment[:student], date: first_date)
+
+        data = build_data(daily_frequencies: [daily_frequency], enrollments: [enrollment])
+
+        expect(data[:columns_count]).to eq(46)
+      end
+    end
+
+    context 'when the configuration is disabled' do
+      it 'does not print the total absences column' do
+        enrollment = enroll_student(name: 'Ana')
+        daily_frequencies = school_days(41).map do |date|
+          absent_frequency(student: enrollment[:student], date: date)
+        end
+
+        data = build_data(daily_frequencies: daily_frequencies, enrollments: [enrollment])
+
+        expect(data[:pages].map { |page| page[:show_total_absences] }).to eq([false, false])
+        expect(data[:columns_count]).to eq(44)
+      end
     end
   end
 
