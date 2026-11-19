@@ -74,6 +74,34 @@ RSpec.describe ReportGenerator, type: :service do
       end
     end
 
+    context 'when JSON is requested and the serialized body is below the gzip threshold' do
+      # A borda do serviço recusa com 403 alguns corpos form-encoded de relatórios extensos;
+      # em JSON o mesmo conteúdo é aceito.
+      before { described_class.call(small_html, driver: :pluto, as: :json) }
+
+      it 'sends the params serialized as JSON without compression' do
+        expect(JSON.parse(executed_requests.first[:payload])).to eq('html' => small_html, 'driver' => 'pluto')
+      end
+
+      it 'sends the JSON content type without the gzip encoding header' do
+        expect(executed_requests.first[:headers]).to eq(
+          content_type: :json,
+          Authorization: "Bearer #{secret_key}"
+        )
+      end
+    end
+
+    context 'when JSON is requested and the serialized body is above the gzip threshold' do
+      it 'compresses the body as the default path does' do
+        described_class.call(large_html, driver: :pluto, as: :json)
+
+        body = ActiveSupport::Gzip.decompress(executed_requests.first[:payload])
+
+        expect(JSON.parse(body)).to eq('html' => large_html, 'driver' => 'pluto')
+        expect(executed_requests.first[:headers]).to include('Content-Encoding' => 'gzip')
+      end
+    end
+
     context 'when the serialized body sits exactly on the threshold' do
       # O limiar é exclusivo (`<`): corpo do tamanho exato já vai comprimido.
       it 'compresses the body' do
