@@ -92,6 +92,9 @@ RSpec.describe Ieducar::SendPostWorker, type: :worker do
 
         described_class.new.perform(entity.id, posting.id, params, info, queue, 0)
 
+        expect(scheduler).to have_received(:perform_in).with(
+          2.seconds, entity.id, posting.id, anything, info, queue, 1
+        )
         expect(posting.reload.error_message).to be_nil
       end
 
