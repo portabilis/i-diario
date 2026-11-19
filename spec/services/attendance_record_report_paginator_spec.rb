@@ -98,6 +98,13 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
 
       expect(rows_by_page(blocks)).to eq([18, 2, 1])
     end
+
+    it 'moves the column to the last block with students when the last block has none' do
+      pages = paginator.paginate([block(Array.new(20) { wide_social_name_row }), block([])])
+
+      expect(pages.map { |page| page[:rows].size }).to eq([12, 8, 0])
+      expect(pages.map { |page| page[:total_absences_column] }).to eq([true, true, false])
+    end
   end
 
   context 'when the report has the frequency percentage column' do

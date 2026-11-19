@@ -299,7 +299,7 @@ class AttendanceRecordReportData
 
       {
         show_grid: rows.any?,
-        show_total_absences: @show_total_absences && block.equal?(blocks.last),
+        show_total_absences: paginated[:total_absences_column],
         class_numbers: block[:class_numbers],
         days: block[:days],
         months: block[:months],

@@ -779,6 +779,32 @@ RSpec.describe AttendanceRecordReportData, type: :service do
         expect(data[:pages][2][:rows].first[:total_absences]).to eq(2)
       end
 
+      it 'prints the total on the last block with students when the last block has nothing to print' do
+        GeneralConfiguration.current.update!(hide_no_school_events_on_attendance_record_report: true)
+        enrollment = enroll_student(name: 'Ana')
+        dates = school_days(41)
+        daily_frequencies = dates.each_with_index.map do |date, index|
+          if index.zero?
+            absent_frequency(student: enrollment[:student], date: date)
+          else
+            present_frequency(student: enrollment[:student], date: date)
+          end
+        end
+        # A 41ª frequência cai num dia não letivo oculto: ela ocupa o segundo bloco sozinha e não gera linha.
+        no_school_event = {
+          date: dates.last, legend: 'E', description: 'Feriado', type: EventTypes::NO_SCHOOL, coverage: 'by_classroom'
+        }
+
+        data = build_data(daily_frequencies: daily_frequencies, enrollments: [enrollment], events: [no_school_event])
+        first_page, last_page = data[:pages]
+
+        expect(data[:pages].size).to eq(2)
+        expect(last_page[:show_grid]).to eq(false)
+        expect(last_page[:show_total_absences]).to eq(false)
+        expect(first_page[:show_total_absences]).to eq(true)
+        expect(first_page[:rows].first[:total_absences]).to eq(1)
+      end
+
       it 'adds the total absences column to the classes given row' do
         GeneralConfiguration.current.update!(show_percentage_on_attendance_record_report: true)
         enrollment = enroll_student(name: 'Ana')

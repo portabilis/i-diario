@@ -69,11 +69,17 @@ class AttendanceRecordReportPaginator
 
   # Recebe os blocos de colunas (`rows` e o que mais a página do bloco imprime), na ordem do
   # relatório, e devolve as páginas: o bloco, as linhas de cada uma, se é a última página do
-  # relatório (que imprime "Aulas dadas" e a faixa de observações) e a altura da faixa do rodapé.
-  # Um bloco sem alunos ocupa uma página sem linhas.
+  # relatório (que imprime "Aulas dadas" e a faixa de observações), se imprime a coluna de total de
+  # faltas e a altura da faixa do rodapé. Um bloco sem alunos ocupa uma página sem linhas.
+  #
+  # A coluna de total de faltas sai no último bloco com alunos: um bloco final só com frequências que
+  # não se imprimem (fora de etapa ou em dia não letivo) não tem linhas, e nada depois dele soma falta.
   def paginate(blocks)
+    total_absences_index = blocks.rindex { |block| block[:rows].any? } if @show_total_absences
+
     blocks.each_with_index.each_with_object([]) do |(block, index), pages|
-      paginate_block(block, pages, last_block: index == blocks.size - 1)
+      paginate_block(block, pages, last_block: index == blocks.size - 1,
+                                   total_absences_column: index == total_absences_index)
     end
   end
 
@@ -89,25 +95,26 @@ class AttendanceRecordReportPaginator
 
   private
 
-  def paginate_block(block, pages, last_block:)
+  def paginate_block(block, pages, last_block:, total_absences_column:)
     rows = block[:rows]
 
     loop do
       count, last_page = page_rows_count(rows, show_report_header: @display_header_on_all_pages || pages.empty?,
-                                               last_block: last_block)
+                                               last_block: last_block, total_absences_column: total_absences_column)
 
-      pages << build_page(block, rows.first(count), last_page)
+      pages << build_page(block, rows.first(count), last_page, total_absences_column)
 
       rows = rows.drop(count)
       break if rows.empty?
     end
   end
 
-  def build_page(block, rows, last_page)
+  def build_page(block, rows, last_page, total_absences_column)
     {
       block: block,
       rows: rows,
       last_page: last_page,
+      total_absences_column: total_absences_column,
       footer_height: footer_height(extra_school_events_band: last_page && @extra_school_events_band)
     }
   end
@@ -115,15 +122,17 @@ class AttendanceRecordReportPaginator
   # A última página reserva também a linha de "Aulas dadas" e a faixa de observações. Quando as
   # linhas que restam não cabem nela, a página atual leva todas as que couberem menos uma, e a
   # última fica para a página seguinte.
-  def page_rows_count(rows, show_report_header:, last_block:)
+  def page_rows_count(rows, show_report_header:, last_block:, total_absences_column:)
     return [0, last_block] if rows.empty?
 
     if last_block
-      last_page_count = rows_fitting(rows, rows_area_height(show_report_header, last_page: true), last_block: true)
+      last_page_count = rows_fitting(rows, rows_area_height(show_report_header, last_page: true),
+                                     total_absences_column: total_absences_column)
       return [rows.size, true] if last_page_count == rows.size
     end
 
-    count = rows_fitting(rows, rows_area_height(show_report_header, last_page: false), last_block: last_block)
+    count = rows_fitting(rows, rows_area_height(show_report_header, last_page: false),
+                         total_absences_column: total_absences_column)
     count = [count, rows.size - 1].min if last_block
 
     [count, false]
@@ -152,10 +161,10 @@ class AttendanceRecordReportPaginator
 
   # Uma linha mais alta que a página inteira ainda sai sozinha numa página: a página cresce além
   # da folha e o rodapé, reservado no fluxo, desce junto, sem cobrir a linha.
-  def rows_fitting(rows, available_height, last_block:)
+  def rows_fitting(rows, available_height, total_absences_column:)
     used_height = 0
     fitting_rows = rows.first(MAX_ROWS_BY_PAGE).take_while do |row|
-      used_height += row_height(row, last_block: last_block)
+      used_height += row_height(row, total_absences_column: total_absences_column)
       used_height.round(2) <= available_height.round(2)
     end
 
@@ -164,18 +173,16 @@ class AttendanceRecordReportPaginator
 
   # O nome chega com uma quebra antes do nome de registro, e o aluno em dependência leva um
   # asterisco na frente, como a view imprime.
-  def row_height(row, last_block:)
+  def row_height(row, total_absences_column:)
     name_lines = "#{'* ' if row[:dependence]}#{row[:name]}".split(/\s*\n\s*/)
-    lines_count = name_lines.sum { |line| name_line_counter(last_block: last_block).lines_count(line) }
+    lines_count = name_lines.sum { |line| name_line_counter(total_absences_column).lines_count(line) }
 
     STUDENT_ROW_VERTICAL_SPACING + (lines_count * STUDENT_NAME_LINE_HEIGHT)
   end
 
-  # A coluna de total de faltas só existe nas páginas do último bloco, então só nelas a célula do
-  # nome é medida mais estreita. Um contador por largura evita remontar a métrica da fonte.
-  def name_line_counter(last_block:)
-    total_absences_column = @show_total_absences && last_block
-
+  # Só nas páginas com a coluna de total de faltas a célula do nome é medida mais estreita. Um
+  # contador por largura evita remontar a métrica da fonte.
+  def name_line_counter(total_absences_column)
     @name_line_counters ||= {}
     @name_line_counters[total_absences_column] ||= ReportTextLineCounter.new(
       width: name_cell_width(total_absences_column: total_absences_column) - NAME_CELL_HORIZONTAL_SPACING
