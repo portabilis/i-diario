@@ -39,8 +39,8 @@ RSpec.describe 'config/initializers/sidekiq_unique_jobs.rb' do
     expect(SidekiqUniqueJobs.config.enabled).to eq(false)
   end
 
-  it 'expires the locks after one day and keeps the orphan reaper alive' do
-    expect(SidekiqUniqueJobs.config.lock_ttl).to eq(1.day.to_i)
+  it 'expires the locks after seven days and keeps the orphan reaper alive' do
+    expect(SidekiqUniqueJobs.config.lock_ttl).to eq(7.days.to_i)
     expect(SidekiqUniqueJobs.config.reaper_resurrector_enabled).to eq(true)
   end
 
