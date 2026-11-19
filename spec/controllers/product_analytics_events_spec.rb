@@ -427,3 +427,39 @@ RSpec.describe ApplicationController, type: :controller do
     )
   end
 end
+
+# O cadastro entra pelo sign_in direto do Devise, que não chama o callback de autenticação
+RSpec.describe RegistrationsController, type: :controller do
+  let(:entity) { Entity.find_by(domain: 'test.host') }
+
+  around do |example|
+    entity.using_connection { example.run }
+  end
+
+  before do
+    allow(ProductAnalytics).to receive(:track)
+    allow(RegistrationTeacherLinkerService).to receive(:call)
+  end
+
+  def sign_up(user)
+    allow_any_instance_of(Signup).to receive(:save).and_return(user)
+    post :create, params: { locale: 'pt-BR', signup: { first_name: 'Nome', password: 'Senha@2026' } }
+  end
+
+  it 'tracks the login of an active user signed in by the sign up' do
+    user = create(:user, status: UserStatus::ACTIVE)
+
+    sign_up(user)
+
+    expect(controller.current_user).to eq(user)
+    expect(ProductAnalytics).to have_received(:track).with(
+      'login_realizado', user: user, entity: entity, metodo: 'cadastro'
+    )
+  end
+
+  it 'does not track a sign up that waits for approval' do
+    sign_up(create(:user, status: UserStatus::PENDING))
+
+    expect(ProductAnalytics).not_to have_received(:track).with('login_realizado', any_args)
+  end
+end

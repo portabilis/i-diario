@@ -1,14 +1,16 @@
 # frozen_string_literal: true
 
 module ProductAnalytics
-  # Evento de login, chamado pelo callback do Warden no evento :authentication: senha, sessão lembrada
+  # Evento de login. O callback do Warden no evento :authentication cobre senha, sessão lembrada
   # (cookie do rememberable) e SSO. A troca de perfil e a navegação comum não passam por aqui.
   #
-  # O sign_in direto do Devise sem `event: :authentication` (entrada depois de redefinir a senha,
-  # cadastro) usa o evento :set_user, não chama o callback e não conta como login.
+  # O sign_in direto do Devise (entrada depois de redefinir a senha, cadastro) usa o evento :set_user e
+  # não chama esse callback: os dois controllers registram o login com o `metodo` explícito.
   class LoginTracker
-    def self.call(user, warden)
-      ProductAnalytics.track('login_realizado', user: user, entity: Entity.current, metodo: login_method(warden))
+    def self.call(user, warden = nil, metodo: nil)
+      ProductAnalytics.track(
+        'login_realizado', user: user, entity: Entity.current, metodo: metodo || login_method(warden)
+      )
     rescue StandardError => e
       # Roda dentro da autenticação: uma falha do analytics não pode impedir a entrada do usuário.
       Rails.logger.error("ProductAnalytics: login_realizado não registrado: #{e.class}: #{e.message}")

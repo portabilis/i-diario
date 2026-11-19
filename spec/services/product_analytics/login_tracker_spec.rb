@@ -43,6 +43,12 @@ RSpec.describe ProductAnalytics::LoginTracker, type: :service do
     expect_login_method('sso')
   end
 
+  it 'tracks the given method of a sign in without strategy' do
+    described_class.call(user, metodo: 'cadastro')
+
+    expect_login_method('cadastro')
+  end
+
   it 'never raises into the authentication' do
     allow(ProductAnalytics).to receive(:track).and_raise(Redis::CannotConnectError)
     allow(Honeybadger).to receive(:notify)

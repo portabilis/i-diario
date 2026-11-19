@@ -39,4 +39,32 @@ RSpec.describe 'Login tracked by product analytics', type: :request do
 
     expect(ProductAnalytics).not_to have_received(:track).with('login_realizado', any_args)
   end
+
+  # A senha redefinida entra pelo sign_in direto do Devise, que não chama o callback de autenticação
+  describe 'sign in after resetting the password' do
+    let(:new_password) { 'NovaSenha@2026' }
+
+    def reset_password(token)
+      put user_password_path(locale: 'pt-BR'), params: {
+        user: { reset_password_token: token, password: new_password, password_confirmation: new_password }
+      }
+    end
+
+    it 'signs the user in and tracks the login once, as redefinicao_de_senha' do
+      token = user.send(:set_reset_password_token)
+
+      reset_password(token)
+
+      expect(response).to redirect_to(root_path)
+      expect(ProductAnalytics).to have_received(:track).once.with(
+        'login_realizado', user: user, entity: entity, metodo: 'redefinicao_de_senha'
+      )
+    end
+
+    it 'does not track a reset with an invalid token' do
+      reset_password('token-invalido')
+
+      expect(ProductAnalytics).not_to have_received(:track).with('login_realizado', any_args)
+    end
+  end
 end
