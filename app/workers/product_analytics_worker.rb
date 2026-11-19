@@ -13,7 +13,27 @@
 class ProductAnalyticsWorker
   include Sidekiq::Worker
 
-  class DeliveryError < StandardError; end
+  # O agrupamento no Honeybadger é pelo motivo, nunca pelo evento, pelo uuid ou pela resposta: numa pane
+  # do PostHog todos os eventos descartados caem na mesma falha (config/initializers/honeybadger.rb).
+  class DeliveryError < StandardError
+    REASONS = %w[indisponivel recusado configuracao].freeze
+
+    attr_reader :reason
+
+    def initialize(message, reason:)
+      raise ArgumentError, "motivo desconhecido: #{reason}" unless REASONS.include?(reason)
+
+      super(message)
+      @reason = reason
+    end
+
+    def honeybadger_fingerprint
+      "product_analytics/entrega/#{reason}"
+    end
+  end
+
+  # Timeout, conexão recusada ou derrubada, DNS e TLS: o PostHog não foi alcançado.
+  NETWORK_ERRORS = [Timeout::Error, SocketError, SystemCallError, IOError, OpenSSL::SSL::SSLError].freeze
 
   OPEN_TIMEOUT = 2
   READ_TIMEOUT = 5
@@ -21,7 +41,8 @@ class ProductAnalyticsWorker
 
   # O evento perde valor com o tempo: com o intervalo padrão do Sidekiq, 8 tentativas cobrem pouco mais de
   # uma hora de PostHog fora do ar, e depois o evento é descartado. Com o limiar do Honeybadger
-  # em 8 (config/initializers/honeybadger.rb), o alerta sai uma vez por evento, na última tentativa.
+  # em 8 (config/initializers/honeybadger.rb), cada evento é notificado uma vez, na última tentativa,
+  # e as notificações do mesmo motivo se agrupam numa falha só (DeliveryError#honeybadger_fingerprint).
   sidekiq_options queue: :low, retry: 8, dead: false
 
   def perform(event)
@@ -33,15 +54,28 @@ class ProductAnalyticsWorker
       return
     end
 
-    response = post_batch([event])
+    response = deliver(event)
     logger.info("ProductAnalytics: PostHog respondeu #{response.code} ao evento #{name}")
 
-    return if response.is_a?(Net::HTTPSuccess)
-
-    raise DeliveryError, "PostHog respondeu #{response.code} ao evento #{name}: #{excerpt(response.body)}"
+    raise_refusal(response, name) unless response.is_a?(Net::HTTPSuccess)
   end
 
   private
+
+  # 5xx é o PostHog fora do ar, como o erro de rede; o resto (chave, corpo) é recusa
+  def raise_refusal(response, name)
+    raise DeliveryError.new(
+      "PostHog respondeu #{response.code} ao evento #{name}: #{excerpt(response.body)}",
+      reason: response.is_a?(Net::HTTPServerError) ? 'indisponivel' : 'recusado'
+    )
+  end
+
+  def deliver(event)
+    post_batch([event])
+  rescue *NETWORK_ERRORS => e
+    raise DeliveryError.new("PostHog inacessível ao evento #{event['event']}: #{e.class}: #{e.message}",
+                            reason: 'indisponivel')
+  end
 
   def post_batch(events)
     http = Net::HTTP.new(batch_uri.host, batch_uri.port)
@@ -60,7 +94,9 @@ class ProductAnalyticsWorker
   # causa: a mensagem aponta a chave a corrigir.
   def batch_uri
     @batch_uri ||= URI.parse("#{ProductAnalytics.host}/batch/").tap do |uri|
-      raise DeliveryError, 'posthog_host precisa começar com http:// ou https://' unless uri.is_a?(URI::HTTP)
+      unless uri.is_a?(URI::HTTP)
+        raise DeliveryError.new('posthog_host precisa começar com http:// ou https://', reason: 'configuracao')
+      end
     end
   end
 

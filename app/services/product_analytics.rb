@@ -78,13 +78,23 @@ module ProductAnalytics
     ProductAnalyticsWorker.perform_async(payload.build)
   rescue StandardError => e
     # Amplo de propósito: falha de analytics (Redis fora, perfil sem papel) não pode derrubar a ação
-    # do usuário, que já foi gravada. Chega ao Honeybadger com o nome do evento.
+    # do usuário, que já foi gravada.
+    report_enqueue_failure(payload, e)
+    nil
+  end
+
+  # No Honeybadger a falha é agrupada pela classe do erro, não pelo evento nem pela tela: o Redis fora do
+  # ar vira uma falha só, e não uma por tela aberta.
+  def report_enqueue_failure(payload, error)
     Rails.logger.error(
       "ProductAnalytics: #{payload.event} não enfileirado (rede #{payload.entity.id}, usuário " \
-      "#{payload.user.id}): #{e.class}: #{e.message}"
+      "#{payload.user.id}): #{error.class}: #{error.message}"
     )
-    Honeybadger.notify(e, context: { product_analytics_event: payload.event })
-    nil
+    Honeybadger.notify(
+      error,
+      context: { product_analytics_event: payload.event },
+      fingerprint: "product_analytics/nao_enfileirado/#{error.class.name}"
+    )
   end
 
   # Sem perfil atual o evento sai com `perfil_acesso` = sem_perfil, menos para quem é aluno ou

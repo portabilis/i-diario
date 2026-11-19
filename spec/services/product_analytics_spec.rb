@@ -273,8 +273,11 @@ RSpec.describe ProductAnalytics, type: :service do
 
       expect(track).to be_nil
       expect(Rails.logger).to have_received(:error).with(/notas_lancadas.*rede #{entity.id}, usuário #{user.id}/)
-      expect(Honeybadger).to have_received(:notify)
-        .with(an_instance_of(Redis::CannotConnectError), context: { product_analytics_event: 'notas_lancadas' })
+      expect(Honeybadger).to have_received(:notify).with(
+        an_instance_of(Redis::CannotConnectError),
+        context: { product_analytics_event: 'notas_lancadas' },
+        fingerprint: 'product_analytics/nao_enfileirado/Redis::CannotConnectError'
+      )
     end
   end
 

@@ -66,7 +66,10 @@ RSpec.describe ProductAnalyticsWorker, type: :worker do
   it 'points to the host setting when it has no scheme' do
     allow(secrets).to receive(:posthog_host).and_return('posthog.example.com')
 
-    expect { described_class.new.perform(event) }.to raise_error(described_class::DeliveryError, /posthog_host/)
+    expect { described_class.new.perform(event) }.to raise_error(described_class::DeliveryError) { |error|
+      expect(error.message).to include('posthog_host')
+      expect(error.reason).to eq('configuracao')
+    }
     expect(a_request(:any, //)).not_to have_been_made
   end
 
@@ -82,16 +85,62 @@ RSpec.describe ProductAnalyticsWorker, type: :worker do
     expect(http.read_timeout).to eq(described_class::READ_TIMEOUT)
   end
 
-  it 'lets a timeout reach Sidekiq' do
+  it 'lets a timeout reach Sidekiq as an unavailable PostHog' do
     stub_request(:post, batch_url).to_timeout
 
-    expect { described_class.new.perform(event) }.to raise_error(Net::OpenTimeout)
+    expect { described_class.new.perform(event) }.to raise_error(described_class::DeliveryError) { |error|
+      expect(error.reason).to eq('indisponivel')
+      expect(error.cause).to be_a(Net::OpenTimeout)
+    }
   end
 
-  it 'lets network errors reach Sidekiq' do
+  it 'lets network errors reach Sidekiq as an unavailable PostHog' do
     stub_request(:post, batch_url).to_raise(Errno::ECONNREFUSED)
 
-    expect { described_class.new.perform(event) }.to raise_error(Errno::ECONNREFUSED)
+    expect { described_class.new.perform(event) }.to raise_error(described_class::DeliveryError) { |error|
+      expect(error.reason).to eq('indisponivel')
+      expect(error.cause).to be_a(Errno::ECONNREFUSED)
+    }
+  end
+
+  # Uma pane longa do PostHog vira uma falha só no Honeybadger: o hook do before_notify
+  # (config/initializers/honeybadger.rb) troca o agrupamento padrão pelo motivo do descarte.
+  describe 'grouping in Honeybadger' do
+    def notice_for(event_name, &stub)
+      stub.call
+      described_class.new.perform(event.merge('event' => event_name, 'uuid' => SecureRandom.uuid))
+      raise 'o envio deveria ter falhado'
+    rescue described_class::DeliveryError => e
+      notice_of(e)
+    end
+
+    def notice_of(error)
+      Honeybadger::Notice.new(Honeybadger.config, exception: error).tap do |notice|
+        Honeybadger.config.before_notify_hooks.each { |hook| hook.call(notice) }
+      end
+    end
+
+    it 'gives every event dropped by an outage the same fingerprint' do
+      first = notice_for('notas_lancadas') { stub_request(:post, batch_url).to_return(status: 503, body: 'down') }
+      second = notice_for('home_acessada') { stub_request(:post, batch_url).to_return(status: 502, body: 'bad gw') }
+      third = notice_for('modulo_acessado') { stub_request(:post, batch_url).to_timeout }
+
+      expect(first.fingerprint).to eq('product_analytics/entrega/indisponivel')
+      expect([second.fingerprint, third.fingerprint]).to all(eq(first.fingerprint))
+      expect(first.error_message).not_to eq(second.error_message)
+    end
+
+    it 'keeps a refusal apart from an outage' do
+      refused = notice_for('notas_lancadas') { stub_request(:post, batch_url).to_return(status: 401) }
+      outage = notice_for('notas_lancadas') { stub_request(:post, batch_url).to_return(status: 500) }
+
+      expect(refused.fingerprint).to eq('product_analytics/entrega/recusado')
+      expect(refused.fingerprint).not_to eq(outage.fingerprint)
+    end
+
+    it 'leaves the default grouping for other errors' do
+      expect(notice_of(RuntimeError.new('outro erro')).fingerprint).to be_nil
+    end
   end
 
   it 'drops the event when tracking was turned off after the enqueue' do
