@@ -24,10 +24,17 @@ class DisciplinesController < ApplicationController
 
     if params[:conceptual]
       school_calendar = step_fetcher.school_calendar
-      student_grade_id = ClassroomsGrade.by_student_id(params[:student_id])
-                                        .by_classroom_id(classroom.id)
-                                        .first
-                                        .grade_id
+      classroom_grade = ClassroomsGrade.by_student_id(params[:student_id])
+                                       .by_classroom_id(classroom.id)
+                                       .first
+
+      # Sem a série do aluno na turma não há matriz para filtrar as disciplinas
+      if classroom_grade.blank?
+        @disciplines = Discipline.none
+        return
+      end
+
+      student_grade_id = classroom_grade.grade_id
 
       disciplines_in_grade_ids = SchoolCalendarDisciplineGrade.where(
         school_calendar_id: school_calendar.id,
