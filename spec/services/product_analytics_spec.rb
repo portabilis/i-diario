@@ -166,10 +166,62 @@ RSpec.describe ProductAnalytics, type: :service do
       end
     end
 
-    it 'does not track a user without a current profile' do
-      track('home_acessada', user: create(:user))
+    context 'when the user has no current profile' do
+      let(:user) { create(:user, current_school_year: 2017) }
 
-      expect(ProductAnalyticsWorker.jobs).to be_empty
+      it 'tracks the event as sem_perfil' do
+        track('home_acessada')
+
+        expect(enqueued_event['properties']).to include(
+          'perfil_acesso' => 'sem_perfil', 'escola_id' => nil, 'escola_nome' => nil, 'ano_letivo' => 2017
+        )
+      end
+
+      it 'keeps the person profile of an earlier login on the person' do
+        track('login_realizado', metodo: 'senha')
+
+        expect(enqueued_event['properties']['perfil_acesso']).to eq('sem_perfil')
+        expect(enqueued_event['properties']['$set']).to eq('entidade_id' => entity.id)
+      end
+
+      [RoleKind::STUDENT, RoleKind::PARENT].each do |kind|
+        it "does not track a #{kind} user" do
+          user.update_column(:kind, kind)
+
+          track('login_realizado', metodo: 'senha')
+
+          expect(ProductAnalyticsWorker.jobs).to be_empty
+        end
+      end
+
+      it 'does not track a user that has a student or parent role' do
+        create(:user_role, user: user, role: create(:role, access_level: AccessLevel::PARENT))
+
+        track('login_realizado', metodo: 'senha')
+
+        expect(ProductAnalyticsWorker.jobs).to be_empty
+      end
+
+      it 'tracks a user whose roles are all tracked profiles' do
+        create(:user_role, user: user, role: create(:role, access_level: AccessLevel::TEACHER))
+
+        track('login_realizado', metodo: 'senha')
+
+        expect(enqueued_event['properties']['perfil_acesso']).to eq('sem_perfil')
+      end
+    end
+
+    # Perfil parcial: o evento sai com o que houver, sem descartar
+    it 'tracks a current profile without school, with the school left empty' do
+      user.update_columns(current_unity_id: nil)
+      user.current_user_role.update_column(:unity_id, nil)
+      user.reload
+
+      track('home_acessada')
+
+      expect(enqueued_event['properties']).to include(
+        'perfil_acesso' => AccessLevel::TEACHER, 'escola_id' => nil, 'escola_nome' => nil
+      )
     end
 
     it 'does not track without a user or an entity' do

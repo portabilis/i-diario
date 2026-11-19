@@ -46,10 +46,14 @@ module ProductAnalytics
         'entidade_nome' => entity.name,
         'escola_id' => unity&.id,
         'escola_nome' => unity&.name,
-        'perfil_acesso' => user.current_access_level,
+        'perfil_acesso' => access_level,
         'ano_letivo' => @classroom ? @classroom.year : user.current_school_year,
         'origem' => ORIGINS.fetch(Thread.current[:origin_type], 'web')
       }
+    end
+
+    def access_level
+      user.current_access_level || NO_ACCESS_LEVEL
     end
 
     def event_properties
@@ -73,8 +77,11 @@ module ProductAnalytics
       )
     end
 
+    # Sem perfil atual o perfil da pessoa fica como está: sem_perfil sobrescreveria o de um login anterior.
     def person_properties
-      { 'perfil_acesso' => user.current_access_level, 'entidade_id' => entity.id }
+      level = user.current_access_level
+
+      { 'entidade_id' => entity.id }.tap { |person| person['perfil_acesso'] = level if level }
     end
   end
 end

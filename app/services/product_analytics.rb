@@ -12,12 +12,19 @@
 # Chamar só no ramo de sucesso do controller, nunca em callback de model: o mesmo model é salvo pela
 # sincronização, e no callback não dá para saber quem agiu.
 module ProductAnalytics
-  # Alunos e responsáveis não são rastreados; usuário sem perfil atual também fica de fora.
+  # Alunos e responsáveis nunca são rastreados.
   TRACKED_ACCESS_LEVELS = [
     AccessLevel::ADMINISTRATOR,
     AccessLevel::EMPLOYEE,
     AccessLevel::TEACHER
   ].freeze
+
+  UNTRACKED_ACCESS_LEVELS = [AccessLevel::STUDENT, AccessLevel::PARENT].freeze
+  UNTRACKED_KINDS = [RoleKind::STUDENT, RoleKind::PARENT].freeze
+
+  # Valor de `perfil_acesso` de quem ainda não tem perfil atual: o login (o perfil só é atribuído na
+  # requisição seguinte) e o professor que lança pelo aplicativo sem nunca ter escolhido perfil na web.
+  NO_ACCESS_LEVEL = 'sem_perfil'
 
   DISTINCT_ID_LENGTH = 32
 
@@ -66,7 +73,7 @@ module ProductAnalytics
   end
 
   def enqueue(payload)
-    return unless payload.user.current_access_level.in?(TRACKED_ACCESS_LEVELS)
+    return unless tracked_user?(payload.user)
 
     ProductAnalyticsWorker.perform_async(payload.build)
   rescue StandardError => e
@@ -78,6 +85,16 @@ module ProductAnalytics
     )
     Honeybadger.notify(e, context: { product_analytics_event: payload.event })
     nil
+  end
+
+  # Sem perfil atual o evento sai com `perfil_acesso` = sem_perfil, menos para quem é aluno ou
+  # responsável pelo tipo de usuário ou por algum dos perfis que tem.
+  def tracked_user?(user)
+    level = user.current_access_level
+    return level.in?(TRACKED_ACCESS_LEVELS) if level
+    return false if user.kind.in?(UNTRACKED_KINDS)
+
+    !UserRole.joins(:role).where(user_id: user.id, roles: { access_level: UNTRACKED_ACCESS_LEVELS }).exists?
   end
 
   def enabled?(event)

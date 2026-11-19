@@ -122,6 +122,21 @@ RSpec.describe Api::V2::DailyFrequenciesController, type: :controller do
           'turma_id' => classroom.id
         )
       end
+
+      # Quem lança pelo aplicativo pode nunca ter escolhido perfil na web
+      it 'sends the event of a teacher without a current profile as sem_perfil' do
+        user.update_columns(current_user_role_id: nil)
+
+        post :create, params: { classroom_id: classroom.id, teacher_id: teacher.id, format: 'json', locale: 'en' },
+                      xhr: true
+
+        expect(response).to have_http_status(:ok)
+        expect(ProductAnalyticsWorker.jobs.size).to eq(1)
+        expect(ProductAnalyticsWorker.jobs.first['args'].first['properties']).to include(
+          'perfil_acesso' => 'sem_perfil', 'escola_id' => classroom.unity_id, 'ano_letivo' => classroom.year,
+          'origem' => 'api'
+        )
+      end
     end
   end
 
