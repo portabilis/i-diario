@@ -47,10 +47,13 @@ vêm de `fetch_students`, que só devolve quem tem entrelaçamento com a série 
 lista sem `classrooms_grades` não achou nenhum par, então o caminho de escolher o aluno pela tela não
 é alcançável com os dados do run.
 
-O que a base tem é aluno da rede fora da lista da turma, que é o mesmo estado do defeito do lado da
-ação: sem `classrooms_grades` do aluno na turma, a série é nula. O CT-01 exercita esse estado pelo
-endpoint que a tela chama, com o aluno da turma junto como controle, e reprova se a ação voltar a
+O que a base tem é aluno da rede fora da lista da turma, e é esse o caso que o CT-01 exercita pelo
+endpoint que a tela chama, com o aluno da turma junto como controle, reprovando se a ação voltar a
 estourar para qualquer aluno.
+Estar fora da lista da turma não prova que o aluno não tenha série nela: a lista também filtra por
+data e disciplina.
+Por isso o oráculo do spec é a ação responder uma lista, sem estourar, e não o conteúdo dela; o
+contrato de lista vazia para aluno sem série fica no spec de controller, que monta o cenário exato.
 
 O par de capturas da tela usa o formulário aberto e o aluno escolhido no próprio select, pelo mesmo
 caminho de JS que a seleção usa; o aluno é de outra turma porque é o que a base tem. A rota de
@@ -97,4 +100,4 @@ que exercita o mesmo estado do lado da ação, e pelo spec de controller
 | --- | --- | --- |
 | O caminho de tela não é alcançável com os dados da base | CT-02 entra como não verificado, com o CT-01 cobrindo o mesmo estado pelo endpoint | varredura de todas as turmas do banco da base: nenhum aluno da lista sem `classrooms_grades`; `app/services/student_enrollments_list.rb` lista só aluno entrelaçado à série |
 | O aluno da turma também responde lista vazia na etapa | O controle positivo do CT-01 assere status e formato da lista, não conteúdo | `GET /disciplinas` para aluno da turma responde `200` com `[]` por não haver disciplina da série na etapa |
-| A rota de regra de avaliação estoura para o aluno sem série | Fora do escopo: as capturas a respondem com `null` e o spec não a usa | `app/controllers/exam_rules_controller.rb:7` chama `classrooms_grade` em `nil` |
+| A rota de regra de avaliação estoura para o aluno sem série | Fora do escopo: as capturas a respondem com `null` e o spec não a usa | `app/controllers/exam_rules_controller.rb:9` chama `classrooms_grade` em `nil` |
