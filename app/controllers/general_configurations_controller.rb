@@ -67,7 +67,8 @@ class GeneralConfigurationsController < ApplicationController
       :allow_automatic_avaliation_recovery,
       :always_send_email_on_daily_frequency_registration,
       :allow_active_search_frequency,
-      :hide_no_school_events_on_attendance_record_report
+      :hide_no_school_events_on_attendance_record_report,
+      :show_total_absences_on_attendance_record_report
     )
 
     parameters[:types_of_teaching] = parameters[:types_of_teaching].split(',')
