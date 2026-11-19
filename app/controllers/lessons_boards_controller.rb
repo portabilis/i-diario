@@ -113,6 +113,8 @@ class LessonsBoardsController < ApplicationController
       action: :generate_lesson_board_pdf, layout: "report_pluto", formats: [:html]
     )
     response = ReportGenerator.call(html_content, driver: :pluto)
+    # Este PDF não passa por send_pdf, que é onde os relatórios do menu registram a emissão
+    ProductAnalytics.track('relatorio_emitido', relatorio: t('routes.lessons_boards'), tela: controller_name)
 
     send_data response.body,
               filename: "quadro_de_aulas_#{@lesson_board.id}.pdf",
