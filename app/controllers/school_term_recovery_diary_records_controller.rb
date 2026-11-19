@@ -53,6 +53,13 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
     authorize @school_term_recovery_diary_record
 
     if @school_term_recovery_diary_record.save
+      ProductAnalytics.track(
+        'recuperacao_lancada',
+        tipo: 'etapa',
+        acao: 'criado',
+        turma_id: @school_term_recovery_diary_record.classroom_id,
+        disciplina_id: @school_term_recovery_diary_record.discipline_id
+      )
       respond_with @school_term_recovery_diary_record, location: school_term_recovery_diary_records_path
     else
       if @admin_or_teacher
@@ -100,6 +107,13 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
     authorize @school_term_recovery_diary_record
 
     if @school_term_recovery_diary_record.save
+      ProductAnalytics.track(
+        'recuperacao_lancada',
+        tipo: 'etapa',
+        acao: 'atualizado',
+        turma_id: @school_term_recovery_diary_record.classroom_id,
+        disciplina_id: @school_term_recovery_diary_record.discipline_id
+      )
       respond_with @school_term_recovery_diary_record, location: school_term_recovery_diary_records_path
     else
       set_options_by_user

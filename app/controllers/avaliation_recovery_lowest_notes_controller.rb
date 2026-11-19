@@ -66,6 +66,13 @@ class AvaliationRecoveryLowestNotesController < ApplicationController
     authorize @lowest_note_recovery
 
     if @lowest_note_recovery.save
+      ProductAnalytics.track(
+        'recuperacao_lancada',
+        tipo: 'menor_nota',
+        acao: 'criado',
+        turma_id: @lowest_note_recovery.classroom_id,
+        disciplina_id: @lowest_note_recovery.discipline_id
+      )
       respond_with @lowest_note_recovery, location: avaliation_recovery_lowest_notes_path
     else
       set_options_by_user
@@ -105,6 +112,13 @@ class AvaliationRecoveryLowestNotesController < ApplicationController
     authorize @lowest_note_recovery
 
     if @lowest_note_recovery.save
+      ProductAnalytics.track(
+        'recuperacao_lancada',
+        tipo: 'menor_nota',
+        acao: 'atualizado',
+        turma_id: @lowest_note_recovery.classroom_id,
+        disciplina_id: @lowest_note_recovery.discipline_id
+      )
       respond_with @lowest_note_recovery, location: avaliation_recovery_lowest_notes_path
     else
       set_options_by_user

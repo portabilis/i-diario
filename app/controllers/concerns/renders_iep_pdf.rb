@@ -25,6 +25,9 @@ module RendersIepPdf
     # vazio, truncado) seria enviado como se fosse válido.
     return handle_pdf_failure(log_context, 'resposta não é um PDF válido') unless body.to_s.start_with?('%PDF')
 
+    ProductAnalytics.track(
+      'relatorio_emitido', relatorio: t('routes.individualized_educational_plans'), tela: controller_name
+    )
     send_data body, filename: filename, type: 'application/pdf', disposition: 'inline'
   rescue *PDF_SERVICE_ERRORS => e
     handle_pdf_failure(log_context, e.message)

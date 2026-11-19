@@ -93,6 +93,18 @@ RSpec.describe AttendanceRecordReportByStudentsController, type: :controller do
       expect(ReportGenerator).to have_received(:call).with('<html></html>', driver: :pluto)
     end
 
+    # Este relatório responde com send_data, fora do send_pdf em que os demais registram a emissão
+    it 'tracks the emitted report' do
+      allow(ProductAnalytics).to receive(:track)
+
+      post :report, params: { locale: 'pt-BR', attendance_record_report_by_student_form: report_params }
+
+      expect(ProductAnalytics).to have_received(:track).with(
+        'relatorio_emitido',
+        relatorio: 'registro-de-frequencia-por-aluno', tela: 'attendance_record_report_by_students'
+      )
+    end
+
     it 'sends the generated pdf inline' do
       post :report, params: { locale: 'pt-BR', attendance_record_report_by_student_form: report_params }
 

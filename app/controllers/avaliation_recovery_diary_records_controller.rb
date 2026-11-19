@@ -49,6 +49,13 @@ class AvaliationRecoveryDiaryRecordsController < ApplicationController
     authorize @avaliation_recovery_diary_record
 
     if @avaliation_recovery_diary_record.save
+      ProductAnalytics.track(
+        'recuperacao_lancada',
+        tipo: 'avaliacao',
+        acao: 'criado',
+        turma_id: @avaliation_recovery_diary_record.classroom_id,
+        disciplina_id: @avaliation_recovery_diary_record.discipline_id
+      )
       respond_with @avaliation_recovery_diary_record, location: avaliation_recovery_diary_records_path
     else
       set_options_by_user
@@ -97,6 +104,13 @@ class AvaliationRecoveryDiaryRecordsController < ApplicationController
     authorize @avaliation_recovery_diary_record
 
     if @avaliation_recovery_diary_record.save
+      ProductAnalytics.track(
+        'recuperacao_lancada',
+        tipo: 'avaliacao',
+        acao: 'atualizado',
+        turma_id: @avaliation_recovery_diary_record.classroom_id,
+        disciplina_id: @avaliation_recovery_diary_record.discipline_id
+      )
       respond_with @avaliation_recovery_diary_record, location: avaliation_recovery_diary_records_path
     else
       set_options_by_user

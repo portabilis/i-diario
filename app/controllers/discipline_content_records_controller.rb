@@ -71,6 +71,14 @@ class DisciplineContentRecordsController < ApplicationController
     return render_content_with_multiple_class_numbers if allow_class_number
 
     if @discipline_content_record.save && validate_class_numbers
+      ProductAnalytics.track(
+        'registro_de_conteudo_salvo',
+        acao: 'criado',
+        tipo: 'disciplina',
+        turma_id: @discipline_content_record.classroom_id,
+        disciplina_id: @discipline_content_record.discipline_id,
+        data_aula: @discipline_content_record.record_date
+      )
       respond_with @discipline_content_record, location: discipline_content_records_path
     else
       render_new_form
@@ -97,6 +105,14 @@ class DisciplineContentRecordsController < ApplicationController
     authorize @discipline_content_record
 
     if @discipline_content_record.save
+      ProductAnalytics.track(
+        'registro_de_conteudo_salvo',
+        acao: 'atualizado',
+        tipo: 'disciplina',
+        turma_id: @discipline_content_record.classroom_id,
+        disciplina_id: @discipline_content_record.discipline_id,
+        data_aula: @discipline_content_record.record_date
+      )
       respond_with @discipline_content_record, location: discipline_content_records_path
     else
       set_options_by_user
@@ -128,6 +144,11 @@ class DisciplineContentRecordsController < ApplicationController
 
     if @form.clone!
       flash[:success] = "Registro de conteúdo por disciplina copiado com sucesso!"
+      ProductAnalytics.track(
+        'registro_de_conteudo_salvo',
+        acao: 'copiado',
+        tipo: 'disciplina'
+      )
     end
   end
 
@@ -159,6 +180,14 @@ class DisciplineContentRecordsController < ApplicationController
     multiple_content_creator = CreateMultipleContents.new(@class_numbers, @discipline_content_record)
 
     if multiple_content_creator.call
+      ProductAnalytics.track(
+        'registro_de_conteudo_salvo',
+        acao: 'criado',
+        tipo: 'disciplina',
+        turma_id: @discipline_content_record.classroom_id,
+        disciplina_id: @discipline_content_record.discipline_id,
+        data_aula: @discipline_content_record.record_date
+      )
       respond_with @discipline_content_record, location: discipline_content_records_path
     else
       render_new_form

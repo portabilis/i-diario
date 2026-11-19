@@ -71,6 +71,13 @@ class DailyNotesController < ApplicationController
     begin
       if @daily_note.save
         create_recovery_if_needed
+        ProductAnalytics.track(
+          'notas_lancadas',
+          tipo: 'numerica',
+          acao: 'atualizado',
+          turma_id: @daily_note.classroom_id,
+          disciplina_id: @daily_note.discipline_id
+        )
         respond_with @daily_note, location: daily_notes_path
       else
         reload_students_list

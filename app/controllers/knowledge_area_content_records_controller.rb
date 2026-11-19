@@ -61,6 +61,13 @@ class KnowledgeAreaContentRecordsController < ApplicationController
     authorize @knowledge_area_content_record
 
     if @knowledge_area_content_record.save
+      ProductAnalytics.track(
+        'registro_de_conteudo_salvo',
+        acao: 'criado',
+        tipo: 'area_conhecimento',
+        turma_id: @knowledge_area_content_record.classroom_id,
+        data_aula: @knowledge_area_content_record.record_date
+      )
       respond_with @knowledge_area_content_record, location: knowledge_area_content_records_path
     else
       set_options_by_user
@@ -89,6 +96,13 @@ class KnowledgeAreaContentRecordsController < ApplicationController
     authorize @knowledge_area_content_record
 
     if @knowledge_area_content_record.save
+      ProductAnalytics.track(
+        'registro_de_conteudo_salvo',
+        acao: 'atualizado',
+        tipo: 'area_conhecimento',
+        turma_id: @knowledge_area_content_record.classroom_id,
+        data_aula: @knowledge_area_content_record.record_date
+      )
       respond_with @knowledge_area_content_record, location: knowledge_area_content_records_path
     else
       set_options_by_user
@@ -119,7 +133,14 @@ class KnowledgeAreaContentRecordsController < ApplicationController
   def clone
     @form = KnowledgeAreaContentRecordClonerForm.new(clone_params.merge(teacher: current_teacher))
 
-    flash[:success] = t('messages.copy_succeed') if @form.clone!
+    return unless @form.clone!
+
+    flash[:success] = t('messages.copy_succeed')
+    ProductAnalytics.track(
+      'registro_de_conteudo_salvo',
+      acao: 'copiado',
+      tipo: 'area_conhecimento'
+    )
   end
 
   private
