@@ -50,8 +50,8 @@ class AttendanceRecordReportData
     @exists_legend_remote = false
     @any_student_with_dependence = false
 
-    # Faltas de cada enturmação acumuladas de todos os blocos já montados. É ele que dá o total do
-    # período na linha da última página.
+    # Faltas de cada enturmação acumuladas de todos os blocos já montados. É ele que alimenta a coluna
+    # de total de faltas das páginas do último bloco com alunos.
     @total_absences = Hash.new(0)
   end
 

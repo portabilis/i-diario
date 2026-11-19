@@ -55,7 +55,7 @@ class AttendanceRecordReportPaginator
 
   # `report_header_texts` são as linhas da célula ao lado do brasão (entidade, órgão e escola), cada uma
   # começando numa linha nova. `show_total_absences` indica a coluna de total de faltas, que só sai nas
-  # páginas do último bloco e, por ter largura fixa, estreita a célula do nome só ali.
+  # páginas do último bloco com alunos e, por ter largura fixa, estreita a célula do nome só ali.
   def initialize(display_header_on_all_pages:, show_percentage:, show_total_absences:, second_teacher_signature:,
                  dependence_note:, extra_school_events_band:, report_header_texts:)
     @display_header_on_all_pages = display_header_on_all_pages
