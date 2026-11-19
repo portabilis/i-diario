@@ -3,7 +3,8 @@
 ### Contexto
 
 O Registro de frequência imprime a coluna **Faltas** com a soma das faltas do aluno dentro do bloco de 40 aulas impresso naquelas páginas, então o número muda a cada bloco e o professor precisa somar as colunas de todas as páginas para chegar ao período inteiro.
-Com o parâmetro **Exibir o total de faltas do período na última página do Registro de frequência** ligado em Configurações gerais, as páginas do último bloco passam a imprimir também a coluna **Total de faltas**, com a soma das faltas do aluno em todos os blocos do período.
+Com o parâmetro **Exibir o total de faltas do período na última página do Registro de frequência** ligado em Configurações gerais, as páginas do último bloco com alunos passam a imprimir também a coluna **Total de faltas**, com a soma das faltas do aluno em todos os blocos do período.
+Um bloco final só com frequências que não se imprimem (fora de etapa ou em dia não letivo oculto) não tem linhas, e a coluna sai no bloco anterior, o último que soma falta.
 O parâmetro nasce desligado, e com ele desligado o relatório sai igual ao de antes.
 
 Telas envolvidas:
@@ -56,11 +57,11 @@ Telas envolvidas:
 - Fecha o ciclo do CT-02 e devolve o valor lido no começo do arquivo, também quando um cenário falha (`afterAll`)
 - Oráculo: o mesmo do CT-02
 
-#### CT-04: O Registro de frequência imprime o total de faltas só nas páginas do último bloco
+#### CT-04: O Registro de frequência imprime o total de faltas só nas páginas do último bloco com alunos
 
 - **Dado que** a turma tem 59 aulas no período, o que dá dois blocos de colunas
 - **Quando** o professor emite o Registro de frequência com o parâmetro ligado e, depois, com ele desligado
-- **Então** com o parâmetro ligado as páginas do último bloco trazem a coluna "Total de faltas" com a soma das faltas de todos os blocos, e as páginas do primeiro bloco continuam sem ela; com o parâmetro desligado nenhuma página traz a coluna
+- **Então** com o parâmetro ligado as páginas do último bloco com alunos trazem a coluna "Total de faltas" com a soma das faltas de todos os blocos, e as páginas dos blocos anteriores continuam sem ela; com o parâmetro desligado nenhuma página traz a coluna
 
 **Detalhes Técnicos:**
 
@@ -76,7 +77,7 @@ Telas envolvidas:
 | O parâmetro novo aparece em Configurações gerais | CT-01 |
 | O parâmetro grava e relê o valor escolhido | CT-02, CT-03 |
 | O parâmetro nasce desligado | CT-01, estado lido na tela |
-| A coluna Total de faltas sai nas páginas do último bloco | CT-04 (não verificado na tela) |
+| A coluna Total de faltas sai nas páginas do último bloco com alunos | CT-04 (não verificado na tela) |
 | Sem o parâmetro o relatório não muda | CT-04 (não verificado na tela) |
 
 | Achado | Decisão | Evidência |
