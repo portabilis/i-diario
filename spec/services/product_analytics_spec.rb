@@ -279,6 +279,15 @@ RSpec.describe ProductAnalytics, type: :service do
         fingerprint: 'product_analytics/nao_enfileirado/Redis::CannotConnectError'
       )
     end
+
+    it 'leaves a failure that is not a Redis outage in the default grouping' do
+      allow(ProductAnalyticsWorker).to receive(:perform_async).and_raise(NoMethodError)
+      allow(Honeybadger).to receive(:notify)
+
+      track
+
+      expect(Honeybadger).to have_received(:notify).with(an_instance_of(NoMethodError), hash_including(fingerprint: nil))
+    end
   end
 
   # Os dois eventos abaixo não têm ponto de disparo neste repositório: são emitidos por código

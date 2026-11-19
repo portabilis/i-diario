@@ -83,8 +83,8 @@ module ProductAnalytics
     nil
   end
 
-  # No Honeybadger a falha é agrupada pela classe do erro, não pelo evento nem pela tela: o Redis fora do
-  # ar vira uma falha só, e não uma por tela aberta.
+  # Redis fora do ar vira uma falha só no Honeybadger, agrupada pela classe do erro, e não uma por tela
+  # aberta. Qualquer outro erro é bug e fica no agrupamento padrão, que separa um ponto do código do outro.
   def report_enqueue_failure(payload, error)
     Rails.logger.error(
       "ProductAnalytics: #{payload.event} não enfileirado (rede #{payload.entity.id}, usuário " \
@@ -93,7 +93,7 @@ module ProductAnalytics
     Honeybadger.notify(
       error,
       context: { product_analytics_event: payload.event },
-      fingerprint: "product_analytics/nao_enfileirado/#{error.class.name}"
+      fingerprint: ("product_analytics/nao_enfileirado/#{error.class.name}" if error.is_a?(Redis::BaseConnectionError))
     )
   end
 

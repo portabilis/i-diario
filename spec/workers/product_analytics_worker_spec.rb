@@ -103,6 +103,14 @@ RSpec.describe ProductAnalyticsWorker, type: :worker do
     }
   end
 
+  it 'treats a malformed HTTP response as an unavailable PostHog' do
+    stub_request(:post, batch_url).to_raise(Net::HTTPBadResponse)
+
+    expect { described_class.new.perform(event) }.to raise_error(described_class::DeliveryError) { |error|
+      expect(error.reason).to eq('indisponivel')
+    }
+  end
+
   # Uma pane longa do PostHog vira uma falha só no Honeybadger: o hook do before_notify
   # (config/initializers/honeybadger.rb) troca o agrupamento padrão pelo motivo do descarte.
   describe 'grouping in Honeybadger' do

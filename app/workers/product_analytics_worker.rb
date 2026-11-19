@@ -32,8 +32,11 @@ class ProductAnalyticsWorker
     end
   end
 
-  # Timeout, conexão recusada ou derrubada, DNS e TLS: o PostHog não foi alcançado.
-  NETWORK_ERRORS = [Timeout::Error, SocketError, SystemCallError, IOError, OpenSSL::SSL::SSLError].freeze
+  # Timeout, conexão recusada ou derrubada, DNS, TLS e resposta HTTP malformada: o PostHog não respondeu.
+  NETWORK_ERRORS = [
+    Timeout::Error, SocketError, SystemCallError, IOError, OpenSSL::SSL::SSLError,
+    Net::ProtocolError, Net::HTTPBadResponse
+  ].freeze
 
   OPEN_TIMEOUT = 2
   READ_TIMEOUT = 5
