@@ -98,6 +98,8 @@ RSpec.describe Api::V2::DailyFrequenciesController, type: :controller do
         allow(secrets).to receive(:posthog_host).and_return('https://posthog.example.com')
         allow(secrets).to receive(:posthog_identity_secret).and_return('identity-secret')
         allow(secrets).to receive(:posthog_disabled_events).and_return(nil)
+        allow(secrets).to receive(:posthog_enabled).and_return(true)
+        allow(secrets).to receive(:posthog_environment).and_return(nil)
         allow(UniqueDailyFrequencyStudentsCreator).to receive(:call_worker)
         allow(AutomaticAbsencePostingEnqueuer).to receive(:call)
       end

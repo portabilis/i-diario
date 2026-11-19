@@ -9,6 +9,8 @@ RSpec.describe ProductAnalytics, type: :service do
   let(:host) { 'https://posthog.example.com/' }
   let(:identity_secret) { 'identity-secret' }
   let(:disabled_events) { nil }
+  let(:posthog_enabled) { true }
+  let(:posthog_environment) { nil }
   let(:user) { create(:user, :with_user_role_teacher, current_school_year: 2017) }
 
   around do |example|
@@ -21,6 +23,8 @@ RSpec.describe ProductAnalytics, type: :service do
     allow(secrets).to receive(:posthog_host).and_return(host)
     allow(secrets).to receive(:posthog_identity_secret).and_return(identity_secret)
     allow(secrets).to receive(:posthog_disabled_events).and_return(disabled_events)
+    allow(secrets).to receive(:posthog_enabled).and_return(posthog_enabled)
+    allow(secrets).to receive(:posthog_environment).and_return(posthog_environment)
   end
 
   def track(event = 'notas_lancadas', **arguments)
@@ -56,6 +60,7 @@ RSpec.describe ProductAnalytics, type: :service do
       track
 
       expect(enqueued_event['properties']).to eq(
+        'ambiente' => 'test',
         'entidade_id' => entity.id,
         'entidade_nome' => entity.name,
         'escola_id' => user.current_unity.id,
@@ -245,6 +250,63 @@ RSpec.describe ProductAnalytics, type: :service do
       end
     end
 
+    # Produção e homologação mandam para o mesmo projeto do PostHog
+    context 'with the environment of the event' do
+      it 'sends the environment set in posthog_environment in place of the Rails one' do
+        allow(secrets).to receive(:posthog_environment).and_return('staging')
+
+        track
+
+        expect(enqueued_event['properties']['ambiente']).to eq('staging')
+      end
+
+      it 'sends the environment in every event of the tracking plan' do
+        allow(secrets).to receive(:posthog_environment).and_return('production')
+
+        described_class::EVENTS.each_key { |event| track(event) }
+
+        environments = ProductAnalyticsWorker.jobs.map { |job| job['args'].first['properties']['ambiente'] }
+        expect(environments).to eq(['production'] * described_class::EVENTS.size)
+      end
+    end
+
+    context 'when sending outside production is not turned on' do
+      let(:posthog_enabled) { nil }
+
+      it 'sends nothing by default' do
+        track
+
+        expect(described_class.configured?).to be(false)
+        expect(ProductAnalyticsWorker.jobs).to be_empty
+      end
+
+      it 'sends nothing when the flag is anything but true' do
+        allow(secrets).to receive(:posthog_enabled).and_return('false')
+
+        track
+
+        expect(ProductAnalyticsWorker.jobs).to be_empty
+      end
+
+      it 'sends in production' do
+        allow(Rails.env).to receive(:production?).and_return(true)
+
+        track
+
+        expect(enqueued_event['properties']['ambiente']).to eq('test')
+      end
+    end
+
+    context 'when sending outside production is turned on in the secrets' do
+      let(:posthog_enabled) { 'true' }
+
+      it 'sends the event' do
+        track
+
+        expect(ProductAnalyticsWorker.jobs.size).to eq(1)
+      end
+    end
+
     context 'when the event is in posthog_disabled_events' do
       let(:disabled_events) { %w[modulo_acessado notas_lancadas] }
 
@@ -301,7 +363,7 @@ RSpec.describe ProductAnalytics, type: :service do
     end
 
     it 'does not list a common property as a property of an event' do
-      common = %w[entidade_id entidade_nome escola_id escola_nome perfil_acesso ano_letivo origem]
+      common = %w[ambiente entidade_id entidade_nome escola_id escola_nome perfil_acesso ano_letivo origem]
 
       expect(described_class::EVENTS.values.flatten & common).to be_empty
     end

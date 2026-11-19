@@ -20,6 +20,8 @@ RSpec.describe ProductAnalyticsWorker, type: :worker do
     allow(secrets).to receive(:posthog_host).and_return('https://posthog.example.com')
     allow(secrets).to receive(:posthog_identity_secret).and_return('identity-secret')
     allow(secrets).to receive(:posthog_disabled_events).and_return(nil)
+    allow(secrets).to receive(:posthog_enabled).and_return(true)
+    allow(secrets).to receive(:posthog_environment).and_return(nil)
   end
 
   it 'runs on the low queue, with bounded retries and no unique lock' do
@@ -149,6 +151,14 @@ RSpec.describe ProductAnalyticsWorker, type: :worker do
     it 'leaves the default grouping for other errors' do
       expect(notice_of(RuntimeError.new('outro erro')).fingerprint).to be_nil
     end
+  end
+
+  it 'drops a queued event outside production when sending is not turned on' do
+    allow(secrets).to receive(:posthog_enabled).and_return(nil)
+
+    described_class.new.perform(event)
+
+    expect(a_request(:any, //)).not_to have_been_made
   end
 
   it 'drops the event when tracking was turned off after the enqueue' do

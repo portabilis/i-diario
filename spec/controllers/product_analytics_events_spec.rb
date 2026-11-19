@@ -347,6 +347,8 @@ RSpec.describe DashboardController, type: :controller do
     allow(secrets).to receive(:posthog_host).and_return('https://posthog.example.com')
     allow(secrets).to receive(:posthog_identity_secret).and_return('identity-secret')
     allow(secrets).to receive(:posthog_disabled_events).and_return(nil)
+    allow(secrets).to receive(:posthog_enabled).and_return(true)
+    allow(secrets).to receive(:posthog_environment).and_return(nil)
     sign_in(user)
     request.env['REQUEST_PATH'] = ''
   end

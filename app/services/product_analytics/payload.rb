@@ -29,14 +29,18 @@ module ProductAnalytics
         'distinct_id' => ProductAnalytics.distinct_id(entity, user),
         'uuid' => SecureRandom.uuid,
         'timestamp' => Time.current.utc.iso8601(3),
-        # O IP que o PostHog vê é o do servidor, não o do usuário: sem geolocalização.
-        'properties' => event_properties.merge(common_properties, '$geoip_disable' => true)
+        'properties' => properties
       }
       payload['properties']['$set'] = person_properties if event == 'login_realizado'
       payload
     end
 
     private
+
+    # O IP que o PostHog vê é o do servidor, não o do usuário: sem geolocalização.
+    def properties
+      event_properties.merge(common_properties, 'ambiente' => ProductAnalytics.environment, '$geoip_disable' => true)
+    end
 
     def common_properties
       unity = @classroom ? @classroom.unity : user.current_unity

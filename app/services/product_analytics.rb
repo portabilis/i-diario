@@ -3,8 +3,10 @@
 # Eventos de uso do produto enviados ao PostHog pelo servidor.
 #
 # Desligado por padrão: só envia com `posthog_api_key`, `posthog_host` e `posthog_identity_secret`
-# preenchidos no config/secrets.yml do ambiente. `posthog_disabled_events` (lista) desliga eventos
-# específicos sem mexer no código.
+# preenchidos no config/secrets.yml do ambiente. Fora do RAILS_ENV production também precisa de
+# `posthog_enabled: true`: produção e homologação mandam para o mesmo projeto do PostHog, e a
+# homologação só envia quando alguém liga de propósito. `posthog_disabled_events` (lista) desliga
+# eventos específicos sem mexer no código.
 #
 # O evento é montado no request (uuid, hora da ação e propriedades) e enviado por um job na fila
 # `low`; o request nunca espera o PostHog nem falha por causa dele.
@@ -112,7 +114,17 @@ module ProductAnalytics
   end
 
   def configured?
-    api_key.present? && host.present? && identity_secret.present?
+    environment_enabled? && api_key.present? && host.present? && identity_secret.present?
+  end
+
+  def environment_enabled?
+    Rails.env.production? || Rails.application.secrets.posthog_enabled.to_s.strip == 'true'
+  end
+
+  # Vai em todo evento como `ambiente`, para separar produção de homologação no mesmo projeto.
+  # `posthog_environment` no secrets.yml vence o RAILS_ENV.
+  def environment
+    secret(:posthog_environment) || Rails.env
   end
 
   def api_key
