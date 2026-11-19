@@ -7,11 +7,16 @@ const { test, expect } = require('@playwright/test');
 // as disciplinas da turma selecionada."; com o conserto responde 200 com a lista vazia, e a tabela
 // fica com o aviso de nenhuma disciplina.
 //
-// O aluno sem série na turma não existe na lista do formulário: `fetch_students` só devolve aluno
-// entrelaçado a uma série da turma (app/services/student_enrollments_list.rb), e a base de
-// demonstração não tem aluno da lista sem `classrooms_grades`. O caso é exercitado pelo endpoint,
-// com os alunos da rede que não estão na lista da turma - o mesmo estado do defeito, do lado da
-// ação - e os alunos da turma entram como controle.
+// O caminho de escolher na tela o aluno que dispara o defeito não existe na base de demonstração:
+// `fetch_students` só devolve aluno entrelaçado a uma série da turma
+// (app/services/student_enrollments_list.rb) e nenhuma turma da base tem aluno da lista sem
+// `classrooms_grades`. O caso é exercitado pelo endpoint, com os alunos da rede que não estão na
+// lista da turma, e os alunos da turma entram como controle.
+//
+// A diferença entre "está na lista do formulário" e "tem série na turma" não é exata: a lista
+// também filtra por data e disciplina, então um aluno enturmado pode ficar fora dela. Por isso o
+// oráculo aqui é a ação responder uma lista, e não o conteúdo dela - o contrato de lista vazia
+// para aluno sem série é do spec de controller, que monta o cenário exato.
 //
 // Roteiro: docs/e2e/avaliacao-conceitual-disciplinas-aluno-sem-serie-roteiro.md
 
@@ -60,8 +65,8 @@ async function perfilDaSessao(page) {
   }));
 }
 
-test.describe('CT-01: a busca de disciplinas responde lista vazia para aluno sem série na turma', () => {
-  test('o aluno fora da lista da turma recebe a lista vazia, e nenhum aluno faz a ação estourar', async ({
+test.describe('CT-01: a busca de disciplinas responde uma lista para aluno fora da lista da turma', () => {
+  test('o aluno fora da lista da turma recebe uma lista, e nenhum aluno faz a ação estourar', async ({
     page
   }) => {
     const perfil = await perfilDaSessao(page);
@@ -82,10 +87,10 @@ test.describe('CT-01: a busca de disciplinas responde lista vazia para aluno sem
     ).students.map((aluno) => aluno.student_id);
 
     const alunosDaRede = (await jsonDaRota(page, ALUNOS_DA_REDE, { q: 'a' })).map((aluno) => aluno.id);
-    const semSerieNaTurma = alunosDaRede.filter((id) => !alunosDaTurma.includes(id)).slice(0, 5);
+    const alunosForaDaLista = alunosDaRede.filter((id) => !alunosDaTurma.includes(id)).slice(0, 5);
 
     expect(
-      semSerieNaTurma.length,
+      alunosForaDaLista.length,
       'a base não tem aluno da rede fora da lista da turma do perfil'
     ).toBeGreaterThan(0);
 
@@ -97,19 +102,19 @@ test.describe('CT-01: a busca de disciplinas responde lista vazia para aluno sem
         student_id: studentId
       });
 
-    // Os alunos da turma vêm de `fetch_students`, que só lista quem tem entrelaçamento com uma série
-    // da turma: a ação continua respondendo lista para eles.
+    // Controle: os alunos da própria lista continuam recebendo lista, sem estouro.
     for (const studentId of alunosDaTurma.slice(0, 2)) {
       expect(await disciplinasDoAluno(studentId), `aluno ${studentId} da turma`).toBeInstanceOf(Array);
     }
 
-    // Sem a série do aluno na turma não há matriz para filtrar as disciplinas, e a resposta é a
-    // lista vazia - não o erro que a tela mostrava.
-    for (const studentId of semSerieNaTurma) {
+    // Aluno escolhido fora da lista da turma: a ação responde uma lista, e não o erro que a tela
+    // mostrava. Sem a série dele não há matriz para filtrar as disciplinas, então a lista pode vir
+    // vazia - o que não pode é a busca estourar.
+    for (const studentId of alunosForaDaLista) {
       expect(
         await disciplinasDoAluno(studentId),
-        `o aluno ${studentId} não tem série na turma, então não há disciplina a listar`
-      ).toEqual([]);
+        `o aluno ${studentId} está fora da lista da turma e a busca precisa responder uma lista`
+      ).toBeInstanceOf(Array);
     }
   });
 });
