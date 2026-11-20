@@ -136,8 +136,8 @@ RSpec.describe TransferNotesController, type: :controller do
       end
     end
 
-    # Só a checagem da janela de lançamento é substituída: o calendário da escola não é
-    # montado neste spec e a validação real da nota do dia continua rodando
+    # Só a checagem da janela de lançamento é substituída: a etapa do cenário tem a janela aberta
+    # na data do exemplo, então o stub é o que faz a validação da nota do dia reprovar
     context 'when the avaliation date is outside the posting window of the step' do
       it 'returns unprocessable entity with the validation message and writes nothing' do
         sign_in(teacher_user(transfer_note.teacher))
