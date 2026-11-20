@@ -1,10 +1,6 @@
 # Relatório Registros de conteúdos por áreas de conhecimento - Planos de aula: uma linha por
 # conteúdo de cada plano, com as datas inicial e final do plano e as áreas de conhecimento.
-class KnowledgeAreaLessonPlanReportData < ContentsReportData
-  DATE_COLUMN_WIDTH = 80
-  KNOWLEDGE_AREAS_COLUMN_WIDTH = 150
-  IDENTIFICATION_UNITY_WIDTH = 240
-
+class KnowledgeAreaLessonPlanReportData < KnowledgeAreaContentsReportData
   def initialize(knowledge_area_lesson_plans:, **args)
     super(records: knowledge_area_lesson_plans, **args)
   end
@@ -24,16 +20,6 @@ class KnowledgeAreaLessonPlanReportData < ContentsReportData
 
   def record_classroom(record)
     record.lesson_plan.classroom
-  end
-
-  def identification_blocks
-    classroom = record_classroom(@first_record)
-
-    [
-      [{ label: 'Unidade', value: classroom.unity.name, width: IDENTIFICATION_UNITY_WIDTH },
-       { label: 'Turma', value: classroom.description }],
-      [{ label: 'Professor', value: @teacher.name }, { label: 'Período', value: period_text }]
-    ]
   end
 
   # A largura das três primeiras colunas vai só nas células das linhas, como no Prawn: é a mínima da
@@ -62,11 +48,5 @@ class KnowledgeAreaLessonPlanReportData < ContentsReportData
   def knowledge_areas_text(record)
     record.knowledge_area_lesson_plan_knowledge_areas
           .map(&:knowledge_area).compact.sort_by(&:id).map(&:description).join(', ')
-  end
-
-  # O título da coluna dos conteúdos é a tradução do registro de conteúdo por áreas de
-  # conhecimento, customizável por rede.
-  def contents_label
-    @contents_label ||= Translator.t('activerecord.attributes.knowledge_area_content_record.contents')
   end
 end
