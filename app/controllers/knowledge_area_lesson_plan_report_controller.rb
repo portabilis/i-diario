@@ -44,18 +44,24 @@ class KnowledgeAreaLessonPlanReportController < ApplicationController
     @knowledge_area_lesson_plan_report_form.report_type = ContentRecordReportTypes::CONTENT_RECORD
 
     if @knowledge_area_lesson_plan_report_form.valid?
-      knowledge_area_lesson_plan_report = KnowledgeAreaContentRecordReport.build(current_entity_configuration,
-                                                                                 @knowledge_area_lesson_plan_report_form.date_start,
-                                                                                 @knowledge_area_lesson_plan_report_form.date_end,
-                                                                                 @knowledge_area_lesson_plan_report_form.knowledge_area_content_record,
-                                                                                 current_teacher)
-      send_pdf(t("routes.knowledge_area_lesson_plan_record"), knowledge_area_lesson_plan_report.render)
-    else
-      @knowledge_area_lesson_plan_report_form
-      clear_invalid_dates
-      select_options_by_user
-      render :form
+      @report_data = KnowledgeAreaContentRecordReportData.call(
+        entity_configuration: current_entity_configuration,
+        date_start: @knowledge_area_lesson_plan_report_form.date_start,
+        date_end: @knowledge_area_lesson_plan_report_form.date_end,
+        knowledge_area_content_records: @knowledge_area_lesson_plan_report_form.knowledge_area_content_record,
+        teacher: current_teacher
+      )
+
+      return if send_pluto_report(
+        t('routes.knowledge_area_lesson_plan_record'),
+        layout: false,
+        error_context: report_error_context
+      )
     end
+
+    clear_invalid_dates
+    select_options_by_user
+    render :form
   end
 
   def fetch_knowledge_areas
