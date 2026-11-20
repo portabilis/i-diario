@@ -7,7 +7,8 @@ O carregamento é o endpoint `GET /notas-de-transferencia/notas-atuais.json` (`T
 
 A nota do dia valida a janela de lançamento da etapa (`DailyNote#avaliation_test_date_must_be_valid_posting_date` por `PostingDateChecker`) e recusa avaliação futura (`DailyNote#avaliation_date_must_be_less_than_or_equal_to_today`).
 Quando uma dessas validações reprova, a criação levanta `ActiveRecord::RecordInvalid`.
-O endpoint responde 422 com a mensagem da validação no corpo (`{ error: ... }`) em vez de estourar 500, e a tela já exibe `xhr.responseJSON.error` no alerta (`handlefetchStudentCurrentNotesError` em `app/assets/javascripts/views/transfer_notes/form.js`).
+O endpoint responde 422 com a mensagem da validação no corpo (`{ error: ... }`), e a tela já exibe `xhr.responseJSON.error` no alerta (`handlefetchStudentCurrentNotesError` em `app/assets/javascripts/views/transfer_notes/form.js`).
+Sem esse tratamento a exceção sobe para o `rescue_from Exception` do `ApplicationController` (`error_generic`, em `app/controllers/application_controller.rb`): ela vai para o Honeybadger e a requisição termina em redirecionamento para a raiz, sem a mensagem de validação na tela.
 
 Telas envolvidas:
 
@@ -43,13 +44,13 @@ Telas envolvidas:
 
 - **Dado que** a etapa escolhida tem a janela de lançamento encerrada, ou a avaliação da etapa é posterior à data de hoje, e a avaliação ainda não tem nota do dia
 - **Quando** a tela busca as notas do aluno na turma atual
-- **Então** o endpoint responde 422 com `error` igual a `Não é possível alterar registros fora das datas de lançamento da etapa` e a tela mostra essa mensagem no alerta, em vez da página de erro e do texto genérico
+- **Então** o endpoint responde 422 com `error` igual a `Não é possível alterar registros fora das datas de lançamento da etapa` e a tela mostra essa mensagem no alerta, em vez de a requisição terminar em redirecionamento, sem mensagem
 
 **Detalhes Técnicos:**
 
 - Caminho: `/notas-de-transferencia/novo`, com os mesmos passos do CT-06
 - Oráculo: o status 422 e o campo `error` da resposta de `notas-atuais`, e o texto da mensagem em `#flash-messages`
-- Sem o conserto o endpoint devolve 500, o corpo não tem `error` e a tela cai no texto genérico `Ocorreu um erro ao buscar as notas do aluno na turma atual.`
+- Sem o conserto a exceção sobe para o `error_generic` do `ApplicationController`, o corpo não tem `error` e a tela fica sem a mensagem de validação
 - **Não verificado na tela:** o perfil da sessão do run é administrador, e `PostingDateChecker#check` libera a janela de lançamento para quem tem a permissão de lançar sem restrição (`User#can_change?` devolve verdadeiro para usuário administrador); a outra validação que grava o erro em `:avaliation` só reprova com avaliação posterior a hoje, e a base demo não tem avaliação futura sem nota do dia
 - O spec marca este CT como `test.fixme`, com o motivo; o caminho do servidor está coberto por `spec/controllers/transfer_notes_controller_spec.rb`
 
@@ -62,7 +63,7 @@ Não verificados: 1 (`CT-07`).
 | Critério | `CT` que exercita |
 | --- | --- |
 | A tela mostra as notas do aluno na etapa escolhida, sem página de erro | CT-06 |
-| A tela mostra a mensagem de que a etapa está fora da janela de lançamento, em vez de erro 500 | CT-07 |
+| A tela mostra a mensagem de que a etapa está fora da janela de lançamento, em vez de a requisição terminar sem mensagem | CT-07 |
 
 | Achado | Decisão | Evidência |
 | --- | --- | --- |
