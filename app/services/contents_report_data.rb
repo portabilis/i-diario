@@ -543,6 +543,13 @@ class ContentsReportData
                .map(&:content).compact
   end
 
+  # Conteúdos do registro de conteúdo na ordem em que foram vinculados a ele (id do vínculo).
+  # Lê os vínculos que o `preload_records` da subclasse carregou (`content_records_contents: :content`);
+  # sem esse preload, faz uma consulta por registro.
+  def content_record_contents(content_record)
+    content_record.content_records_contents.sort_by(&:id).map(&:content).compact
+  end
+
   def period_text
     @date_start == '' || @date_end == '' ? '-' : "#{@date_start} a #{@date_end}"
   end

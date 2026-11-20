@@ -43,8 +43,7 @@ class DisciplineContentRecordReportData < DisciplineContentsReportData
     texts
   end
 
-  # Conteúdos na ordem em que foram vinculados ao registro.
   def contents_text(content_record)
-    content_record.content_records_contents.sort_by(&:id).map(&:content).compact.map(&:to_s).join(', ')
+    content_record_contents(content_record).map(&:to_s).join(', ')
   end
 end
