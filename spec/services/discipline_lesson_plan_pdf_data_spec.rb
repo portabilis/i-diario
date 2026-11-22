@@ -81,10 +81,38 @@ RSpec.describe DisciplineLessonPlanPdfData, type: :service do
     context 'with a thematic unit taller than a page' do
       let(:thematic_unit) { "#{(['Unidade temática com texto longo'] * 500).join(' ')} fim" }
 
-      it 'continues the cell in the next page without losing text' do
-        expect(report[:pages].size).to eq(5)
+      def cell_texts(page)
+        page[:texts].select { |text| plain(text).include?('longo') }
+      end
+
+      def lowest_full_width_line(page)
+        page[:lines].select { |x1, y1, x2, y2| y1 == y2 && x2 - x1 > 500 }.map { |line| line[1] }.max
+      end
+
+      it 'starts the cell in the first page and continues it in the next without losing text' do
+        expect(report[:pages].size).to eq(4)
+        expect(cell_texts(report[:pages][0])).not_to be_empty
         expect(words.count('longo')).to eq(500)
         expect(words).to include('fim')
+      end
+
+      it 'ends the piece of the cell at the last line it takes' do
+        first_page = report[:pages][0]
+        last_line_top = cell_texts(first_page).map { |text| text[:y] }.max
+
+        # Do topo da caixa da última linha até a borda, como na célula do prawn-table: a linha de
+        # base fica 9,25pt abaixo do topo da caixa, e a borda 2,07pt (descendente) + 2,31pt
+        # (entrelinha) + 4pt (padding) abaixo da linha de base, menos os 2,63pt que o texto desce
+        # antes da primeira linha. A borda é encaixada no pixel.
+        expect(lowest_full_width_line(first_page) - last_line_top).to be_within(0.5).of(15.0)
+      end
+
+      it 'starts the continuation below the top border' do
+        second_page = report[:pages][1]
+        top_border = second_page[:lines].select { |x1, y1, x2, y2| y1 == y2 && x2 - x1 > 500 }.map { |l| l[1] }.min
+        first_line_top = cell_texts(second_page).map { |text| text[:y] }.min
+
+        expect(first_line_top - top_border).to be >= 2
       end
     end
   end
