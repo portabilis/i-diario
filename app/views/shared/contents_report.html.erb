@@ -65,6 +65,10 @@
         font-weight: bold;
       }
 
+      .text.italic {
+        font-style: italic;
+      }
+
       /* O brasão é declarado uma vez e referenciado em cada página: com uma imagem por página o
          motor embute uma cópia do arquivo em cada uma. */
       .logo {
@@ -99,7 +103,7 @@
         <% end %>
         <% page[:texts].each do |text| %>
           <% lines = text[:lines].map { |chunks| contents_report_line(chunks) } %>
-          <%= content_tag(:div, safe_join(lines, "\n"), class: ['text', ('bold' if text[:bold])],
+          <%= content_tag(:div, safe_join(lines, "\n"), class: ['text', ('bold' if text[:bold]), ('italic' if text[:italic])],
                 style: Kernel.format('left:%.3fpt;top:%.3fpt;width:%.3fpt;font-size:%gpt;line-height:%.3fpt;text-align:%s;',
                               text[:x], text[:y], text[:width], text[:size], text[:line_height], text[:align])) %>
         <% end %>

@@ -9,10 +9,13 @@ module PositionedLayout
   # enquanto couberem (largura com kerning) e uma palavra sozinha mais larga que a linha quebra
   # por caractere.
   class TextWrapper
-    # Altura da linha de texto em relação ao corpo: ascendente + descendente + entrelinha da AFM.
+    # Altura da linha de texto em relação ao corpo: ascendente + descendente + entrelinha da AFM. O
+    # itálico da Helvetica tem as medidas verticais da regular, e o negrito-itálico as do negrito.
     LINE_HEIGHT_RATIO = {
       normal: 1.156,
-      bold: 1.19
+      bold: 1.19,
+      italic: 1.156,
+      bold_italic: 1.19
     }.freeze
 
     SOFT_HYPHEN = "\u00AD".encode(Encoding::Windows_1252).freeze

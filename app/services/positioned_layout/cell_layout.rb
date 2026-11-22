@@ -82,7 +82,8 @@ module PositionedLayout
       text = {
         x: page_x(x), y: page_y(baseline - baseline_in_box), width: width, lines: lines,
         size: size,
-        bold: style == :bold, align: align, line_height: css_line_height
+        bold: %i[bold bold_italic].include?(style), italic: %i[italic bold_italic].include?(style), align: align,
+        line_height: css_line_height
       }
       page[:texts] << text
       text
