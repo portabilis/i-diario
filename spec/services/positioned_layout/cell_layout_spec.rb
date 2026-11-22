@@ -55,6 +55,23 @@ RSpec.describe PositionedLayout::CellLayout, type: :service do
 
       expect(layout.page[:texts].first[:lines].first.map(&:first).join).to eq('ab')
     end
+
+    it 'marks the bold and the italic of the style' do
+      %i[normal bold italic bold_italic].each do |style|
+        layout.add_text(x: 0, baseline: 20, width: 100, lines: ['texto'], size: 10, style: style)
+      end
+
+      expect(layout.page[:texts].map { |text| text.values_at(:bold, :italic) })
+        .to eq([[false, false], [true, false], [false, true], [true, true]])
+    end
+
+    it 'gives the italic the line height of the regular and the bold italic that of the bold' do
+      %i[italic bold_italic].each do |style|
+        layout.add_text(x: 0, baseline: 20, width: 100, lines: ['texto'], size: 10, style: style)
+      end
+
+      expect(layout.page[:texts].map { |text| text[:line_height].round(4) }).to eq([11.56, 11.9])
+    end
   end
 
   describe '#new_page' do
