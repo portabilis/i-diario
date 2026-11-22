@@ -228,15 +228,14 @@ class DisciplineLessonPlanPdfData < PositionedReportData
     PositionedLayout::PrawnText.inline_markup(text)
   end
 
-  # O texto que não coube continua na caixa da página seguinte remontado como no relatório
-  # impresso: nos conteúdos e objetivos, sem a formatação; nos campos do editor, com as tags de
-  # negrito, itálico e sublinhado de volta e um espaço entre os trechos.
+  # O texto que não coube continua na caixa da página seguinte como ficou: com a formatação e sem
+  # espaço a mais entre os trechos.
   def list_continuation(remaining)
-    remaining.map { |fragment| fragment[:text] }.join
+    remaining
   end
 
   def editor_continuation(remaining)
-    tagged_text(remaining)
+    remaining
   end
 
   # O texto que sobrou, como o Prawn o remonta para medir a caixa da página seguinte: cada trecho
