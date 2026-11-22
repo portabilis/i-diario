@@ -186,6 +186,16 @@ RSpec.describe DisciplineLessonPlanPdfData, type: :service do
     end
   end
 
+  describe 'links' do
+    let(:lesson_plan_attributes) { { bibliography: 'Ver <a href="https://exemplo.com.br">o vídeo</a>' } }
+
+    it 'keeps the address of the link on its text' do
+      link = report[:pages].flat_map { |page| page[:texts] }.find { |text| plain(text) == 'o vídeo' }
+
+      expect(link[:link]).to eq('https://exemplo.com.br')
+    end
+  end
+
   describe 'additional information' do
     it 'is not printed without an opinion' do
       expect(all_texts).not_to include('Informações adicionais')

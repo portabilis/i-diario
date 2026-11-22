@@ -85,6 +85,14 @@ RSpec.describe PositionedLayout::PrawnText, type: :service do
       expect(box[:fragments].first).to include(x: 0, baseline: be_within(0.0001).of(7.18), size: 10)
     end
 
+    it 'keeps the address of the link of each fragment' do
+      box = prawn_text.formatted_box('Ver <a href="https://exemplo.com.br">o vídeo</a>', width: width, height: 100,
+                                                                                         size: 10)
+
+      expect(box[:fragments].map { |fragment| [fragment[:text], fragment[:link]] })
+        .to eq([['Ver ', nil], ['o vídeo', 'https://exemplo.com.br']])
+    end
+
     it 'returns what does not fit with its formatting' do
       text = (['Leitura <b>compartilhada</b> do texto'] * 200).join(' e ')
       box = prawn_text.formatted_box(text, width: width, height: 50, size: 10)
