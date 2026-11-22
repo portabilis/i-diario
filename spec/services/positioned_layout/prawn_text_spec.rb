@@ -5,6 +5,39 @@ RSpec.describe PositionedLayout::PrawnText, type: :service do
 
   let(:width) { 556.93 }
 
+  describe '.inline_markup' do
+    it 'keeps the tags the Prawn parser understands' do
+      expect(described_class.inline_markup('<p>Texto <b>forte</b>, <i>leve</i> e <u>marcado</u></p><br>'))
+        .to eq('<p>Texto <b>forte</b>, <i>leve</i> e <u>marcado</u></p><br>')
+    end
+
+    it 'turns block elements into paragraphs and drops the other html tags' do
+      expect(described_class.inline_markup('<div>Um</div><span style="color: red">dois</span><hr>três'))
+        .to eq('<p>Um</p>dois<br>três')
+    end
+
+    it 'drops the attributes of the tags the parser understands without them' do
+      expect(described_class.inline_markup('<p style="text-align: center;">Centro</p>')).to eq('<p>Centro</p>')
+    end
+
+    it 'decodes the html entities and keeps the escaped characters escaped for the parser' do
+      expect(described_class.inline_markup('a&nbsp;b &quot;c&quot; &amp; &lt;d&gt;')).to eq('a b "c" &amp; &lt;d&gt;')
+    end
+
+    it 'keeps text between angle brackets that is not an html tag' do
+      expect(described_class.inline_markup('Ver <https://exemplo.com.br/a?b=1>'))
+        .to eq('Ver &lt;https://exemplo.com.br/a?b=1&gt;')
+    end
+
+    it 'drops scripts and styles with their content' do
+      expect(described_class.inline_markup('a<script>alert(1)</script>b<style>p {}</style>c')).to eq('abc')
+    end
+
+    it 'replaces characters the embedded font does not have' do
+      expect(described_class.inline_markup("ok \u{1F600}")).to eq('ok ?')
+    end
+  end
+
   describe '#plain_height' do
     let(:document) { Prawn::Document.new }
 

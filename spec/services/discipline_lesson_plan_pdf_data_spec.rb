@@ -139,6 +139,17 @@ RSpec.describe DisciplineLessonPlanPdfData, type: :service do
 
       expect(all_texts).to include('Recursos didáticos')
     end
+
+    context 'with tags and entities the Prawn would print as text' do
+      let(:lesson_plan_attributes) do
+        { curriculum_adaptation: '<div>Primeiro&nbsp;bloco</div><div>Segundo bloco</div>' }
+      end
+
+      it 'prints only the text' do
+        expect(words).to include('Primeiro', 'bloco', 'Segundo')
+        expect(all_texts.join).not_to include('div>', '&nbsp;')
+      end
+    end
   end
 
   describe 'additional information' do
