@@ -17,6 +17,7 @@ O default do método continua `:chrome`, então `driver: :pluto` é sempre expl�
 | Registro de Avaliações | `exam_record_report_controller.rb` | `report_landscape` | `pluto` |
 | Registro de Frequência por aluno | `attendance_record_report_by_students_controller.rb` | `report_pluto` | `pluto` |
 | Quadro de Aulas | `lessons_boards_controller.rb` | `report_pluto` | `pluto` |
+| Impressão do plano de aula por disciplina | `discipline_lesson_plans_controller.rb` (`print`) | sem layout (`shared/contents_report`) | `pluto` |
 | PEI (plano e versões) | `concerns/renders_iep_pdf.rb` | `pdf_individualized_educational_plan` | `chrome` |
 
 Os registros de Frequência e de Avaliações são a exceção ao `report_pluto`. Os dois relatórios são em paisagem e têm cabeçalho próprio (turma, ano letivo, período ou etapa, disciplina e professor), repetido nas páginas conforme a configuração de cabeçalho. Legenda, observações, assinaturas e numeração saem em cada página, que o service de dados (`AttendanceRecordReportData`, `ExamRecordReportData`) já entrega montada. Por isso eles usam o layout mínimo `report_landscape` e declaram `@page`, cabeçalho e rodapé na própria view. Relatório em retrato com o cabeçalho padrão continua no `report_pluto`.
@@ -145,6 +146,15 @@ Um brasão repetido no cabeçalho de cada página com `<img src="data:...">` ent
 Declarado uma vez no CSS como `background-image` de uma classe, ele é gravado uma vez e reaproveitado em todas as páginas.
 `background-size: contain` numa caixa de 50pt centralizada reproduz o `fit: [50, 50]` do Prawn, que amplia ou reduz o brasão até caber.
 Para conferir, `pdfimages -list arquivo.pdf` mostra o mesmo `object ID` em todas as páginas.
+
+**Texto do editor se mede com o próprio Prawn.**
+Os campos do editor de texto (atividades, recursos, avaliação, parecer) chegam com negrito, itálico, sublinhado, parágrafos e tamanho de fonte misturados na mesma linha, e a caixa que os imprime continua na página seguinte quando o texto não cabe.
+Uma quebra de linha reimplementada para vários estilos erra em algum ponto (palavra que muda de estilo no meio, linha com corpo maior), e uma linha de diferença desloca todas as páginas seguintes.
+O `PositionedLayout::PrawnText` passa o texto pelo parser de `inline_format` e pela caixa de texto do Prawn em dry run, e entrega cada fragmento com o texto, a fonte e a posição em que o Prawn o desenharia; a view só desenha os fragmentos.
+O parser do Prawn imprime como texto as tags que não conhece (`div`, `span`, `img`) e não converte `&nbsp;`: o `PrawnText.inline_markup` leva o HTML do editor para o que o parser entende antes da medida.
+A caixa do Prawn copia o resto do texto a cada linha, e o `height_of` mede o texto inteiro: chamados a cada página sobre o texto que sobrou, o custo cresce com o quadrado do tamanho do texto.
+O `PrawnText` mede só um começo do texto, um pouco maior que o que cabe, e o resultado é o mesmo.
+O pluto desenha o itálico e o negrito-itálico da Liberation Sans com as mesmas larguras da Helvetica Oblique e Bold Oblique; o sublinhado do Prawn (traço 1,25pt abaixo da linha de base) vai como linha da grade.
 
 ## Conferir o motor de um PDF
 
