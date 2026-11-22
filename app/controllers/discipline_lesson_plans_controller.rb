@@ -376,7 +376,8 @@ current_school_year)
   end
 
   def require_allows_copy_experience_fields_in_lesson_plans
-    @allows_copy_experience_fields_in_lesson_plans ||= GeneralConfiguration.current.allows_copy_experience_fields_in_lesson_plans
+    @allows_copy_experience_fields_in_lesson_plans ||=
+      GeneralConfiguration.current.allows_copy_experience_fields_in_lesson_plans
   end
 
   def fetch_disciplines_by_classroom
