@@ -31,6 +31,8 @@ class DisciplineLessonPlanPdfData < PositionedReportData
   # Célula de texto do prawn-table: a caixa de texto é 1pt mais larga e mais alta que a área útil,
   # e o texto desce metade da entrelinha e do descendente da fonte regular no corpo padrão.
   CELL_TOLERANCE = 1
+  CONTINUATION_TOP_PADDING = COLUMN_HEADER_PADDING[0]
+  MIN_SPLIT_LINES = 2
   CELL_TEXT_DROP = (PositionedLayout::CellLayout::LINE_GAP[:normal] + DESCENDER) *
                    PositionedLayout::CellLayout::DOCUMENT_FONT_SIZE / 2
 
@@ -101,9 +103,7 @@ class DisciplineLessonPlanPdfData < PositionedReportData
   end
 
   # Tabela com a faixa de título e, quando há, uma célula com o rótulo em 8pt negrito e o texto
-  # do editor abaixo dele. A tabela começa na página seguinte quando a faixa não cabe; a célula
-  # vai para a página seguinte quando não cabe no que sobra, e a mais alta que a página continua
-  # nas seguintes, sem perder texto.
+  # do editor abaixo dele. A tabela começa na página seguinte quando a faixa não cabe.
   def rich_table(table_title, cell)
     title_row = full_width_title(table_title)
     start_table(title_row[:height])
@@ -112,41 +112,55 @@ class DisciplineLessonPlanPdfData < PositionedReportData
     rich_cell(*cell) if cell
   end
 
+  # A célula que não cabe no que sobra da página é dividida e continua na página seguinte, sem
+  # perder texto; ela só vai inteira para a página seguinte quando ali cabem menos de
+  # MIN_SPLIT_LINES linhas dela. Cada pedaço termina na última linha que ele leva, e a continuação
+  # começa CONTINUATION_TOP_PADDING abaixo da borda, porque não tem o rótulo.
   def rich_cell(label, text)
-    markup = "<font size='#{LABEL_SIZE}'><b>#{label}</b></font>\n#{markup(text)}"
-    height = rich_cell_height(markup)
-    new_page if height > space_left && space_left < frame_height - FLOAT_PRECISION
+    content = "<font size='#{LABEL_SIZE}'><b>#{label}</b></font>\n#{markup(text)}"
+    top_padding = VALUE_PADDING[0]
 
-    content = markup
     loop do
-      box_height = [height, space_left].min
-      box = cell_box(content, box_height)
-      @layout.add_rect(x: 0, y: @cursor, width: BOUNDS_WIDTH, height: box_height)
-      draw_fragments(box[:fragments], left: VALUE_PADDING[3], top: @cursor + VALUE_PADDING[0] + CELL_TEXT_DROP)
-      @cursor += box_height
+      height = rich_cell_height(content, top_padding)
+      new_page if height > space_left && !at_flow_top? && !splittable_here?(content, top_padding)
+
+      box = cell_box(content, [height, space_left].min, top_padding)
+      segment_height = box[:remaining].empty? ? height : cell_height(box, top_padding)
+      @layout.add_rect(x: 0, y: @cursor, width: BOUNDS_WIDTH, height: segment_height)
+      draw_fragments(box[:fragments], left: VALUE_PADDING[3], top: @cursor + top_padding + CELL_TEXT_DROP)
+      @cursor += segment_height
       break if box[:remaining].empty?
 
       new_page
       content = box[:remaining]
-      height = rich_cell_height(content)
+      top_padding = CONTINUATION_TOP_PADDING
     end
   end
 
-  def cell_box(content, box_height)
+  def at_flow_top?
+    frame_height < space_left + FLOAT_PRECISION
+  end
+
+  def splittable_here?(content, top_padding)
+    box = cell_box(content, space_left, top_padding)
+    box[:fragments].map { |fragment| fragment[:baseline] }.uniq.size >= MIN_SPLIT_LINES
+  end
+
+  def cell_box(content, box_height, top_padding)
     @prawn_text.formatted_box(
       content, width: BOUNDS_WIDTH - VALUE_PADDING[1] - VALUE_PADDING[3] + CELL_TOLERANCE,
-               height: box_height - VALUE_PADDING[0] - VALUE_PADDING[2] + CELL_TOLERANCE, size: TEXT_SIZE
+               height: box_height - top_padding - VALUE_PADDING[2] + CELL_TOLERANCE, size: TEXT_SIZE
     )
   end
 
   # Altura natural da célula no prawn-table: a do texto mais a entrelinha da última linha e o
   # padding.
-  def rich_cell_height(content)
-    box = @prawn_text.formatted_box(
-      content, width: BOUNDS_WIDTH - VALUE_PADDING[1] - VALUE_PADDING[3] + CELL_TOLERANCE, height: 1_000_000,
-               size: TEXT_SIZE
-    )
-    box[:height] + box[:line_gap] + VALUE_PADDING[0] + VALUE_PADDING[2]
+  def rich_cell_height(content, top_padding)
+    cell_height(cell_box(content, 1_000_000, top_padding), top_padding)
+  end
+
+  def cell_height(box, top_padding)
+    box[:height] + box[:line_gap] + top_padding + VALUE_PADDING[2]
   end
 
   # --- caixas de texto -----------------------------------------------------------------------
