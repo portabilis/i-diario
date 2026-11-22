@@ -70,6 +70,12 @@ RSpec.describe DisciplineLessonPlanPdfData, type: :service do
 
         expect(bold).to include('compartilhada')
       end
+
+      it 'does not add spaces between the formatted parts of the text that continues' do
+        second_page = page_texts(report[:pages][1]).join
+
+        expect(second_page).not_to include('  ')
+      end
     end
 
     context 'with a thematic unit taller than a page' do
