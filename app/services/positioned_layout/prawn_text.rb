@@ -114,8 +114,8 @@ module PositionedLayout
     end
 
     # Caixa de texto com `inline_format`, como o `text_box` do Prawn: os fragmentos que cabem na
-    # altura, com o x a partir da esquerda da caixa e a linha de base a partir do topo dela, e o
-    # que sobrou, no formato de fragmentos do Prawn.
+    # altura, com o x a partir da esquerda da caixa, a linha de base a partir do topo dela e o
+    # endereço do link (`<a href>`), e o que sobrou, no formato de fragmentos do Prawn.
     #
     # Como em `plain_height`, a caixa recebe só os primeiros fragmentos, um pouco mais do que cabe,
     # e o resto volta junto com o que sobrou. O corte fica entre fragmentos e só vale quando sobra
@@ -168,7 +168,7 @@ module PositionedLayout
         fragments << {
           text: utf8(fragment.text), x: fragment.left, baseline: -fragment.baseline, width: fragment.width,
           size: @document.font_size, style: STYLES.fetch(@document.font.name, :normal),
-          underline: fragment.styles.include?(:underline)
+          underline: fragment.styles.include?(:underline), link: fragment.link
         }
       end
 

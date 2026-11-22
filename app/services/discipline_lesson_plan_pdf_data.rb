@@ -228,8 +228,9 @@ class DisciplineLessonPlanPdfData < PositionedReportData
   def draw_fragments(fragments, left:, top:)
     fragments.each do |fragment|
       baseline = top + fragment[:baseline]
-      @layout.add_text(x: left + fragment[:x], baseline: baseline, width: fragment[:width] + CELL_TOLERANCE,
-                       lines: [fragment[:text]], size: fragment[:size], style: fragment[:style])
+      text = @layout.add_text(x: left + fragment[:x], baseline: baseline, width: fragment[:width] + CELL_TOLERANCE,
+                              lines: [fragment[:text]], size: fragment[:size], style: fragment[:style])
+      text[:link] = fragment[:link] if fragment[:link]
       next unless fragment[:underline]
 
       @layout.add_rect(x: left + fragment[:x], y: baseline + PositionedLayout::PrawnText::UNDERLINE_OFFSET,
