@@ -49,9 +49,8 @@ class KnowledgeAreaContentRecordReportData < KnowledgeAreaContentsReportData
     texts
   end
 
-  # Áreas de conhecimento que ainda existem (a descartada fica de fora), pela ordem do cadastro.
-  # A leitura do Prawn não tinha ordem definida: seguia a posição física da tabela no banco, que muda
-  # quando uma área é editada.
+  # Áreas de conhecimento que ainda existem (a descartada fica de fora), pela ordem do cadastro (id),
+  # que não muda quando a área é editada.
   def knowledge_areas_text(record)
     record.knowledge_areas.sort_by(&:id).map(&:description).join(', ')
   end
