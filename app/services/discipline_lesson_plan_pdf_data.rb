@@ -223,9 +223,9 @@ class DisciplineLessonPlanPdfData < PositionedReportData
     end
   end
 
-  # O texto do editor vai ao parser do Prawn como foi gravado.
+  # HTML do editor no que o parser do Prawn entende, sem imprimir tag nem entidade como texto.
   def markup(text)
-    text.to_s
+    PositionedLayout::PrawnText.inline_markup(text)
   end
 
   # O texto que não coube continua na caixa da página seguinte remontado como no relatório

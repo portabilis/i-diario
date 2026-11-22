@@ -5,8 +5,9 @@ module PositionedLayout
   # texto do Prawn, em dry run: nada é desenhado, e cada fragmento sai com o texto, a fonte e a
   # posição em que o Prawn o desenharia.
   #
-  # O parser do Prawn só entende parte do HTML: as tags que ele não conhece saem como texto (sem o
-  # "<"), e das entidades só "&lt;", "&gt;" e "&amp;" são convertidas, como no relatório impresso.
+  # O parser do Prawn só entende parte do HTML: as tags que ele não conhece sairiam como texto (sem
+  # o "<"), e das entidades ele só converte "&lt;", "&gt;" e "&amp;". O `inline_markup` leva o HTML
+  # do editor para o que o parser entende antes da medida.
   class PrawnText
     STYLES = {
       'Helvetica' => :normal,
@@ -24,6 +25,64 @@ module PositionedLayout
     PREFIX_MARGIN = 500
     # O Prawn sublinha 1,25pt abaixo da linha de base, na largura do fragmento.
     UNDERLINE_OFFSET = 1.25
+
+    # Tags que o parser do Prawn interpreta; as demais ele imprime como texto.
+    PRAWN_TAG = %r{\A<(/?(b|i|u|p|strong|em|sub|sup|strikethrough)|br\s*/?|/?(a|link|color|font)(\s[^<>]*)?)>\z}i.freeze
+    # Tags do editor de texto que viram parágrafo ou quebra de linha; as demais da lista somem.
+    BLOCK_ELEMENTS = %w[div li h1 h2 h3 h4 h5 h6 blockquote pre tr].freeze
+    INLINE_ELEMENTS = %w[
+      span img o:p script style table tbody thead tfoot td th ul ol s strike del ins small big center
+      section article header footer nav label meta col colgroup caption mark abbr cite q dl dt dd figure
+      figcaption iframe video audio source object embed code
+    ].freeze
+    HTML_TAG = %r{<(/?)([a-zA-Z][a-zA-Z0-9]*(?::[a-zA-Z][a-zA-Z0-9]*)?)(?:\s[^<>]*)?/?>}.freeze
+    TAG_OR_TEXT = /<[^<>]*>|[^<]+|</.freeze
+    # Script e estilo colados no editor: o conteúdo não é texto do plano.
+    HIDDEN_ELEMENT = %r{<(script|style)[\s>].*?</\1\s*>}im.freeze
+
+    # Converte o HTML gravado pelo editor de texto no que o parser do Prawn entende, para nada sair
+    # impresso como código: tag com atributos vira a tag simples, bloco (div, item de lista) vira
+    # parágrafo, as demais tags de HTML somem, e as entidades viram o caractere. "<", ">" e "&"
+    # do texto chegam ao parser escapados, como ele espera; texto entre "<" e ">" que não é tag de
+    # HTML (um endereço, por exemplo) continua impresso. Caractere que a fonte embutida não tem sai
+    # como "?".
+    def self.inline_markup(html)
+      html.to_s.gsub(HIDDEN_ELEMENT, '').scan(TAG_OR_TEXT).map { |token| markup_token(token) }.join
+          .encode(Encoding::Windows_1252, invalid: :replace, undef: :replace, replace: '?')
+          .encode(Encoding::UTF_8)
+    end
+
+    def self.markup_token(token)
+      return escape(decode_entities(token)) unless token.start_with?('<')
+      return token if token.match?(PRAWN_TAG)
+
+      match = token.match(HTML_TAG)
+      return escape(token) unless match && match[0] == token
+
+      html_tag(match[1], match[2].downcase, token)
+    end
+
+    def self.html_tag(closing, name, token)
+      return "<#{closing}#{name}>" if %w[b i u p strong em sub sup].include?(name)
+      return "<#{closing}p>" if BLOCK_ELEMENTS.include?(name)
+      return '<br>' if name == 'hr'
+      return '' if INLINE_ELEMENTS.include?(name)
+
+      escape(token)
+    end
+
+    # Todas as entidades de HTML, inclusive as nomeadas ("&nbsp;", "&ndash;"); o espaço que não
+    # quebra vira espaço comum.
+    def self.decode_entities(text)
+      return text unless text.include?('&')
+
+      Nokogiri::HTML::DocumentFragment.parse(text).text.tr("\u00A0", ' ')
+    end
+
+    def self.escape(text)
+      text.gsub('&', '&amp;').gsub('<', '&lt;').gsub('>', '&gt;')
+    end
+    private_class_method :markup_token, :html_tag, :decode_entities, :escape
 
     def initialize
       @document = Prawn::Document.new(page_size: 'A4', margin: 0)
