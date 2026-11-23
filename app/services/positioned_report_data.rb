@@ -251,8 +251,14 @@ class PositionedReportData
     { height: height, cells: positioned }
   end
 
+  # A faixa "Identificação" está na mesma tabela no relatório impresso, ocupando todas as colunas:
+  # quando o texto das células não cabe na largura, ela entra na conta e as colunas somam a largura
+  # da tabela. Sem a faixa, o prawn-table devolve colunas que passam da borda.
   def prawn_identification_layout(blocks)
     document = Prawn::Document.new(page_size: 'A4', margin: MARGIN)
+    columns = blocks.map { |block| block.sum { |cell| cell[:colspan] || 1 } }.max
+    title = document.make_cell(content: 'Identificação', size: 12, font_style: :bold, height: TITLE_HEIGHT,
+                               padding: COLUMN_HEADER_PADDING, colspan: columns)
     rows = blocks.flat_map do |block|
       [
         block.map do |cell|
@@ -266,9 +272,9 @@ class PositionedReportData
       ]
     end
 
-    table = document.make_table(rows, width: BOUNDS_WIDTH)
+    table = document.make_table([[title]] + rows, width: BOUNDS_WIDTH)
 
-    { column_widths: table.column_widths, row_heights: table.row_heights }
+    { column_widths: table.column_widths, row_heights: table.row_heights.drop(1) }
   end
 
   def draw_row(row, background: row[:background])
