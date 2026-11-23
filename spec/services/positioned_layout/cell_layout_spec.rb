@@ -47,6 +47,18 @@ RSpec.describe PositionedLayout::CellLayout, type: :service do
 
       expect(layout.page[:texts].first[:lines].map { |chunks| chunks.map(&:first).join }).to eq(%w[a b])
     end
+
+    it 'draws the text of the italic and of the bold italic cells' do
+      cells = %i[italic bold_italic].each_with_index.map do |style, index|
+        layout.positioned_cell('Leitura', x: index * 100, width: 100, size: 10, style: style, padding: padding,
+                                          borders: 'LRTB')
+      end
+
+      layout.draw_row({ height: layout.row_height(cells), cells: cells }, top: 0)
+
+      expect(layout.page[:texts].map { |text| [text[:lines].first.map(&:first).join, text[:bold], text[:italic]] })
+        .to eq([['Leitura', false, true], ['Leitura', true, true]])
+    end
   end
 
   describe '#add_text' do
