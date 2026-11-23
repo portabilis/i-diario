@@ -107,6 +107,56 @@ RSpec.describe ContentsReportData, type: :service do
         'Escola Municipal Exemplo', '9º ano A', 'Professora Exemplo', '01/02/2017 a 28/02/2017'
       )
     end
+
+    context 'when the texts of the cells do not fit the width' do
+      let(:areas) { (['Linguagens e suas tecnologias'] * 12).join(', ') }
+
+      let(:report_class) do
+        long_text = areas
+
+        Class.new(super()) do
+          define_method(:identification_blocks) do
+            [
+              [{ label: 'Unidade', value: 'Escola Municipal Exemplo', colspan: 4 }],
+              [{ label: 'Áreas de conhecimento', value: long_text, colspan: 2 },
+               { label: 'Turma', value: '9º ano A', colspan: 2 }],
+              [{ label: 'Professor', value: 'Professora Exemplo', colspan: 2 },
+               { label: 'Data inicial', value: '01/02/2017' }, { label: 'Data final', value: '28/02/2017' }]
+            ]
+          end
+        end
+      end
+
+      # Larguras do relatório impresso, que tem a faixa "Identificação" na mesma tabela.
+      def prawn_column_widths
+        document = Prawn::Document.new(page_size: 'A4', margin: described_class::MARGIN)
+        header = lambda do |text, colspan = 1|
+          document.make_cell(content: text, size: 8, font_style: :bold, padding: [2, 2, 4, 4], colspan: colspan)
+        end
+        value = lambda do |text, colspan = 1|
+          document.make_cell(content: text, size: 10, padding: [0, 2, 4, 4], colspan: colspan)
+        end
+        title = document.make_cell(content: 'Identificação', size: 12, font_style: :bold, height: 20,
+                                   padding: [2, 2, 4, 4], colspan: 4)
+
+        document.make_table(
+          [[title],
+           [header.call('Unidade', 4)], [value.call('Escola Municipal Exemplo', 4)],
+           [header.call('Áreas de conhecimento', 2), header.call('Turma', 2)],
+           [value.call(areas, 2), value.call('9º ano A', 2)],
+           [header.call('Professor', 2), header.call('Data inicial'), header.call('Data final')],
+           [value.call('Professora Exemplo', 2), value.call('01/02/2017'), value.call('28/02/2017')]],
+          width: document.bounds.width
+        ).column_widths
+      end
+
+      it 'keeps the columns within the width of the table, as in the printed report' do
+        widths = prawn_column_widths
+
+        expect(widths.sum).to be_within(0.001).of(described_class::BOUNDS_WIDTH)
+        expect(text_named('Data final')[:x]).to be_within(0.001).of(described_class::MARGIN + 4 + widths.first(3).sum)
+      end
+    end
   end
 
   describe 'a width fixed only on the body cells' do
