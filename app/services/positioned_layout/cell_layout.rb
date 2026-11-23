@@ -5,10 +5,11 @@ module PositionedLayout
   # quando abrir página e em que altura cada linha começa, medida a partir da margem superior.
   class CellLayout
     # Proporções da Helvetica (AFM) usadas pelo Prawn. Nesta versão do Prawn o descendente é
-    # positivo: a altura da linha é ascendente + descendente + entrelinha.
+    # positivo: a altura da linha é ascendente + descendente + entrelinha. O itálico tem a
+    # entrelinha da regular, e o negrito-itálico a do negrito.
     ASCENDER = 0.718
     DESCENDER = 0.207
-    LINE_GAP = { normal: 0.231, bold: 0.265 }.freeze
+    LINE_GAP = { normal: 0.231, bold: 0.265, italic: 0.231, bold_italic: 0.265 }.freeze
 
     # Proporções da fonte que o motor de PDF embute no lugar da Helvetica (Liberation Sans, mesma
     # largura de caracteres). Servem para converter a linha de base do Prawn no topo da caixa de
