@@ -22,6 +22,11 @@ O default do método continua `:chrome`, então `driver: :pluto` é sempre expl�
 
 Os registros de Frequência e de Avaliações são a exceção ao `report_pluto`. Os dois relatórios são em paisagem e têm cabeçalho próprio (turma, ano letivo, período ou etapa, disciplina e professor), repetido nas páginas conforme a configuração de cabeçalho. Legenda, observações, assinaturas e numeração saem em cada página, que o service de dados (`AttendanceRecordReportData`, `ExamRecordReportData`) já entrega montada. Por isso eles usam o layout mínimo `report_landscape` e declaram `@page`, cabeçalho e rodapé na própria view. Relatório em retrato com o cabeçalho padrão continua no `report_pluto`.
 
+Os relatórios de registros de conteúdos (`discipline_lesson_plan_report_controller.rb`) e a impressão do plano de aula por disciplina são a outra exceção.
+Eles reproduzem o cabeçalho do `BaseReport` (título, brasão, entidade, órgão e unidade, numa página ou em todas conforme a configuração), e não o do `report_pluto`.
+Os services de dados (`ContentsReportData` e `DisciplineLessonPlanPdfData`, sobre a `PositionedReportData`) entregam cada página já montada, com o cabeçalho, a identificação e o rodapé posicionados em pontos.
+Por isso a view `shared/contents_report` desenha a folha inteira e é renderizada sem layout.
+
 ## Ganho medido
 
 Medições numa rede com volume de dados, 5 execuções por cenário, **mesmo HTML enviado aos dois motores** — a única variável é o motor. O valor é a mediana; o serviço tem outliers ocasionais de ~4s que a mediana absorve.
