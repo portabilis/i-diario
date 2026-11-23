@@ -92,7 +92,7 @@ class LessonPlanPdfData < PositionedReportData
 
     class_plan_table
     list_box(contents_label, contents_text)
-    list_box(objectives_label, objectives_text)
+    list_box(objectives_label, objectives_text) if objectives?
     EDITOR_FIELDS.each { |field, key, default| editor_box(editor_label(key, default), @lesson_plan.send(field)) }
     additional_information_table if @lesson_plan.opinion.present?
   end
@@ -281,6 +281,11 @@ class LessonPlanPdfData < PositionedReportData
   def objectives_text
     objectives = @lesson_plan.objectives_ordered.to_a
     objectives.empty? ? '-' : objectives.map(&:to_s).join("\n ")
+  end
+
+  # A caixa dos objetivos sai em todo plano; a subclasse a desliga conforme a configuração.
+  def objectives?
+    true
   end
 
   def contents_label
