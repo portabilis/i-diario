@@ -102,7 +102,7 @@ module PositionedLayout
       height = limit - line_gap - FIT_TOLERANCE
       return if height.negative?
 
-      length = (PREFIX_CHARS_PER_AREA * height * width / (size**2)).ceil
+      length = prefix_length(height, width, size)
       loop do
         prefix = text[0, length]
         box = plain_box(prefix, width: width, height: height, size: size)
@@ -123,7 +123,7 @@ module PositionedLayout
     # começo da seguinte.
     def formatted_box(text, width:, height:, size:)
       array = text.is_a?(Array) ? text : @document.text_formatter.format(text.to_s)
-      chars = (PREFIX_CHARS_PER_AREA * height * width / (size**2)).ceil
+      chars = prefix_length(height, width, size)
 
       loop do
         head, tail = split_fragments(array, chars)
@@ -139,6 +139,12 @@ module PositionedLayout
     end
 
     private
+
+    # Tamanho do primeiro começo medido. Fica em pelo menos 1: sem altura, a conta dá zero ou menos,
+    # e o começo, que dobra a cada volta, nunca chegaria ao texto inteiro.
+    def prefix_length(height, width, size)
+      [(PREFIX_CHARS_PER_AREA * height * width / (size**2)).ceil, 1].max
+    end
 
     # Os primeiros fragmentos, até somar `chars` caracteres (pelo menos um), e o resto.
     def split_fragments(array, chars)
