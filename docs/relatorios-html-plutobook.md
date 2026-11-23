@@ -18,13 +18,14 @@ O default do método continua `:chrome`, então `driver: :pluto` é sempre expl�
 | Registro de Frequência por aluno | `attendance_record_report_by_students_controller.rb` | `report_pluto` | `pluto` |
 | Quadro de Aulas | `lessons_boards_controller.rb` | `report_pluto` | `pluto` |
 | Impressão do plano de aula por disciplina | `discipline_lesson_plans_controller.rb` (`print`) | sem layout (`shared/contents_report`) | `pluto` |
+| Impressão do plano de aula por áreas de conhecimento | `knowledge_area_lesson_plans_controller.rb` (`print`) | sem layout (`shared/contents_report`) | `pluto` |
 | PEI (plano e versões) | `concerns/renders_iep_pdf.rb` | `pdf_individualized_educational_plan` | `chrome` |
 
 Os registros de Frequência e de Avaliações são a exceção ao `report_pluto`. Os dois relatórios são em paisagem e têm cabeçalho próprio (turma, ano letivo, período ou etapa, disciplina e professor), repetido nas páginas conforme a configuração de cabeçalho. Legenda, observações, assinaturas e numeração saem em cada página, que o service de dados (`AttendanceRecordReportData`, `ExamRecordReportData`) já entrega montada. Por isso eles usam o layout mínimo `report_landscape` e declaram `@page`, cabeçalho e rodapé na própria view. Relatório em retrato com o cabeçalho padrão continua no `report_pluto`.
 
-Os relatórios de registros de conteúdos (`discipline_lesson_plan_report_controller.rb`) e a impressão do plano de aula por disciplina são a outra exceção.
+Os relatórios de registros de conteúdos (`discipline_lesson_plan_report_controller.rb`) e as impressões do plano de aula, por disciplina e por áreas de conhecimento, são a outra exceção.
 Eles reproduzem o cabeçalho do `BaseReport` (título, brasão, entidade, órgão e unidade, numa página ou em todas conforme a configuração), e não o do `report_pluto`.
-Os services de dados (`ContentsReportData` e `DisciplineLessonPlanPdfData`, sobre a `PositionedReportData`) entregam cada página já montada, com o cabeçalho, a identificação e o rodapé posicionados em pontos.
+Os services de dados (`ContentsReportData` e `LessonPlanPdfData`, a base das duas impressões do plano de aula, sobre a `PositionedReportData`) entregam cada página já montada, com o cabeçalho, a identificação e o rodapé posicionados em pontos.
 Por isso a view `shared/contents_report` desenha a folha inteira e é renderizada sem layout.
 
 ## Ganho medido
@@ -122,6 +123,11 @@ Todas observadas nos relatórios daqui, não deduzidas.
 **Fundo de célula apaga borda compartilhada.** O pluto pinta o fundo da célula por cima da borda que ela divide com a vizinha: numa faixa com cor de fundo somem as linhas da grade. A cor de fundo vai na linha (`tr`), nunca na célula (inclusive a célula de título), com `border-collapse: collapse` e borda de 0,5pt. O pluto grava a borda como área preenchida, não como traço de linha: no modelo separado (`border-collapse: separate`) ou abaixo de 0,5pt a linha existe no arquivo, mas sai cinza no visualizador de PDF em 100%. Por isso a grade se confere no próprio visualizador, em 100% e numa faixa com fundo; imagem em alta resolução esconde o problema.
 
 **Texto que ocupa a célula quase inteira quebra diferente do Prawn.** A célula de tabela do Prawn soma 1pt de tolerância à largura útil antes de quebrar o texto (`FPTolerance` do prawn-table) e aplica o ajuste de espaço entre pares de letras da Helvetica. O pluto desenha a borda do lado de dentro da célula e não aplica esse ajuste. Um nome que no Prawn cabe numa linha quebra no pluto, e a linha da tabela fica mais alta que a do relatório migrado. Na migração de relatório com texto quebrando em célula, calibre o espaçamento lateral para igualar o início do texto e essa largura útil, medindo as bordas nos dois PDFs: no Prawn a borda é um traço centrado na posição da coluna, no pluto uma área preenchida.
+
+**Largura de coluna tirada do prawn-table vem da tabela inteira.**
+Quando a largura das colunas sai do próprio prawn-table (`make_table(...).column_widths`), a tabela montada para a conta precisa ter todas as linhas da tabela do Prawn, inclusive a faixa de título que ocupa todas as colunas.
+Enquanto o texto cabe, a faixa não muda nada; quando o texto das células não cabe na largura (a lista de áreas de conhecimento de um plano com dez áreas), o prawn-table usa a faixa para fechar a soma das colunas na largura da tabela.
+Sem ela, as colunas somam mais que a largura e a caixa passa da borda das outras tabelas.
 
 **A altura da linha igual não garante o texto na mesma altura.** A fonte embutida pelo pluto (Liberation Sans) tem ascendente maior que a Helvetica do Prawn, e coloca a linha de base mais abaixo dentro da mesma caixa de texto. Com padding simétrico a grade fecha na mesma altura e o texto sai deslocado dentro da célula. Confira as duas medidas separadas: a posição das bordas (renderize a página em alta resolução e procure as linhas escuras) e a posição da linha de base (`pdftotext -bbox`; `yMax` é a linha de base mais o descendente, quase igual nas duas fontes). Numa página com cabeçalho e grade, um cabeçalho mais curto e um texto mais baixo se cancelam e a primeira página parece certa; a página seguinte, que começa pela grade, mostra o desvio.
 
