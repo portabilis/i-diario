@@ -6,8 +6,9 @@
 # as células medem o texto com o próprio Prawn (PositionedLayout::PrawnText), para quebrar e paginar
 # como o relatório impresso.
 #
-# A subclasse informa, além do que a PositionedReportData pede, o tipo do plano (`record_type`, que
-# escolhe as traduções dos rótulos) e a célula da tabela do plano (`plan_cell`).
+# A subclasse informa o título, os blocos da identificação, o tipo do plano (`record_type`, que
+# escolhe as traduções dos rótulos) e a célula da tabela do plano (`plan_cell`), e pode desligar a
+# caixa dos objetivos (`objectives?`).
 class LessonPlanPdfData < PositionedReportData
   TEXT_SIZE = 10
   LABEL_SIZE = 8
