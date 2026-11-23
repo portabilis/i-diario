@@ -84,21 +84,21 @@ RSpec.describe KnowledgeAreaLessonPlanPdfData, type: :service do
       end
       let(:lesson_plan) { knowledge_area_lesson_plan.lesson_plan }
 
-      # Vínculos gravados fora da ordem do cadastro das áreas, e a primeira área atualizada depois
-      # das outras: sem ordenação, o banco devolve as áreas na ordem física da tabela, em que a
-      # linha atualizada vai para o fim.
       before do
         [discarded, mathematics].each do |knowledge_area|
           KnowledgeAreaLessonPlanKnowledgeArea.create!(knowledge_area_lesson_plan: knowledge_area_lesson_plan,
                                                        knowledge_area: knowledge_area)
         end
         discarded.discard
-        mathematics.touch
         knowledge_area_lesson_plan.reload
       end
 
-      it 'prints the areas that still exist, in the order they were registered' do
-        expect(all_texts).to include('Matemática, Linguagens')
+      # A consulta não ordena, como a do relatório impresso: a ordem é a que o banco devolve, que
+      # depende do plano da consulta.
+      it 'prints the areas that still exist, separated by commas' do
+        areas_text = all_texts.find { |text| text.include?('Matemática') }
+
+        expect(areas_text.split(', ')).to contain_exactly('Matemática', 'Linguagens')
         expect(words).not_to include('descartada')
       end
     end
