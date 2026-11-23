@@ -208,5 +208,21 @@ RSpec.describe DisciplineLessonPlanPdfData, type: :service do
         expect(all_texts).to include('Informações adicionais', 'Parecer', 'favorável')
       end
     end
+
+    # Com o cabeçalho em todas as páginas e 29 linhas na adaptação curricular, a faixa de título
+    # entra no fim da página e sobra menos de 3pt abaixo dela, o que não dá altura à célula.
+    context 'when only the title band fits at the end of the page' do
+      let(:header_on_all_pages) { true }
+      let(:lesson_plan_attributes) do
+        { opinion: 'Parecer do plano', curriculum_adaptation: (['linha de adaptação'] * 29).join("\n") }
+      end
+
+      it 'continues the opinion in the next page' do
+        pages = Timeout.timeout(10) { report[:pages] }
+
+        expect(page_texts(pages[-2])).to include('Informações adicionais')
+        expect(page_texts(pages.last)).to include('Parecer', 'Parecer do plano')
+      end
+    end
   end
 end

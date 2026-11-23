@@ -115,6 +115,14 @@ RSpec.describe PositionedLayout::PrawnText, type: :service do
         .to eq(remaining.map { |fragment| fragment[:text] }.join)
     end
 
+    it 'returns the whole text as remaining when the box has no height' do
+      text = "<font size='8'><b>Parecer</b></font>\nTexto do parecer"
+      box = Timeout.timeout(10) { prawn_text.formatted_box(text, width: width, height: 0, size: 10) }
+
+      expect(box[:fragments]).to be_empty
+      expect(box[:remaining].map { |fragment| fragment[:text] }.join).to eq("Parecer\nTexto do parecer")
+    end
+
     it 'prints the text of the tags the parser does not understand, as the Prawn does' do
       box = prawn_text.formatted_box('<div>bloco</div>', width: width, height: 100, size: 10)
 
