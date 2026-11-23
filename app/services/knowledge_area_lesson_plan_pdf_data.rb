@@ -47,8 +47,12 @@ class KnowledgeAreaLessonPlanPdfData < LessonPlanPdfData
     super
   end
 
-  # Áreas de conhecimento que ainda existem (a descartada fica de fora), pela ordem do cadastro.
+  # Áreas de conhecimento do plano que ainda existem (a descartada fica de fora). A consulta não
+  # ordena, como a do relatório impresso: o banco devolve as áreas na ordem física da tabela, em que
+  # a área atualizada depois das outras vem por último.
   def knowledge_areas_text
-    @knowledge_area_lesson_plan.knowledge_areas.sort_by(&:id).map(&:to_s).join(', ')
+    ids = @knowledge_area_lesson_plan.knowledge_area_lesson_plan_knowledge_areas.pluck(:knowledge_area_id)
+
+    KnowledgeArea.where(id: ids).map(&:to_s).join(', ')
   end
 end
