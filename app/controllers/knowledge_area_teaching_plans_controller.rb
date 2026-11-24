@@ -70,10 +70,10 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
       resource_params[:teaching_plan_attributes][:methodology], tags: ['b', 'br', 'i', 'u', 'p']
     )
     @knowledge_area_teaching_plan.teaching_plan.evaluation = ActionController::Base.helpers.sanitize(
-      resource_params[:teaching_plan_attributes][:evaluation], tags: ['b', 'br', 'i', 'u', 'p' ]
+      resource_params[:teaching_plan_attributes][:evaluation], tags: ['b', 'br', 'i', 'u', 'p']
     )
     @knowledge_area_teaching_plan.teaching_plan.references = ActionController::Base.helpers.sanitize(
-      resource_params[:teaching_plan_attributes][:references], tags: ['b', 'br', 'i', 'u', 'p' ]
+      resource_params[:teaching_plan_attributes][:references], tags: ['b', 'br', 'i', 'u', 'p']
     )
 
     authorize @knowledge_area_teaching_plan
@@ -113,10 +113,10 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
       resource_params[:teaching_plan_attributes][:methodology], tags: ['b', 'br', 'i', 'u', 'p']
     )
     @knowledge_area_teaching_plan.teaching_plan.evaluation = ActionController::Base.helpers.sanitize(
-      resource_params[:teaching_plan_attributes][:evaluation], tags: ['b', 'br', 'i', 'u', 'p' ]
+      resource_params[:teaching_plan_attributes][:evaluation], tags: ['b', 'br', 'i', 'u', 'p']
     )
     @knowledge_area_teaching_plan.teaching_plan.references = ActionController::Base.helpers.sanitize(
-      resource_params[:teaching_plan_attributes][:references], tags: ['b', 'br', 'i', 'u', 'p' ]
+      resource_params[:teaching_plan_attributes][:references], tags: ['b', 'br', 'i', 'u', 'p']
     )
 
     authorize @knowledge_area_teaching_plan
@@ -149,7 +149,6 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
 
     respond_with @knowledge_area_teaching_plan
   end
-
 
   def copy
     unless current_user.can_change?(:copy_knowledge_area_teaching_plan)
@@ -302,10 +301,10 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
     return @contents if @knowledge_area_teaching_plan.teaching_plan.content_ids.blank?
 
     @contents = if @ordered_content_ids.present?
-                  Content.find_and_order_by_id_sequence(@ordered_content_ids)
-                else
-                  @knowledge_area_teaching_plan.teaching_plan.contents_ordered
-                end
+      Content.find_and_order_by_id_sequence(@ordered_content_ids)
+    else
+      @knowledge_area_teaching_plan.teaching_plan.contents_ordered
+    end
 
     @contents = @contents.each { |content| content.is_editable = true }.uniq
   end
@@ -317,10 +316,10 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
     return @objectives if @knowledge_area_teaching_plan.teaching_plan.objective_ids.blank?
 
     @objectives = if @ordered_objective_ids.present?
-                    Objective.find_and_order_by_id_sequence(@ordered_objective_ids)
-                  else
-                    @knowledge_area_teaching_plan.teaching_plan.objectives_ordered
-                  end
+      Objective.find_and_order_by_id_sequence(@ordered_objective_ids)
+    else
+      @knowledge_area_teaching_plan.teaching_plan.objectives_ordered
+    end
 
     @objectives = @objectives.each { |objective| objective.is_editable = true }.uniq
   end
@@ -362,8 +361,7 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
       .by_year(current_school_year)
       .by_grade(@grades.map(&:id))
       .order_by_grades
-      .order('teaching_plans.school_term_type_step_id')
-    )
+      .order('teaching_plans.school_term_type_step_id'))
   end
 
   def set_filters
