@@ -84,9 +84,9 @@ test.describe('CT-02: o sino e o endpoint JSON mostram a mesma lista, na mesma o
   test('o corpo do endpoint tem os mesmos dez itens do sino', async ({ page }) => {
     const sino = await lerSino(page);
 
-    // A rota responde só JSON: navegar até ela é o que o `seletor-de-contexto-sem-filtro` faz
-    // para ler o corpo, e a requisição pela API do Playwright fica presa no modo de
-    // desenvolvimento do Rails, que serializa o carregamento de classe entre requisições.
+    // A rota responde só JSON, e navegar até ela devolve o próprio corpo como resposta, como no
+    // roteiro do seletor de contexto. A requisição pela API do Playwright (`page.request.get`)
+    // não completa neste ambiente: estoura o tempo limite do teste sem resposta.
     const resposta = await page.goto('/system_notifications.json', { timeout: 30000 });
 
     expect(resposta.status(), 'status da resposta de /system_notifications.json').toBe(200);
