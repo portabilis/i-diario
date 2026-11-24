@@ -91,7 +91,7 @@ class PlanPdfData < PositionedReportData
       box_height = text_height ? text_height + EDITOR_BOX_EXTRA : space_left
       remaining = draw_text_box(content, box_height: box_height - EDITOR_BOX_BOTTOM,
                                          text_height: box_height - EDITOR_BOX_BOTTOM - TEXT_TOP)
-      break if remaining.empty?
+      break unless printable?(remaining)
 
       new_page
       content = editor_continuation(remaining)
@@ -128,6 +128,12 @@ class PlanPdfData < PositionedReportData
   # HTML do editor no que o parser do Prawn entende, sem imprimir tag nem entidade como texto.
   def markup(text)
     PositionedLayout::PrawnText.inline_markup(text)
+  end
+
+  # A sobra só com espaço e quebra de linha, do texto que termina em linha em branco, não abre uma
+  # folha com a caixa vazia.
+  def printable?(remaining)
+    remaining.any? { |fragment| fragment[:text].strip.present? }
   end
 
   # O texto que não coube continua na caixa da página seguinte como ficou: com a formatação e sem
