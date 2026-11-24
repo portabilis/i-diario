@@ -82,6 +82,39 @@ RSpec.describe Ieducar::SendPostWorker, type: :worker do
       end
     end
 
+    context 'when the connection to the i-Educar times out' do
+      it 're-enqueues itself without notifying while there are retries left' do
+        allow(RestClient::Request).to receive(:execute).and_raise(RestClient::Exceptions::OpenTimeout)
+        scheduler = double(perform_in: true)
+
+        expect(described_class).to receive(:set).with(queue: queue).and_return(scheduler)
+        expect(Honeybadger).not_to receive(:notify)
+
+        described_class.new.perform(entity.id, posting.id, params, info, queue, 0)
+
+        expect(scheduler).to have_received(:perform_in).with(
+          2.seconds, entity.id, posting.id, anything, info, queue, 1
+        )
+        expect(posting.reload.error_message).to be_nil
+      end
+
+      it 'notifies once and shows the posting error when the retries run out' do
+        allow(RestClient::Request).to receive(:execute).and_raise(RestClient::Exceptions::OpenTimeout)
+
+        expect(described_class).not_to receive(:set)
+        expect(Honeybadger).to receive(:notify).once
+
+        expect do
+          described_class.new.perform(
+            entity.id, posting.id, params, info, queue, described_class::MAX_RETRY_COUNT
+          )
+        end.not_to raise_error
+
+        expect(posting.reload.error_message).to eq(I18n.t('ieducar_api.error.messages.post_error'))
+        expect(posting.reload.status).to eq(ApiSynchronizationStatus::ERROR)
+      end
+    end
+
     context 'when a Job exhausts the Sidekiq retries' do
       it 'notifies once and shows the posting error' do
         failure = StandardError.new('falha permanente')
