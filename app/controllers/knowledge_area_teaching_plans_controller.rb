@@ -1,4 +1,6 @@
 class KnowledgeAreaTeachingPlansController < ApplicationController
+  include SendsPlutoReport
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -39,13 +41,7 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
     @knowledge_areas = @knowledge_area_teaching_plan.knowledge_areas
 
     respond_with @knowledge_area_teaching_plan do |format|
-      format.pdf do
-        knowledge_area_teaching_plan_pdf = KnowledgeAreaTeachingPlanPdf.build(
-          current_entity_configuration,
-          @knowledge_area_teaching_plan
-        )
-        send_pdf(t('routes.knowledge_area_teaching_plans'), knowledge_area_teaching_plan_pdf.render)
-      end
+      format.pdf { send_teaching_plan_pdf }
     end
   end
 
@@ -208,6 +204,27 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
   end
 
   private
+
+  # A impressão é pedida como .pdf, mas o relatório é montado a partir da view HTML.
+  def send_teaching_plan_pdf
+    self.formats = [:html]
+    @report_data = KnowledgeAreaTeachingPlanPdfData.call(
+      entity_configuration: current_entity_configuration,
+      knowledge_area_teaching_plan: @knowledge_area_teaching_plan
+    )
+
+    return if send_pluto_report(t('routes.knowledge_area_teaching_plans'), layout: false, action: :print_report,
+                                                                           error_context: print_error_context)
+
+    redirect_to knowledge_area_teaching_plans_path, alert: flash.now[:alert]
+  end
+
+  def print_error_context
+    {
+      knowledge_area_teaching_plan_id: @knowledge_area_teaching_plan.id,
+      teaching_plan_id: @knowledge_area_teaching_plan.teaching_plan_id
+    }
+  end
 
   def content_ids
     param_content_ids = params[:knowledge_area_teaching_plan][:teaching_plan_attributes][:content_ids] || []
