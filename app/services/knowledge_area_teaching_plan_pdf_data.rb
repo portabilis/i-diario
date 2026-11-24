@@ -42,11 +42,4 @@ class KnowledgeAreaTeachingPlanPdfData < TeachingPlanPdfData
 
     super
   end
-
-  # O rótulo dos objetivos é o do plano de ensino por disciplina.
-  def attribute_label(attribute)
-    return Translator.t('activerecord.attributes.discipline_teaching_plan.objectives') if attribute == :objectives
-
-    super
-  end
 end
