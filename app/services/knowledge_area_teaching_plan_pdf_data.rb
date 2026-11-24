@@ -31,15 +31,4 @@ class KnowledgeAreaTeachingPlanPdfData < TeachingPlanPdfData
 
     KnowledgeArea.where(id: ids).map(&:to_s).join(', ')
   end
-
-  def teacher_name
-    @teaching_plan.teacher.name
-  end
-
-  # Sem conteúdo, a caixa sai vazia.
-  def listed_text(relation)
-    return relation.to_a.map(&:to_s).join("\n ") if relation.klass == Content
-
-    super
-  end
 end
