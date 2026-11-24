@@ -20,14 +20,15 @@ O default do método continua `:chrome`, então `driver: :pluto` é sempre expl�
 | Impressão do plano de aula por disciplina | `discipline_lesson_plans_controller.rb` (`print`) | sem layout (`shared/contents_report`) | `pluto` |
 | Impressão do plano de aula por áreas de conhecimento | `knowledge_area_lesson_plans_controller.rb` (`print`) | sem layout (`shared/contents_report`) | `pluto` |
 | Impressão do plano de ensino por disciplina | `discipline_teaching_plans_controller.rb` (`show`, formato pdf) | sem layout (`shared/contents_report`) | `pluto` |
+| Impressão do plano de ensino por áreas de conhecimento | `knowledge_area_teaching_plans_controller.rb` (`show`, formato pdf) | sem layout (`shared/contents_report`) | `pluto` |
 | PEI (plano e versões) | `concerns/renders_iep_pdf.rb` | `pdf_individualized_educational_plan` | `chrome` |
 
 Os registros de Frequência e de Avaliações são a exceção ao `report_pluto`. Os dois relatórios são em paisagem e têm cabeçalho próprio (turma, ano letivo, período ou etapa, disciplina e professor), repetido nas páginas conforme a configuração de cabeçalho. Legenda, observações, assinaturas e numeração saem em cada página, que o service de dados (`AttendanceRecordReportData`, `ExamRecordReportData`) já entrega montada. Por isso eles usam o layout mínimo `report_landscape` e declaram `@page`, cabeçalho e rodapé na própria view. Relatório em retrato com o cabeçalho padrão continua no `report_pluto`.
 
-Os relatórios de registros de conteúdos (`discipline_lesson_plan_report_controller.rb`) e as impressões de plano (o plano de aula, por disciplina e por áreas de conhecimento, e o plano de ensino por disciplina) são a outra exceção.
+Os relatórios de registros de conteúdos (`discipline_lesson_plan_report_controller.rb`) e as impressões de plano (o plano de aula e o plano de ensino, por disciplina e por áreas de conhecimento) são a outra exceção.
 Eles reproduzem o cabeçalho do `BaseReport` (título, brasão, entidade, órgão e unidade, numa página ou em todas conforme a configuração), e não o do `report_pluto`.
 Os services de dados (`ContentsReportData` e `PlanPdfData`, sobre a `PositionedReportData`) entregam cada página já montada, com o cabeçalho, a identificação e o rodapé posicionados em pontos.
-A `PlanPdfData` é a base das impressões de plano: a faixa de título das tabelas, as caixas dos campos do editor e os rótulos customizáveis; a `LessonPlanPdfData` acrescenta o que é só do plano de aula (as caixas de lista dos conteúdos e dos objetivos e a célula da unidade temática e do parecer).
+A `PlanPdfData` é a base das impressões de plano: a faixa de título das tabelas, as caixas dos campos do editor e os rótulos customizáveis; a `LessonPlanPdfData` acrescenta o que é só do plano de aula (as caixas de lista dos conteúdos e dos objetivos e a célula da unidade temática e do parecer), e a `TeachingPlanPdfData`, o que é só do plano de ensino (a identificação com o professor e o período escolar, a caixa do campo de abertura, que é a unidade temática ou os campos de experiência, e as dos conteúdos e dos objetivos).
 Por isso a view `shared/contents_report` desenha a folha inteira e é renderizada sem layout.
 A impressão do plano de ensino é pedida como `.pdf` (`show`); o controller troca o formato para HTML antes de montar a view, senão o Rails procura a view no formato pdf e não a acha.
 
