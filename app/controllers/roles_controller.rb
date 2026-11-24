@@ -149,7 +149,8 @@ class RolesController < ApplicationController
 
     @user_roles = @role.user_roles.page(page).per(10)
     @user_roles = @user_roles.user_name(params[:user_name]) if (@user_name = params[:user_name])
-    @user_roles = @user_roles.unity_name(params[:unity_name]) if (@unity_name = params[:unity_name])
+    @unity_name = params[:unity_name].presence
+    @user_roles = @user_roles.unity_name(@unity_name) if @unity_name
   end
 
   def fetch_permissions
