@@ -83,6 +83,16 @@ RSpec.describe DisciplineTeachingPlanPdfData, type: :service do
     end
   end
 
+  describe 'text that ends in blank lines' do
+    # As linhas em branco passam do fim da caixa, que vai até o fim da página.
+    let(:teaching_plan_attributes) { { references: "Referência do plano#{"\n" * 120}" } }
+
+    it 'does not open a page only for the blank lines left over' do
+      expect(report[:pages].size).to eq(2)
+      expect(page_texts(report[:pages].last)).to include('Referência do plano')
+    end
+  end
+
   describe 'header' do
     let(:teaching_plan_attributes) { { methodology: long_methodology } }
     let(:title) { I18n.t('navigation.discipline_teaching_plans') }
