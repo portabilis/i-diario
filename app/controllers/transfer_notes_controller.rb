@@ -121,6 +121,8 @@ class TransferNotesController < ApplicationController
     end
 
     render(json: @daily_note_students, include: { daily_notes: [:avaliation] })
+  rescue ActiveRecord::RecordInvalid => e
+    render(json: { error: e.record.errors[:avaliation].to_sentence.presence }, status: :unprocessable_entity)
   end
 
   # Verifica, em tempo real (ao trocar aluno/turma/disciplina/etapa/data na tela de novo
