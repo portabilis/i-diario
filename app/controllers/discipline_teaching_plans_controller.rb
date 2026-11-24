@@ -111,10 +111,10 @@ class DisciplineTeachingPlansController < ApplicationController
       resource_params[:teaching_plan_attributes][:methodology], tags: ['b', 'br', 'i', 'u', 'p']
     )
     @discipline_teaching_plan.teaching_plan.evaluation = ActionController::Base.helpers.sanitize(
-      resource_params[:teaching_plan_attributes][:evaluation], tags: ['b',  'br', 'i', 'u', 'p' ]
+      resource_params[:teaching_plan_attributes][:evaluation], tags: ['b',  'br', 'i', 'u', 'p']
     )
     @discipline_teaching_plan.teaching_plan.references = ActionController::Base.helpers.sanitize(
-      resource_params[:teaching_plan_attributes][:references], tags: ['b',  'br', 'i', 'u', 'p' ]
+      resource_params[:teaching_plan_attributes][:references], tags: ['b',  'br', 'i', 'u', 'p']
     )
 
     authorize @discipline_teaching_plan
@@ -307,10 +307,10 @@ class DisciplineTeachingPlansController < ApplicationController
     return @contents if @discipline_teaching_plan.teaching_plan.content_ids.blank?
 
     @contents = if @ordered_content_ids.present?
-                  Content.find_and_order_by_id_sequence(@ordered_content_ids)
-                else
-                  @discipline_teaching_plan.teaching_plan.contents_ordered
-                end
+      Content.find_and_order_by_id_sequence(@ordered_content_ids)
+    else
+      @discipline_teaching_plan.teaching_plan.contents_ordered
+    end
 
     @contents = @contents.each { |content| content.is_editable = true }.uniq
   end
@@ -322,10 +322,10 @@ class DisciplineTeachingPlansController < ApplicationController
     return @objectives if @discipline_teaching_plan.teaching_plan.objective_ids.blank?
 
     @objectives = if @ordered_objective_ids.present?
-                    Objective.find_and_order_by_id_sequence(@ordered_objective_ids)
-                  else
-                    @discipline_teaching_plan.teaching_plan.objectives_ordered
-                  end
+      Objective.find_and_order_by_id_sequence(@ordered_objective_ids)
+    else
+      @discipline_teaching_plan.teaching_plan.objectives_ordered
+    end
 
     @objectives = @objectives.each { |objective| objective.is_editable = true }.uniq
   end
@@ -348,7 +348,8 @@ class DisciplineTeachingPlansController < ApplicationController
   end
 
   def require_allows_copy_experience_fields_in_lesson_plans
-    @allows_copy_experience_fields_in_lesson_plans ||= GeneralConfiguration.current.allows_copy_experience_fields_in_lesson_plans
+    @allows_copy_experience_fields_in_lesson_plans ||=
+      GeneralConfiguration.current.allows_copy_experience_fields_in_lesson_plans
   end
 
   def current_grade
@@ -377,8 +378,7 @@ class DisciplineTeachingPlansController < ApplicationController
 
     apply_scopes(DisciplineTeachingPlan
       .includes(:discipline, teaching_plan:
-        [:unity, :grade, :teaching_plan_attachments, :teacher, :school_term_type, :school_term_type_step]
-      )
+        [:unity, :grade, :teaching_plan_attachments, :teacher, :school_term_type, :school_term_type_step])
       .by_discipline(disciplines)
       .by_unity(current_unity)
       .by_year(current_school_year)
