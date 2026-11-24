@@ -1,5 +1,6 @@
-# O único índice de conceptual_exams sobre (classroom_id, student_id) é o idx_unique_conceptual_exams,
-# parcial em "discarded_at IS NULL AND NOT old_record". O planner só usa índice parcial quando o WHERE
+# O único índice de conceptual_exams que começa por (classroom_id, student_id) é o
+# idx_unique_conceptual_exams, único e sobre (classroom_id, student_id, step_number), parcial em
+# "discarded_at IS NULL AND NOT old_record". O planner só usa índice parcial quando o WHERE
 # da consulta implica o predicado do índice, e as consultas da aplicação filtram apenas discarded_at
 # (o default_scope kept), sem old_record: sobra o índice de discarded_at, que não é seletivo, e a
 # tabela é varrida inteira a cada busca de nota conceitual por turma e aluno.
