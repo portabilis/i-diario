@@ -98,10 +98,17 @@ test.describe('CT-02: o sino e o endpoint JSON mostram a mesma lista, na mesma o
     expect(resposta.headers()['content-type']).toContain('application/json');
 
     const corpo = await resposta.json();
-    const doEndpoint = corpo.system_notifications.map((notificacao) => ({
+    // O layout renderiza a descrição como HTML (há descrições com `<b>`), e o JSON a devolve crua:
+    // a comparação usa o texto que o navegador extrai dela, como o `textContent` lido do sino.
+    const descricoesEmTexto = await page.evaluate(
+      (descricoes) =>
+        descricoes.map((html) => new DOMParser().parseFromString(html ?? '', 'text/html').body.textContent),
+      corpo.system_notifications.map((notificacao) => notificacao.description)
+    );
+    const doEndpoint = corpo.system_notifications.map((notificacao, indice) => ({
       titulo: normalizar(notificacao.title),
       tempo: normalizar(notificacao.distance_in_words),
-      descricao: normalizar(notificacao.description),
+      descricao: normalizar(descricoesEmTexto[indice]),
       link: notificacao.link
     }));
 
