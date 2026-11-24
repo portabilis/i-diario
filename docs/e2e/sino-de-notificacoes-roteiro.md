@@ -6,7 +6,7 @@ O sino do cabeçalho mostra as dez últimas notificações do usuário logado.
 A lista é montada no servidor, em toda página, pelo helper `last_system_notifications` (`app/helpers/application_helper.rb`), que delega para `User#latest_system_notifications` (`app/models/user.rb`).
 O mesmo método atende o endpoint `GET /system_notifications.json` (`SystemNotificationsController#index`), que devolve a lista em JSON para quem a consome por AJAX.
 
-A consulta que alimenta os dois pontos passou a escolher as dez notificações pelo índice de alvos (`user_id`, `system_notification_id`) de `system_notification_targets`, e a carregar as notificações pela chave primária, em vez de juntar as duas tabelas com `ORDER BY system_notifications.created_at`.
+A consulta que alimenta os dois pontos escolhe as dez notificações no índice de alvos (`user_id`, `system_notification_id`) de `system_notification_targets` e carrega as notificações pela chave primária, sem juntar as duas tabelas para ordenar.
 O ganho é de desempenho: o conjunto devolvido e a ordem em que ele aparece não mudam.
 
 O contrato sob teste é esse: o sino mostra as dez notificações mais recentes do usuário, da mais nova para a mais antiga, e o endpoint JSON devolve exatamente a mesma lista, na mesma ordem.
@@ -81,20 +81,20 @@ O sino vive no layout, então toda página passa pelo mesmo helper: a comparaç�
 
 | Achado | Decisão | Evidência |
 |---|---|---|
-| O cartão não muda o que a tela mostra, só a consulta que escolhe as dez notificações | Os cenários cobrem o conteúdo renderizado e a ordem, e não um antes e depois visual | `app/models/user.rb:180`, `app/helpers/application_helper.rb:11` |
+| A consulta escolhe as dez notificações sem mudar o que a tela mostra | Os cenários cobrem o conteúdo renderizado e a ordem, e não um antes e depois visual | `app/models/user.rb:180`, `app/helpers/application_helper.rb:11` |
 | A ordem visível vem de `SystemNotification.ordered` na segunda consulta, e não da ordem dos alvos | CT-01 cobre a ordem exibida; qual conjunto de dez entra fica no spec de model, que sabe dizer qual notificação fica de fora | `app/models/system_notification.rb:13`, `spec/models/user_spec.rb` |
 | Um usuário sem alvos não existe na base de demonstração | Cenário não verificável em tela; o caso está coberto pelo spec de model | `spec/models/user_spec.rb` |
 | Abrir o dropdown marcaria as notificações como lidas | Nenhum cenário abre o dropdown; a lista é lida do DOM, onde ela já está renderizada | `app/assets/javascripts/system_notifications.js:13` |
 
 ## Prova de que o spec discrimina
 
-A mudança não altera o resultado exibido, então rodar o spec contra o código da base não fica vermelho: as duas versões renderizam a mesma lista.
-A prova foi feita por mutação do código do cartão, uma de cada vez, com o arquivo restaurado em seguida:
+A consulta nova não altera o resultado exibido, então rodar o spec contra a versão anterior do método não fica vermelho: as duas renderizam a mesma lista.
+A prova de que o spec discrimina é a mutação da consulta, uma de cada vez, com o arquivo restaurado em seguida:
 
 | Mutação | Resultado |
 |---|---|
 | `order(system_notification_id: :asc).limit(3)` | 3 exemplos vermelhos: contagem, item completo e igualdade com o endpoint |
 | `SystemNotification.where(id: notification_ids).order(created_at: :asc)` | o exemplo da ordem fica vermelho |
-| código do cartão, sem mutação | 5 exemplos verdes |
+| consulta como está, sem mutação | 5 exemplos verdes |
 
 Com `order(system_notification_id: :asc)` e o limite de dez, os cinco exemplos continuam verdes: a segunda consulta reordena por `created_at`, e a diferença fica no conjunto escolhido, que o spec de model fixa.
