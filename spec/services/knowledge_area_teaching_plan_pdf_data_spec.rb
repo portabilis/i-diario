@@ -92,6 +92,14 @@ RSpec.describe KnowledgeAreaTeachingPlanPdfData, type: :service do
       )
     end
 
+    context 'without a teacher' do
+      let(:teaching_plan_attributes) { { teacher: nil } }
+
+      it 'prints a dash as the teacher' do
+        expect(value_below('Professor')).to eq('-')
+      end
+    end
+
     context 'with a saved plan' do
       let(:languages) { create(:knowledge_area, description: 'Linguagens') }
       let(:nature) { create(:knowledge_area, description: 'Ciências da Natureza') }
@@ -131,9 +139,9 @@ RSpec.describe KnowledgeAreaTeachingPlanPdfData, type: :service do
   end
 
   describe 'contents and objectives' do
-    it 'prints a dash for the objectives and leaves the contents box empty when there is none' do
-      # Objetivos, metodologia, avaliação e referências; a caixa dos conteúdos fica vazia.
-      expect(all_texts.count('-')).to eq(4)
+    it 'prints a dash when there is none' do
+      # Conteúdos, objetivos, metodologia, avaliação e referências.
+      expect(all_texts.count('-')).to eq(5)
     end
 
     context 'with a saved plan' do
