@@ -19,14 +19,17 @@ O default do método continua `:chrome`, então `driver: :pluto` é sempre expl�
 | Quadro de Aulas | `lessons_boards_controller.rb` | `report_pluto` | `pluto` |
 | Impressão do plano de aula por disciplina | `discipline_lesson_plans_controller.rb` (`print`) | sem layout (`shared/contents_report`) | `pluto` |
 | Impressão do plano de aula por áreas de conhecimento | `knowledge_area_lesson_plans_controller.rb` (`print`) | sem layout (`shared/contents_report`) | `pluto` |
+| Impressão do plano de ensino por disciplina | `discipline_teaching_plans_controller.rb` (`show`, formato pdf) | sem layout (`shared/contents_report`) | `pluto` |
 | PEI (plano e versões) | `concerns/renders_iep_pdf.rb` | `pdf_individualized_educational_plan` | `chrome` |
 
 Os registros de Frequência e de Avaliações são a exceção ao `report_pluto`. Os dois relatórios são em paisagem e têm cabeçalho próprio (turma, ano letivo, período ou etapa, disciplina e professor), repetido nas páginas conforme a configuração de cabeçalho. Legenda, observações, assinaturas e numeração saem em cada página, que o service de dados (`AttendanceRecordReportData`, `ExamRecordReportData`) já entrega montada. Por isso eles usam o layout mínimo `report_landscape` e declaram `@page`, cabeçalho e rodapé na própria view. Relatório em retrato com o cabeçalho padrão continua no `report_pluto`.
 
-Os relatórios de registros de conteúdos (`discipline_lesson_plan_report_controller.rb`) e as impressões do plano de aula, por disciplina e por áreas de conhecimento, são a outra exceção.
+Os relatórios de registros de conteúdos (`discipline_lesson_plan_report_controller.rb`) e as impressões de plano (o plano de aula, por disciplina e por áreas de conhecimento, e o plano de ensino por disciplina) são a outra exceção.
 Eles reproduzem o cabeçalho do `BaseReport` (título, brasão, entidade, órgão e unidade, numa página ou em todas conforme a configuração), e não o do `report_pluto`.
-Os services de dados (`ContentsReportData` e `LessonPlanPdfData`, a base das duas impressões do plano de aula, sobre a `PositionedReportData`) entregam cada página já montada, com o cabeçalho, a identificação e o rodapé posicionados em pontos.
+Os services de dados (`ContentsReportData` e `PlanPdfData`, sobre a `PositionedReportData`) entregam cada página já montada, com o cabeçalho, a identificação e o rodapé posicionados em pontos.
+A `PlanPdfData` é a base das impressões de plano: a faixa de título das tabelas, as caixas dos campos do editor e os rótulos customizáveis; a `LessonPlanPdfData` acrescenta o que é só do plano de aula (as caixas de lista dos conteúdos e dos objetivos e a célula da unidade temática e do parecer).
 Por isso a view `shared/contents_report` desenha a folha inteira e é renderizada sem layout.
+A impressão do plano de ensino é pedida como `.pdf` (`show`); o controller troca o formato para HTML antes de montar a view, senão o Rails procura a view no formato pdf e não a acha.
 
 ## Ganho medido
 
@@ -165,6 +168,7 @@ O `PositionedLayout::PrawnText` passa o texto pelo parser de `inline_format` e p
 O parser do Prawn imprime como texto as tags que não conhece (`div`, `span`, `img`) e não converte `&nbsp;`: o `PrawnText.inline_markup` leva o HTML do editor para o que o parser entende antes da medida.
 A caixa do Prawn copia o resto do texto a cada linha, e o `height_of` mede o texto inteiro: chamados a cada página sobre o texto que sobrou, o custo cresce com o quadrado do tamanho do texto.
 O `PrawnText` mede só um começo do texto, um pouco maior que o que cabe, e o resultado é o mesmo.
+O `font_size` do Prawn com bloco devolve o corpo restaurado, não o valor do bloco: medida feita dentro dele (entrelinha, altura) se guarda numa variável lida depois do bloco.
 O pluto desenha o itálico e o negrito-itálico da Liberation Sans com as mesmas larguras da Helvetica Oblique e Bold Oblique; o sublinhado do Prawn (traço 1,25pt abaixo da linha de base) vai como linha da grade.
 
 ## Conferir o motor de um PDF
