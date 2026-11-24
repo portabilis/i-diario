@@ -98,7 +98,9 @@ module PositionedLayout
     # não cabe, o texto inteiro também não; se cabe e não é o texto todo, o começo dobra.
     def plain_height(text, width:, size:, limit:)
       text = text.to_s
-      line_gap = @document.font_size(size) { @document.font.line_gap }
+      # O font_size com bloco devolve o corpo restaurado, não o valor do bloco.
+      line_gap = nil
+      @document.font_size(size) { line_gap = @document.font.line_gap }
       height = limit - line_gap - FIT_TOLERANCE
       return if height.negative?
 

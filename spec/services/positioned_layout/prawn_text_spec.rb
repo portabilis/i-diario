@@ -59,6 +59,14 @@ RSpec.describe PositionedLayout::PrawnText, type: :service do
       expect(prawn_text.plain_height(text, width: width, size: 10, limit: 500)).to be_nil
     end
 
+    it 'measures the text whose height is the limit, like the Prawn compares with the space left' do
+      text = 'Texto do plano de aula ' * 100
+      height = document.height_of(text, width: width, size: 10)
+
+      expect(prawn_text.plain_height(text, width: width, size: 10, limit: height)).to be_within(0.0001).of(height)
+      expect(prawn_text.plain_height(text, width: width, size: 10, limit: height - 0.01)).to be_nil
+    end
+
     it 'measures the whole text when the first part fits' do
       text = "#{'a' * 30}\n" * 40
 
