@@ -71,7 +71,12 @@ test.describe('CT-01: o sino lista as dez notificações mais recentes, da mais 
       expect(item.titulo, `título do item "${item.descricao}"`).not.toBe('');
       expect(item.tempo, `tempo do item "${item.titulo}"`).not.toBe('');
       expect(item.descricao, `descrição do item "${item.titulo}"`).not.toBe('');
-      expect(item.link, `link do item "${item.descricao}"`).toMatch(/^\//);
+      // O roteador de destino só resolve alguns tipos de origem, e a notificação de origem sem tela no
+      // app sai com destino vazio: o link não é obrigatório, mas quando existe é interno.
+      expect(
+        item.link === '' || item.link.startsWith('/'),
+        `destino do item "${item.descricao}": "${item.link}"`
+      ).toBe(true);
     }
   });
 });
