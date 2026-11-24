@@ -1,7 +1,7 @@
-# A junção com teacher_discipline_classrooms (por professor, turma ou disciplina) filtra por
-# teacher_discipline_classroom_id, e a coluna não tem índice: o planner varre a tabela inteira
-# para cada junção. O nome é explícito porque o nome padrão do Rails passa do limite de 63
-# caracteres do PostgreSQL, e o Rails 5.0 recusa o add_index com nome longo.
+# teacher_discipline_classroom_id é a coluna de junção com teacher_discipline_classrooms usada
+# pelos filtros de professor, turma e disciplina do quadro de aulas: sem índice nela o planner
+# varre a tabela inteira a cada junção. O nome é explícito porque o padrão do Rails tem 70
+# caracteres, acima do limite de 63 do identificador do PostgreSQL.
 #
 # CONCURRENTLY deixa um índice INVALID para trás quando a criação falha, e a reexecução morreria
 # com "relation already exists"; como as migrations rodam por Entity, o DROP antes é o que permite
