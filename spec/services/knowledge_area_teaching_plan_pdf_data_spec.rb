@@ -171,12 +171,12 @@ RSpec.describe KnowledgeAreaTeachingPlanPdfData, type: :service do
       expect(all_texts).not_to include('Metodologia', 'Metodologia da disciplina')
     end
 
-    it 'prints the objectives with the label of the discipline teaching plans' do
+    it 'prints the objectives with the label customized for the knowledge area plans, as the form does' do
       customize('activerecord.attributes.knowledge_area_teaching_plan.objectives', 'Objetivos da área')
       customize('activerecord.attributes.discipline_teaching_plan.objectives', 'Habilidades')
 
-      expect(all_texts).to include('Habilidades')
-      expect(all_texts).not_to include('Objetivos da área')
+      expect(all_texts).to include('Objetivos da área')
+      expect(all_texts).not_to include('Habilidades')
     end
   end
 end
