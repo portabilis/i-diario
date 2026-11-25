@@ -243,4 +243,27 @@ RSpec.describe User, type: :model do
       end
     end
   end
+
+  describe '#latest_system_notifications' do
+    let(:user) { create(:user) }
+    let(:other_user) { create(:user) }
+
+    it 'returns the ten most recent notifications targeted at the user, newest first' do
+      notifications = Array.new(11) do |index|
+        create(:system_notification, created_at: (11 - index).minutes.ago)
+      end
+      notifications.each do |notification|
+        create(:system_notification_target, system_notification: notification, user: user)
+      end
+
+      newer_notification = create(:system_notification, created_at: Time.current)
+      create(:system_notification_target, system_notification: newer_notification, user: other_user)
+
+      expect(user.latest_system_notifications.to_a).to eq(notifications.last(10).reverse)
+    end
+
+    it 'returns no notifications when the user has no targets' do
+      expect(create(:user).latest_system_notifications).to be_empty
+    end
+  end
 end
