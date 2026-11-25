@@ -174,6 +174,19 @@ class User < ApplicationRecord
     system_notification_targets.where(read: false).count
   end
 
+  # Os ids saem do índice (user_id, system_notification_id), na leitura do intervalo do usuário: a consulta
+  # não ordena a tabela de notificações. Ordenar por system_notifications.created_at no join obriga o banco a
+  # ler todos os alvos do usuário ou a varrer as notificações. O id acompanha o created_at: nenhum fluxo
+  # grava created_at à mão.
+  def latest_system_notifications
+    notification_ids = system_notification_targets
+                       .order(system_notification_id: :desc)
+                       .limit(10)
+                       .pluck(:system_notification_id)
+
+    SystemNotification.where(id: notification_ids).ordered
+  end
+
   def expired?
     return false if admin? || new_record?
 
