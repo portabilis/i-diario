@@ -22,7 +22,13 @@ RSpec.describe ProductAnalyticsWorker, type: :worker do
     allow(secrets).to receive(:posthog_disabled_events).and_return(nil)
     allow(secrets).to receive(:posthog_enabled).and_return(true)
     allow(secrets).to receive(:posthog_environment).and_return(nil)
+    allow(secrets).to receive(:metrics_api_key).and_return('metrics_test')
+    allow(secrets).to receive(:metrics_host).and_return('https://metrics.example.com')
+    allow(secrets).to receive(:metrics_disabled_events).and_return(nil)
+    allow(secrets).to receive(:metrics_enabled).and_return(true)
   end
+
+  let(:metrics_batch_url) { 'https://metrics.example.com/batch/' }
 
   it 'runs on the low queue, with bounded retries and no unique lock' do
     options = described_class.get_sidekiq_options
@@ -133,7 +139,7 @@ RSpec.describe ProductAnalyticsWorker, type: :worker do
     it 'gives every event dropped by an outage the same fingerprint' do
       first = notice_for('notas_lancadas') { stub_request(:post, batch_url).to_return(status: 503, body: 'down') }
       second = notice_for('home_acessada') { stub_request(:post, batch_url).to_return(status: 502, body: 'bad gw') }
-      third = notice_for('modulo_acessado') { stub_request(:post, batch_url).to_timeout }
+      third = notice_for('relatorio_emitido') { stub_request(:post, batch_url).to_timeout }
 
       expect(first.fingerprint).to eq('product_analytics/entrega/indisponivel')
       expect([second.fingerprint, third.fingerprint]).to all(eq(first.fingerprint))
@@ -177,5 +183,90 @@ RSpec.describe ProductAnalyticsWorker, type: :worker do
     described_class.new.perform(event.merge('event' => 'home_acessada'))
 
     expect(request).to have_been_requested.once
+  end
+
+  describe 'with a destination in the arguments' do
+    it 'posts the same body to the batch endpoint of that destination, with its own key' do
+      metrics = stub_request(:post, metrics_batch_url)
+                .with(body: { api_key: 'metrics_test', batch: [event] }.to_json)
+                .to_return(status: 200)
+
+      described_class.new.perform(event, 'metrics')
+
+      expect(metrics).to have_been_requested.once
+      expect(a_request(:post, batch_url)).not_to have_been_made
+    end
+
+    it 'keeps an outage of one destination apart from the other in Honeybadger' do
+      stub_request(:post, metrics_batch_url).to_return(status: 503)
+
+      expect { described_class.new.perform(event, 'metrics') }.to raise_error(described_class::DeliveryError) { |e|
+        expect(e.message).to start_with('Metrics respondeu 503')
+        expect(e.honeybadger_fingerprint).to eq('product_analytics/entrega/metrics/indisponivel')
+      }
+    end
+
+    it 'points to the host setting of that destination' do
+      allow(secrets).to receive(:metrics_host).and_return('metrics.example.com')
+
+      expect { described_class.new.perform(event, 'metrics') }.to raise_error(described_class::DeliveryError) { |e|
+        expect(e.message).to include('metrics_host')
+      }
+    end
+
+    it 'drops an event the destination does not receive and still sends it to the other' do
+      allow(secrets).to receive(:metrics_disabled_events).and_return(%w[notas_lancadas])
+      posthog = stub_request(:post, batch_url).to_return(status: 200)
+
+      described_class.new.perform(event, 'metrics')
+      described_class.new.perform(event)
+
+      expect(posthog).to have_been_requested.once
+      expect(a_request(:post, metrics_batch_url)).not_to have_been_made
+    end
+
+    # O job da abertura de módulo que estava na fila sem destino é do PostHog, que não a recebe
+    it 'drops an event restricted to another destination' do
+      described_class.new.perform(event.merge('event' => 'modulo_acessado'))
+
+      expect(a_request(:any, //)).not_to have_been_made
+    end
+  end
+
+  describe 'delivery log' do
+    let(:logger) { instance_double(Logger, info: nil, warn: nil) }
+
+    before { allow(Sidekiq).to receive(:logger).and_return(logger) }
+
+    def line(result, destination, code, reason)
+      "ProductAnalytics: entrega resultado=#{result} destino=#{destination} evento=notas_lancadas " \
+        "uuid=#{event['uuid']} codigo=#{code} motivo=#{reason}"
+    end
+
+    it 'logs each delivery with the uuid and the destination, without user data' do
+      stub_request(:post, batch_url).to_return(status: 200, body: '{"status":"Ok"}')
+      stub_request(:post, metrics_batch_url).to_return(status: 200)
+
+      described_class.new.perform(event)
+      described_class.new.perform(event, 'metrics')
+
+      expect(logger).to have_received(:info).with(line('entregue', 'posthog', 200, '-'))
+      expect(logger).to have_received(:info).with(line('entregue', 'metrics', 200, '-'))
+      expect(logger).not_to have_received(:info).with(/#{event['distinct_id']}|turma_id/)
+    end
+
+    it 'logs a refusal, an outage and a drop apart from a delivery' do
+      stub_request(:post, metrics_batch_url).to_return(status: 401).then.to_timeout
+      allow(secrets).to receive(:posthog_disabled_events).and_return(%w[notas_lancadas])
+
+      2.times do
+        expect { described_class.new.perform(event, 'metrics') }.to raise_error(described_class::DeliveryError)
+      end
+      described_class.new.perform(event)
+
+      expect(logger).to have_received(:warn).with(line('falha', 'metrics', 401, 'recusado'))
+      expect(logger).to have_received(:warn).with(line('falha', 'metrics', '-', 'indisponivel'))
+      expect(logger).to have_received(:info).with(line('descartado', 'posthog', '-', 'desligado'))
+    end
   end
 end

@@ -317,6 +317,43 @@ RSpec.describe LessonsBoardsController, type: :controller do
     )
   end
 
+  # O envio de verdade, sem o disparo simulado: o código decide que a abertura de módulo não vai ao
+  # PostHog, sem depender de posthog_disabled_events.
+  context 'when the event goes through the real enqueue' do
+    let(:secrets) { Rails.application.secrets }
+    let(:metrics_api_key) { nil }
+
+    before do
+      Sidekiq::Worker.clear_all
+      allow(ProductAnalytics).to receive(:configured?).and_call_original
+      allow(ProductAnalytics).to receive(:track).and_call_original
+      allow(secrets).to receive_messages(
+        posthog_api_key: 'phc_test', posthog_host: 'https://posthog.example.com',
+        posthog_identity_secret: 'identity-secret', posthog_enabled: 'true', posthog_disabled_events: nil,
+        metrics_api_key: metrics_api_key, metrics_host: 'https://metrics.example.com', metrics_enabled: 'true',
+        metrics_disabled_events: nil
+      )
+    end
+
+    it 'enqueues no job for the opening of a menu item when only PostHog is configured' do
+      get :index, params: { locale: 'pt-BR' }
+
+      expect(response).to have_http_status(:ok)
+      expect(ProductAnalyticsWorker.jobs).to be_empty
+    end
+
+    context 'with Metrics configured' do
+      let(:metrics_api_key) { 'metrics_test' }
+
+      it 'enqueues the opening of a menu item only to Metrics' do
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(ProductAnalyticsWorker.jobs.map { |job| [job['args'].first['event'], job['args'].second] })
+          .to eq([%w[modulo_acessado metrics]])
+      end
+    end
+  end
+
   context 'when product analytics is not configured' do
     let(:product_analytics_configured) { false }
 
