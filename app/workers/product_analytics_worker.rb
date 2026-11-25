@@ -66,14 +66,14 @@ class ProductAnalyticsWorker
 
     # Também o evento desligado depois de enfileirado, ou que o destino não recebe
     unless destination.enabled?(event['event'])
-      log_delivery('descartado', event, destination, reason: 'desligado')
+      log_delivery('descartado', event: event, destination: destination, reason: 'desligado')
       return
     end
 
     response = deliver(event, destination)
     refuse(response, event, destination) unless response.is_a?(Net::HTTPSuccess)
 
-    log_delivery('entregue', event, destination, code: response.code)
+    log_delivery('entregue', event: event, destination: destination, code: response.code)
   end
 
   private
@@ -83,7 +83,7 @@ class ProductAnalyticsWorker
     fail_delivery(
       "#{destination.label} respondeu #{response.code} ao evento #{event['event']}: " \
       "#{excerpt(response.body, destination)}",
-      event, destination,
+      event: event, destination: destination,
       reason: response.is_a?(Net::HTTPServerError) ? 'indisponivel' : 'recusado', code: response.code
     )
   end
@@ -93,7 +93,7 @@ class ProductAnalyticsWorker
   rescue *NETWORK_ERRORS => e
     fail_delivery(
       "#{destination.label} inacessível ao evento #{event['event']}: #{e.class}: #{e.message}",
-      event, destination, reason: 'indisponivel'
+      event: event, destination: destination, reason: 'indisponivel'
     )
   end
 
@@ -117,20 +117,20 @@ class ProductAnalyticsWorker
     URI.parse("#{destination.host}/batch/").tap do |uri|
       unless uri.is_a?(URI::HTTP)
         fail_delivery("#{destination.setting(:host)} precisa começar com http:// ou https://",
-                      event, destination, reason: 'configuracao')
+                      event: event, destination: destination, reason: 'configuracao')
       end
     end
   end
 
-  def fail_delivery(message, event, destination, reason:, code: nil)
-    log_delivery('falha', event, destination, code: code, reason: reason)
+  def fail_delivery(message, event:, destination:, reason:, code: nil)
+    log_delivery('falha', event: event, destination: destination, code: code, reason: reason)
 
     raise DeliveryError.new(message, reason: reason, destination: destination)
   end
 
   # Uma linha por tentativa, com as chaves sempre na mesma ordem e `-` no valor que não se aplica. Sem
   # distinct_id e sem propriedades: dado de usuário não vai para o log.
-  def log_delivery(result, event, destination, code: nil, reason: nil)
+  def log_delivery(result, event:, destination:, code: nil, reason: nil)
     line = "ProductAnalytics: entrega resultado=#{result} destino=#{destination.name} evento=#{event['event']} " \
            "uuid=#{event['uuid']} codigo=#{code || '-'} motivo=#{reason || '-'}"
 

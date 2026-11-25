@@ -340,7 +340,7 @@ RSpec.describe ProductAnalytics, type: :service do
       end
     end
 
-    # O PostHog de hoje: só as chaves posthog_*, e o job sai com o evento como único argumento
+    # Só com as chaves posthog_* o job sai com o evento como único argumento
     it 'enqueues one job with the event as the only argument when only PostHog is configured' do
       track
 
