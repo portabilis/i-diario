@@ -84,6 +84,12 @@ class DisciplineTeachingPlansController < ApplicationController
     authorize @discipline_teaching_plan
 
     if @discipline_teaching_plan.save
+      ProductAnalytics.track(
+        'plano_de_ensino_salvo',
+        acao: 'criado',
+        tipo: 'disciplina',
+        ano: @discipline_teaching_plan.teaching_plan.year
+      )
       respond_with @discipline_teaching_plan, location: discipline_teaching_plans_path
     else
       yearly_term_type_id
@@ -125,6 +131,12 @@ class DisciplineTeachingPlansController < ApplicationController
     authorize @discipline_teaching_plan
 
     if @discipline_teaching_plan.save
+      ProductAnalytics.track(
+        'plano_de_ensino_salvo',
+        acao: 'atualizado',
+        tipo: 'disciplina',
+        ano: @discipline_teaching_plan.teaching_plan.year
+      )
       respond_with @discipline_teaching_plan, location: discipline_teaching_plans_path
     else
       yearly_term_type_id
@@ -199,6 +211,14 @@ class DisciplineTeachingPlansController < ApplicationController
     )
 
     flash[:success] = t('discipline_teaching_plans.do_copy.copying')
+
+    # A cópia roda no worker enfileirado acima: o evento marca o pedido, e a cópia pode falhar depois
+    ProductAnalytics.track(
+      'plano_de_ensino_salvo',
+      acao: 'copiado',
+      tipo: 'disciplina',
+      ano: form[:year].presence&.to_i
+    )
 
     redirect_to :discipline_teaching_plans
   end

@@ -90,6 +90,12 @@ class KnowledgeAreaLessonPlansController < ApplicationController
     authorize @knowledge_area_lesson_plan
 
     if @knowledge_area_lesson_plan.save
+      ProductAnalytics.track(
+        'plano_de_aula_salvo',
+        acao: 'criado',
+        tipo: 'area_conhecimento',
+        turma_id: @knowledge_area_lesson_plan.lesson_plan.classroom_id
+      )
       respond_with @knowledge_area_lesson_plan, location: knowledge_area_lesson_plans_path
     else
       fetch_unities
@@ -137,6 +143,12 @@ class KnowledgeAreaLessonPlansController < ApplicationController
     authorize @knowledge_area_lesson_plan
 
     if @knowledge_area_lesson_plan.save
+      ProductAnalytics.track(
+        'plano_de_aula_salvo',
+        acao: 'atualizado',
+        tipo: 'area_conhecimento',
+        turma_id: @knowledge_area_lesson_plan.lesson_plan.classroom_id
+      )
       respond_with @knowledge_area_lesson_plan, location: knowledge_area_lesson_plans_path
     else
       set_options_by_user
@@ -169,7 +181,14 @@ class KnowledgeAreaLessonPlansController < ApplicationController
       clone_params.merge(teacher: current_teacher, entity_id: current_entity.id)
     )
 
-    flash[:success] = t('.messages.copy_succeed') if @form.clone!
+    return unless @form.clone!
+
+    flash[:success] = t('.messages.copy_succeed')
+    ProductAnalytics.track(
+      'plano_de_aula_salvo',
+      acao: 'copiado',
+      tipo: 'area_conhecimento'
+    )
   end
 
   def teaching_plan_contents

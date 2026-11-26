@@ -86,7 +86,7 @@ RSpec.describe TransferNotesController, type: :controller do
       end
     end
 
-    def request_current_notes(teacher_record)
+    def request_current_notes(teacher_record, step_id = steps.last.id)
       allow(controller).to receive(:require_current_classroom).and_return(true)
       allow(controller).to receive(:require_current_teacher).and_return(true)
       allow(controller).to receive(:current_teacher).and_return(teacher_record)
@@ -97,7 +97,7 @@ RSpec.describe TransferNotesController, type: :controller do
         classroom_id: transfer_note.classroom_id,
         discipline_id: transfer_note.discipline_id,
         student_id: transfer_note.student_id,
-        step_id: steps.last.id,
+        step_id: step_id,
         recorded_at: Date.current,
         format: :json
       }
@@ -134,6 +134,24 @@ RSpec.describe TransferNotesController, type: :controller do
 
         expect(response).to redirect_to(root_path)
         expect(flash[:error]).to eq(I18n.t('pundit.default'))
+      end
+    end
+
+    # Só a checagem da janela de lançamento é substituída: a etapa do cenário tem a janela aberta
+    # na data do exemplo, então o stub é o que faz a validação da nota do dia reprovar
+    context 'when the avaliation date is outside the posting window of the step' do
+      it 'returns unprocessable entity with the validation message and writes nothing' do
+        sign_in(teacher_user(transfer_note.teacher))
+        allow_any_instance_of(PostingDateChecker).to receive(:check).and_return(false)
+
+        expect do
+          request_current_notes(transfer_note.teacher, steps.first.id)
+        end.not_to change(DailyNote, :count)
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(JSON.parse(response.body)['error']).to eq(
+          I18n.t('errors.messages.not_allowed_to_post_in_date')
+        )
       end
     end
   end

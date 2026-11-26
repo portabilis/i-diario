@@ -33,4 +33,27 @@ RSpec.describe CurrentProfile, type: :service do
       expect(current_profile.last_allocation).to eq(newer_link.cache_key)
     end
   end
+
+  describe '#unities' do
+    let(:memory_store) { ActiveSupport::Cache::MemoryStore.new }
+    let(:user) { create(:user) }
+    let(:unity) { create(:unity) }
+    let(:user_role) { create(:user_role, user: user, unity: unity) }
+
+    subject(:current_profile) do
+      described_class.new(user, user_role: user_role, unity: unity)
+    end
+
+    before do
+      Entity.current = build(:entity, id: 10)
+      allow(Rails).to receive(:cache).and_return(memory_store)
+    end
+
+    it 'returns the unity even when the instance holds state that cannot be serialized' do
+      # a instância da escola é compartilhada com a requisição e pode carregar estado que o Marshal não serializa
+      unity.instance_variable_set(:@request_state, Class.new.new)
+
+      expect(current_profile.unities).to eq([unity])
+    end
+  end
 end

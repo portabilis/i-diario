@@ -345,12 +345,32 @@ RSpec.describe DescriptiveExamsController, type: :controller do
         put :update, params: { id: descriptive_exam.id, descriptive_exam: { recorded_at: Date.current }, locale: 'pt-BR' }
         expect(response).to redirect_to(new_descriptive_exam_path)
       end
+
+      it 'tracks the saved descriptive exam' do
+        allow(ProductAnalytics).to receive(:track)
+
+        put :update, params: { id: descriptive_exam.id, descriptive_exam: { recorded_at: Date.current }, locale: 'pt-BR' }
+
+        expect(ProductAnalytics).to have_received(:track).with(
+          'notas_lancadas',
+          tipo: 'descritiva', acao: 'atualizado', turma_id: classroom.id, disciplina_id: discipline.id,
+          etapa: descriptive_exam.reload.step_number
+        )
+      end
     end
 
     context "with invalid params" do
       it "re-renders the edit template" do
         put :update, params: { id: descriptive_exam.id, descriptive_exam: { discipline_id: nil }, locale: 'pt-BR' }
         expect(response).to render_template(:edit)
+      end
+
+      it 'does not track the descriptive exam that was not saved' do
+        allow(ProductAnalytics).to receive(:track)
+
+        put :update, params: { id: descriptive_exam.id, descriptive_exam: { discipline_id: nil }, locale: 'pt-BR' }
+
+        expect(ProductAnalytics).not_to have_received(:track).with('notas_lancadas', any_args)
       end
     end
 

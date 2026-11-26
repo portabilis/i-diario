@@ -59,6 +59,14 @@ class DescriptiveExamsController < ApplicationController
     authorize @descriptive_exam
 
     if @descriptive_exam.save
+      ProductAnalytics.track(
+        'notas_lancadas',
+        tipo: 'descritiva',
+        acao: 'atualizado',
+        turma_id: @descriptive_exam.classroom_id,
+        disciplina_id: @descriptive_exam.discipline_id,
+        etapa: @descriptive_exam.step_number
+      )
       respond_with @descriptive_exam, location: new_descriptive_exam_path
     else
       fetch_students

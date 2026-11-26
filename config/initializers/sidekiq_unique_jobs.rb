@@ -3,6 +3,14 @@
 # Desligado nos testes: o middleware de cliente roda também sob Sidekiq::Testing e exigiria Redis.
 SidekiqUniqueJobs.configure do |config|
   config.enabled = !Rails.env.test?
+  # Sem TTL a trava que não é solta pelo caminho normal (processo morto sem shutdown, job apagado
+  # do Redis por fora da API do Sidekiq) fica no Redis para sempre. O prazo conta do enfileiramento,
+  # somado ao tempo que falta até o horário do job agendado. Sete dias deixam tempo para investigar
+  # uma falha maior antes de a trava expirar e o job voltar a ser aceito.
+  config.lock_ttl = 7.days.to_i
+  # O reaper de travas órfãs roda em um processo só; quando ele morre, o ressurretor o reinicia
+  # de outro, e sem isso ele é no-op.
+  config.reaper_resurrector_enabled = true
 end
 
 Sidekiq.configure_server do |config|

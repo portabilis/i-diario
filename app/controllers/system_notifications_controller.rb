@@ -10,7 +10,7 @@ class SystemNotificationsController < ApplicationController
   def index
     render(
       json: {
-        system_notifications: ActiveModel::ArraySerializer.new(current_user.system_notifications.limit(10).ordered, each_serializer: SystemNotificationSerializer),
+        system_notifications: ActiveModel::ArraySerializer.new(current_user.latest_system_notifications, each_serializer: SystemNotificationSerializer),
         unread_notifications_count: current_user.unread_notifications_count
       }
     )

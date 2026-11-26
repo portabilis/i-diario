@@ -279,6 +279,14 @@ class DailyFrequenciesController < ApplicationController
 
     flash[:success] = t('.daily_frequency_success')
 
+    ProductAnalytics.track(
+      'frequencia_registrada',
+      turma_id: daily_frequency_record.classroom_id,
+      disciplina_id: daily_frequency_record.discipline_id,
+      tipo_frequencia: analytics_frequency_type(daily_frequency_record.discipline_id),
+      data_aula: daily_frequency_record.frequency_date
+    )
+
     warn_students_without_absence_justification(
       students_without_absence_justification,
       daily_frequency_record.classroom_id

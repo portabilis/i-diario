@@ -63,6 +63,12 @@ class ObservationDiaryRecordsController < ApplicationController
     authorize @observation_diary_record
 
     if @observation_diary_record.save
+      ProductAnalytics.track(
+        'diario_de_observacao_salvo',
+        acao: 'criado',
+        turma_id: @observation_diary_record.classroom_id,
+        disciplina_id: @observation_diary_record.discipline_id
+      )
       respond_with @observation_diary_record, location: observation_diary_records_path
     else
       begin
@@ -93,6 +99,12 @@ class ObservationDiaryRecordsController < ApplicationController
     @observation_diary_record.assign_attributes(resource_params.to_unsafe_h)
 
     if @observation_diary_record.save
+      ProductAnalytics.track(
+        'diario_de_observacao_salvo',
+        acao: 'atualizado',
+        turma_id: @observation_diary_record.classroom_id,
+        disciplina_id: @observation_diary_record.discipline_id
+      )
       respond_with @observation_diary_record, location: observation_diary_records_path
     else
       has_discipline_error = @observation_diary_record.errors[:discipline_id].present?

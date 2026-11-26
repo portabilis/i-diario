@@ -67,6 +67,13 @@ class AvaliationRecoveryLowestNotesController < ApplicationController
     authorize @lowest_note_recovery
 
     if @lowest_note_recovery.save
+      ProductAnalytics.track(
+        'recuperacao_lancada',
+        tipo: 'menor_nota',
+        acao: 'criado',
+        turma_id: @lowest_note_recovery.classroom_id,
+        disciplina_id: @lowest_note_recovery.discipline_id
+      )
       respond_with @lowest_note_recovery, location: avaliation_recovery_lowest_notes_path
     else
       set_options_by_user
@@ -106,6 +113,13 @@ class AvaliationRecoveryLowestNotesController < ApplicationController
     authorize @lowest_note_recovery
 
     if @lowest_note_recovery.save
+      ProductAnalytics.track(
+        'recuperacao_lancada',
+        tipo: 'menor_nota',
+        acao: 'atualizado',
+        turma_id: @lowest_note_recovery.classroom_id,
+        disciplina_id: @lowest_note_recovery.discipline_id
+      )
       respond_with @lowest_note_recovery, location: avaliation_recovery_lowest_notes_path
     else
       set_options_by_user
@@ -114,6 +128,16 @@ class AvaliationRecoveryLowestNotesController < ApplicationController
 
       render :edit
     end
+  end
+
+  def history
+    # O template compartilhado de histórico lê o registro de uma variável de instância com o nome
+    # do controller, e não de @lowest_note_recovery como o resto desta tela.
+    @avaliation_recovery_lowest_note = AvaliationRecoveryLowestNote.find(params[:id])
+
+    authorize @avaliation_recovery_lowest_note
+
+    respond_with @avaliation_recovery_lowest_note
   end
 
   def destroy

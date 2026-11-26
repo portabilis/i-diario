@@ -377,4 +377,109 @@ RSpec.describe AvaliationRecoveryDiaryRecordsController, type: :controller do
       expect(avaliations).not_to include(grouper_avaliation)
     end
   end
+
+  describe '#number_of_decimal_places' do
+    subject(:precision) { controller.send(:number_of_decimal_places) }
+
+    let(:avaliation_test_setting) { instance_double(TestSetting, number_of_decimal_places: 2) }
+    let(:avaliation) { instance_double(Avaliation, test_setting: avaliation_test_setting) }
+    let(:record) { instance_double(AvaliationRecoveryDiaryRecord, avaliation: avaliation) }
+
+    before do
+      controller.instance_variable_set(:@avaliation_recovery_diary_record, record)
+      allow(controller).to receive(:current_test_setting).and_return(profile_test_setting)
+    end
+
+    context 'when only the avaliation has a test setting' do
+      let(:profile_test_setting) { nil }
+
+      it { is_expected.to eq(2) }
+    end
+
+    context 'when the record has no avaliation' do
+      let(:avaliation) { nil }
+      let(:profile_test_setting) { instance_double(TestSetting, number_of_decimal_places: 1) }
+
+      it { is_expected.to eq(1) }
+    end
+
+    context 'when neither the avaliation nor the profile classroom has a test setting' do
+      let(:avaliation) { instance_double(Avaliation, test_setting: nil) }
+      let(:profile_test_setting) { nil }
+
+      it { is_expected.to be_nil }
+    end
+  end
+
+  describe '#edit' do
+    let(:entity) { Entity.find_by(domain: 'test.host') }
+
+    around do |example|
+      entity.using_connection { example.run }
+    end
+
+    let(:profile_classroom) { create(:classroom, :with_classroom_semester_steps) }
+    let(:profile_discipline) { create(:discipline) }
+    let(:teacher) { create(:teacher) }
+    let(:current_user) do
+      create(:user, :with_user_role_administrator, current_classroom_id: profile_classroom.id)
+    end
+
+    let(:record_classroom) do
+      create(
+        :classroom,
+        :score_type_numeric_and_concept_create_rule,
+        :with_classroom_semester_steps
+      )
+    end
+    let(:avaliation_test_setting) do
+      create(:test_setting, year: 2001, number_of_decimal_places: 1)
+    end
+    let(:avaliation) do
+      create(
+        :avaliation,
+        :with_teacher_discipline_classroom,
+        teacher: teacher,
+        classroom: record_classroom,
+        test_setting: avaliation_test_setting
+      )
+    end
+    let(:recovery_diary_record) do
+      create(
+        :recovery_diary_record,
+        :with_teacher_discipline_classroom,
+        :with_students,
+        classroom: record_classroom,
+        discipline: avaliation.discipline,
+        teacher: teacher,
+        recorded_at: avaliation.test_date
+      )
+    end
+    let(:avaliation_recovery_diary_record) do
+      create(
+        :avaliation_recovery_diary_record,
+        avaliation: avaliation,
+        recovery_diary_record: recovery_diary_record
+      )
+    end
+
+    before do
+      sign_in(current_user)
+      allow(controller).to receive(:authorize).and_return(true)
+      allow(controller).to receive(:current_user_classroom).and_return(profile_classroom)
+      allow(controller).to receive(:current_user_discipline).and_return(profile_discipline)
+      allow(controller).to receive(:current_teacher).and_return(teacher)
+      allow(controller).to receive(:current_unity).and_return(profile_classroom.unity)
+      allow(controller).to receive(:current_test_setting).and_return(nil)
+
+      create(:daily_note, avaliation: avaliation)
+    end
+
+    it 'uses the decimal places of the avaliation when the profile classroom has no test setting' do
+      get :edit, params: { id: avaliation_recovery_diary_record.id, locale: 'pt-BR' }
+
+      expect(response).to have_http_status(:ok)
+      expect(assigns(:number_of_decimal_places)).to eq(1)
+    end
+  end
 end
