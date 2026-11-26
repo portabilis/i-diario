@@ -123,6 +123,26 @@ Oráculo: a célula da coluna Disciplina do cabeçalho do parecer (`Escola`, `Tu
 - Seletores: a primeira `table` da página, a linha de valores depois do cabeçalho
 - Asserção: a célula não está vazia
 
+#### CT-09: a edição de um lançamento abre o campo com a disciplina do registro
+
+- **Dado que** existe avaliação numérica lançada na turma e na disciplina do perfil
+- **Quando** acessa a listagem de Avaliações numéricas e abre a edição da primeira linha
+- **Então** o campo Disciplina fica travado na disciplina do lançamento, com o nome dela no rótulo, e a
+  lista de opções tem só ela
+
+Oráculo: o `data-elements` e o `value` do campo `#avaliation_discipline_id` na edição, comparados com a
+célula da coluna Disciplina da linha de onde se partiu, mais o rótulo de `#s2id_<id> .select2-chosen` e o
+atributo `readonly` do campo.
+A lista da edição vem da disciplina do próprio lançamento, pelo caminho do registro salvo do
+`Select2DisciplineInput`, que rotula pela `description` da disciplina.
+
+**Detalhes Técnicos:**
+- URL: a edição linkada em cada linha de `/avaliacoes`
+- Seletores: `a.btn-success` dentro de `#resources-tbody tr`, `form.smart-form`, `#avaliation_discipline_id`
+- Espera: `toBeVisible({ timeout: 30000 })` em `form.smart-form`
+- Asserção: exatamente uma opção além da sentinela, com `text` igual à célula da coluna Disciplina da
+  listagem; `value` igual ao id da opção; rótulo do select2 igual ao `text`; `readonly` presente
+
 ### Área do conhecimento agrupada (não verificável nesta base)
 
 #### CT-05: o professor na agrupadora abre o formulário sem disciplina escolhida e com as reais da área
@@ -179,10 +199,10 @@ A consulta e a edição do parecer, que usam a mesma estrutura de disciplina, fi
 - Critérios cobertos: 4 de 4 (a lista das telas de nota numérica com as disciplinas reais, a do parecer por
   disciplina, o filtro padrão pela agrupadora listando a área inteira, e nada mudando fora de área agrupada).
 - Critérios com cenário automatizado na base do run: 1 de 4 (o "nada muda fora de área agrupada", nos
-  CT-01 a CT-04).
+  CT-01 a CT-04 e no CT-09).
 - Critérios sem cenário executável aqui: 3 de 4 (os CT-05, CT-06 e CT-07 dependem de uma área agrupada e de
   um perfil na agrupadora, e o CT-08 de uma regra de avaliação que a base não tem).
-- Cenários não verificáveis na base do run: 4 de 8 (CT-05, CT-06, CT-07 e CT-08).
+- Cenários não verificáveis na base do run: 4 de 9 (CT-05, CT-06, CT-07 e CT-08).
 
 | Achado | Decisão | Evidência |
 |---|---|---|
@@ -192,6 +212,7 @@ A consulta e a edição do parecer, que usam a mesma estrutura de disciplina, fi
 | A turma do perfil não tem regra de avaliação que permita lançamento descritivo | O formulário do parecer (CT-08) não abre para esta sessão, e o par da tela sai pela consulta e pela edição de um lançamento existente (CT-04) | `/avaliacoes-descritivas/novo` redireciona para `/` com o aviso da regra de avaliação |
 | A consulta e a edição do parecer dependem de um lançamento de outra turma | O CT-04 usa `/avaliacoes-descritivas/44`, o parecer da 5º Ano 1 - M em Ciências da base demo, como em `spec/e2e/historico-avaliacao-descritiva.spec.js` | id 44 na base do run |
 | Duas listagens da cadeia têm lançamento na turma do perfil, e sete abrem vazias | O CT-03 compara as linhas só nas duas com lançamento; nas demais o CT-01 confere o filtro, que é o que a tela mostra | `#page_entries_info` com 5 e 4 registros nas duas primeiras e zero nas outras sete |
+| Só a listagem de Avaliações numéricas tem lançamento com tela de edição | O CT-09 abre a edição pela primeira linha dessa listagem; as outras telas da cadeia não têm lançamento na turma do perfil para editar, e nelas a edição não é navegada | `#resources-tbody tr a.btn-success` presente em `/avaliacoes` e ausente nas outras sete listagens |
 
 ## Fora de escopo (não automatizado)
 

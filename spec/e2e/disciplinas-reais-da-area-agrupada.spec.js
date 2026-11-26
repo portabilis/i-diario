@@ -13,9 +13,10 @@ const { test, expect } = require('@playwright/test');
 // sempre o mesmo, e os cenários da área agrupada ficam em `test.fixme`.
 //
 // O que este arquivo prende: as nove listagens e as nove telas de cadastro abrem com a disciplina do
-// perfil, a lista de opções chega do servidor com o rótulo da disciplina e a coluna Disciplina das
-// listagens mostra o nome da disciplina. A prova do caso da área agrupada é o spec de controller de
-// cada tela, com registro real de agrupadora e de descritora.
+// perfil, a lista de opções chega do servidor com o rótulo da disciplina, a coluna Disciplina das
+// listagens mostra o nome da disciplina e a edição de um lançamento monta o campo pelo registro. A
+// prova do caso da área agrupada é o spec de controller de cada tela, com registro real de agrupadora
+// e de descritora.
 //
 // Roteiro: docs/e2e/disciplinas-reais-da-area-agrupada-roteiro.md
 
@@ -261,6 +262,33 @@ test.describe('CT-04: a consulta e a edição do parecer descritivo mostram o no
     const disciplina = await celulaDoParecerDescritivo(page, 'Disciplina');
 
     expect(disciplina, 'a edição do parecer precisa mostrar o nome da disciplina').not.toBe('');
+  });
+});
+
+test.describe('CT-09: a edição de um lançamento abre o campo com a disciplina do registro', () => {
+  test('o campo fica travado na disciplina do lançamento, com o nome dela', async ({ page }) => {
+    await abrirListagem(page, LISTAGENS[0].url);
+
+    const indice = await indiceDaColuna(page, 'table#resources', 'Disciplina');
+    const [disciplinaDaLinha] = await celulasDaColuna(page, indice);
+
+    await page.locator('#resources-tbody tr').first().locator('a.btn-success').click();
+
+    const campo = page.locator('#avaliation_discipline_id');
+
+    await expect(page.locator('form.smart-form')).toBeVisible({ timeout: 30000 });
+
+    // A lista do campo na edição vem da disciplina do próprio lançamento, e não das disciplinas da
+    // turma: é por ela que o rótulo do select2 sai do nome da disciplina, e não do nome da área.
+    const opcoes = disciplinaEscolhida(await opcoesDoCampo(page, '#avaliation_discipline_id'));
+
+    expect(opcoes, 'a edição precisa oferecer a disciplina do lançamento').toHaveLength(1);
+    expect(opcoes[0].text, 'a opção precisa ter o nome da disciplina do lançamento').toBe(disciplinaDaLinha);
+    expect(await valorDoCampo(page, '#avaliation_discipline_id'), 'o campo abre na disciplina do lançamento').toBe(
+      String(opcoes[0].id)
+    );
+    expect(await rotuloDoSelect2(page, '#avaliation_discipline_id'), 'o rótulo do campo').toBe(disciplinaDaLinha);
+    expect(await campo.getAttribute('readonly'), 'o administrador lança na disciplina do perfil').not.toBeNull();
   });
 });
 
