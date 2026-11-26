@@ -58,6 +58,17 @@ RSpec.describe PositionedLayout::CellLayout, type: :service do
   end
 
   describe '#new_page' do
+    it 'is required before drawing' do
+      unopened = described_class.new(margin: 10)
+
+      expect { unopened.add_rect(x: 0, y: 0, width: 10, height: 10) }
+        .to raise_error(described_class::NoPageError)
+      expect { unopened.add_text(x: 0, baseline: 20, width: 100, lines: ['a'], size: 10) }
+        .to raise_error(described_class::NoPageError)
+      expect { unopened.add_image(x: 0, y: 0, width: 10, height: 10) }
+        .to raise_error(described_class::NoPageError)
+    end
+
     it 'keeps the pages in the order they are opened' do
       second = layout.new_page
 
