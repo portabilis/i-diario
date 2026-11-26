@@ -20,6 +20,12 @@ class Select2DisciplineInput < Select2Input
       return super
     end
 
+    if record_discipline_choice?
+      options[:elements] = DisciplineDecorator.data_for_select2([options[:record].discipline])
+
+      return super
+    end
+
     disciplines =
       if options[:record]&.persisted? && options[:record]&.discipline
         Discipline.where(id: options[:record].discipline.id)
@@ -49,6 +55,16 @@ class Select2DisciplineInput < Select2Input
     return false if options[:record]&.persisted?
 
     options[:user].current_discipline&.grouper?
+  end
+
+  # Com without_grouper o registro salvo mostra o nome da disciplina em que foi lançado; o ramo
+  # padrão rotula por Discipline#to_s, que devolve o nome da área para toda disciplina de área que
+  # agrupa descritores
+  def record_discipline_choice?
+    return false unless options[:without_grouper]
+    return false unless options[:record]&.persisted?
+
+    options[:record].discipline.present?
   end
 
   def grouper_area_disciplines(user)

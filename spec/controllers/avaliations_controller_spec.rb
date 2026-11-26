@@ -570,6 +570,32 @@ RSpec.describe AvaliationsController, type: :controller do
         expect(assigns(:avaliations)).to contain_exactly(real_avaliation)
       end
     end
+
+    # O administrador recebe o campo de disciplina travado no registro salvo, e o rotulo precisa ser
+    # o nome da disciplina em que o lancamento foi gravado, nao o nome da area
+    describe '#edit as an admin' do
+      render_views
+
+      # Os pacotes do webpack nao sao compilados no ambiente de teste: sem o stub a renderizacao
+      # estoura e o tratamento generico de erro assume antes de o formulario chegar a resposta.
+      before do
+        allow(controller).to receive(:current_user).and_return(grouped_user)
+        allow(grouped_user).to receive(:current_role_is_admin_or_employee?).and_return(true)
+        allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+        allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+      end
+
+      it 'labels the discipline field with the name of the discipline of the record' do
+        get :edit, params: { locale: 'pt-BR', id: real_avaliation.id }
+
+        input = Nokogiri::HTML(response.body).at_css('input[name="avaliation[discipline_id]"]')
+        elements = JSON.parse(input['data-elements'])
+                       .reject { |element| element['id'] == Select2Input::EMPTY_ELEMENT_ID }
+
+        expect(input['value']).to eq(real_discipline.id.to_s)
+        expect(elements.map { |element| element['text'] }).to eq([real_discipline.description])
+      end
+    end
   end
 
   # Salvar a edicao com a Serie vazia precisa devolver o formulario com a mensagem do campo, e nao

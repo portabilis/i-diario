@@ -42,7 +42,7 @@ RSpec.describe Select2DisciplineInput, type: :view do
   end
 
   def rendered_input(**options)
-    builder = SimpleForm::FormBuilder.new(:avaliation, Avaliation.new, view, {})
+    builder = SimpleForm::FormBuilder.new(:avaliation, options[:record] || Avaliation.new, view, {})
 
     Nokogiri::HTML(
       builder.input(:discipline_id, as: :select2_discipline, user: user, **options)
@@ -70,5 +70,25 @@ RSpec.describe Select2DisciplineInput, type: :view do
 
     expect(selected_elements(input).map { |element| element['id'] }).to eq([grouper_discipline.id])
     expect(input['readonly']).to eq('readonly')
+  end
+
+  context 'with a record saved on a real discipline of the area' do
+    let(:record) do
+      build_stubbed(:avaliation,
+                    classroom: classroom, discipline: real_discipline, teacher_id: teacher.id)
+    end
+
+    it 'labels the field with the name of the discipline of the record' do
+      input = rendered_input(record: record, without_grouper: true)
+
+      expect(selected_elements(input).map { |element| element['text'] }).to eq([real_discipline.description])
+    end
+
+    it 'keeps the field locked on the discipline of the record' do
+      input = rendered_input(record: record, without_grouper: true)
+
+      expect(input['readonly']).to eq('readonly')
+      expect(input['value']).to eq(real_discipline.id.to_s)
+    end
   end
 end
