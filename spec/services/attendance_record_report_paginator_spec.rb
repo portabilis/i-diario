@@ -121,6 +121,10 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
 
   context 'when the teacher or the classroom name breaks in the report header' do
     let(:rows) { [block(Array.new(40) { social_name_row })] }
+    # Escola de nome largo: a coluna da entidade fica no máximo e o professor na largura-base
+    let(:report_header_texts) do
+      ['Prefeitura Municipal', 'Secretaria Municipal de Educação', 'ESCOLA MUNICIPAL DE ENSINO FUNDAMENTAL PROFESSORA ANA MARIA']
+    end
 
     it 'reserves one extra line when the teacher name takes two lines' do
       # 34 caracteres a 10pt passam dos 193,5pt úteis da célula de 200pt
@@ -135,6 +139,16 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
       report_header_values[:teacher] = 'ALESSANDRA MENEZES BASTOS DA SILVA'
 
       expect(rows_by_page(rows)).to eq([17, 21, 2])
+    end
+
+    context 'with a short school name' do
+      let(:report_header_texts) { ['Prefeitura Municipal', 'Secretaria Municipal de Educação', 'Escola Municipal'] }
+
+      it 'keeps the teacher name in one line in the wider teacher column' do
+        report_header_values[:teacher] = 'ALESSANDRA MENEZES BASTOS DA SILVA'
+
+        expect(rows_by_page(rows)).to eq([18, 21, 1])
+      end
     end
 
     it 'keeps the rows of the first page when the names fit in one line' do
