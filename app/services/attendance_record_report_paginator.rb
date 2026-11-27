@@ -61,8 +61,8 @@ class AttendanceRecordReportPaginator
   NAME_CELL_HORIZONTAL_SPACING = 3.15
 
   # `report_header_texts` são as linhas da célula ao lado do brasão (entidade, órgão e escola), cada uma
-  # começando numa linha nova. `report_header_values` traz `classroom`, `discipline` e `teacher`, os
-  # textos das células de valor do cabeçalho.
+  # começando numa linha nova. `report_header_values` traz `classroom_description`, `year`, `period`,
+  # `discipline` e `teacher_name`, os textos das células de valor do cabeçalho.
   def initialize(display_header_on_all_pages:, show_percentage:, second_teacher_signature:, dependence_note:,
                  extra_school_events_band:, report_header_texts:, report_header_values: {})
     @display_header_on_all_pages = display_header_on_all_pages
@@ -157,9 +157,9 @@ class AttendanceRecordReportPaginator
 
   # Altura que as linhas de turma e de disciplina/professor ganham quando o nome não cabe em uma linha.
   def report_header_values_extra_height
-    classroom_lines = value_lines(:classroom, header_layout.classroom_width)
+    classroom_lines = value_lines(:classroom_description, header_layout.classroom_width)
     discipline_lines = [value_lines(:discipline, header_layout.discipline_width),
-                        value_lines(:teacher, header_layout.teacher_width)].max
+                        value_lines(:teacher_name, header_layout.teacher_width)].max
 
     ((classroom_lines - 1) + (discipline_lines - 1)) * REPORT_HEADER_VALUE_LINE_HEIGHT
   end
@@ -179,8 +179,9 @@ class AttendanceRecordReportPaginator
   def header_layout
     @header_layout ||= AttendanceRecordReportHeaderLayout.new(
       entity_texts: @report_header_texts,
-      classroom: @report_header_values[:classroom],
-      teacher: @report_header_values[:teacher]
+      classroom: @report_header_values[:classroom_description], year: @report_header_values[:year],
+      period: @report_header_values[:period], discipline: @report_header_values[:discipline],
+      teacher: @report_header_values[:teacher_name]
     )
   end
 

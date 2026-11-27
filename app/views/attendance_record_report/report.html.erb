@@ -126,7 +126,7 @@
 
   /* Turma, disciplina e professor quebram por largura e a linha cresce com o nome: uma linha
      cabe nos 14pt, e cada linha a mais soma 11pt. O `AttendanceRecordReportPaginator` desconta esse
-     crescimento com as larguras das colunas abaixo (`REPORT_HEADER_*_CELL_WIDTH`). */
+     crescimento com as larguras das colunas (`AttendanceRecordReportHeaderLayout`). */
   .report-header .value {
     font-size: 10pt;
     line-height: 11pt;
@@ -137,11 +137,6 @@
     overflow-wrap: break-word;
   }
 
-  col.logo-column { width: 70pt; }
-  col.entity-column { width: <%= header[:entity_column_width] %>pt; }
-  col.classroom-column { width: <%= header[:classroom_column_width] %>pt; }
-  col.year-column { width: 100pt; }
-  col.period-column { width: <%= header[:teacher_column_width] %>pt; }
 
   /* Grid de frequências */
   .grid {
@@ -254,12 +249,7 @@
           é destinado à impressão e o texto continua selecionável e pesquisável. %>
       <table class="report-header" aria-hidden="true">
         <colgroup>
-          <col class="logo-column">
-          <col class="entity-column">
-          <col class="classroom-column">
-          <col class="classroom-column">
-          <col class="year-column">
-          <col class="period-column">
+          <% header[:column_widths].each do |width| %><col style="width: <%= width %>pt"><% end %>
         </colgroup>
         <tr class="title-row">
           <td class="title" colspan="6">Registro de frequência</td>
