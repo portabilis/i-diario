@@ -9,11 +9,16 @@ $(function () {
   var $recorded_at = $('#complementary_exam_recorded_at');
   var with_recovery_note_in_step = false;
   var save_button = document.getElementById('exam-save');
+  var settings_request_id = 0;
 
+  // A troca de turma recarrega disciplina e etapa, e cada uma dispara a busca: só a resposta da
+  // última busca vale, porque a anterior pode ter saído com a etapa da turma antiga.
   function fetchSettings() {
     var classroom_id = $classroom.val();
     var discipline_id = $discipline.val();
     var step_id = $step.select2('val');
+    var request_id = ++settings_request_id;
+    var isCurrentRequest = function () { return request_id === settings_request_id; };
 
     $setting.select2('val', '');
     $setting.select2({ data: [] });
@@ -26,8 +31,8 @@ $(function () {
       };
 
       $.getJSON(Routes.settings_complementary_exams_pt_br_path(), parameters)
-        .success(handleFetchSettingsSuccess)
-        .fail(handleFetchSettingsError);
+        .success(function (data) { if (isCurrentRequest()) handleFetchSettingsSuccess(data); })
+        .fail(function () { if (isCurrentRequest()) handleFetchSettingsError(); });
     }
   };
 
@@ -296,6 +301,10 @@ $(function () {
     }
   });
 
+  $discipline.on('change', function () {
+    fetchSettings();
+  });
+
   $step.on('change', function () {
     fetchSettings();
   });
@@ -317,7 +326,7 @@ $(function () {
 
   function fetchDisciplines(classroom_id) {
     $.ajax({
-      url: Routes.disciplines_pt_br_path({ classroom_id: classroom_id, format: 'json' }),
+      url: Routes.disciplines_pt_br_path({ classroom_id: classroom_id, without_grouper: true, format: 'json' }),
       success: handleFetchDisciplinesSuccess,
       error: handleFetchDisciplinesError
     });

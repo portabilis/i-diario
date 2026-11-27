@@ -1,4 +1,5 @@
 require 'rails_helper'
+require_relative 'support/teacher_profile_on_grouper'
 
 RSpec.describe DescriptiveExamsController, type: :controller do
   let(:entity) { Entity.find_by(domain: 'test.host') }
@@ -492,4 +493,29 @@ RSpec.describe DescriptiveExamsController, type: :controller do
     end
   end
 
+  # Numa área do conhecimento que agrupa descritores, o professor tem o perfil na agrupadora e só
+  # lança o parecer na disciplina real da área: a agrupadora some do formulário e não vem escolhida.
+  describe 'when the teacher profile is on the grouper of a knowledge area that groups descriptors' do
+    include_context 'teacher profile on a knowledge area grouper'
+
+    let(:exam_rule) { create(:exam_rule, opinion_type: OpinionTypes::BY_STEP_AND_DISCIPLINE) }
+    let(:grouped_classroom) do
+      create(:classroom, :score_type_numeric_and_concept, :with_classroom_semester_steps, exam_rule: exam_rule)
+    end
+
+    describe '#new' do
+      it 'lists the real disciplines of the area and not the grouper' do
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(assigns(:disciplines)).to include(real_discipline)
+        expect(assigns(:disciplines)).not_to include(grouper_discipline)
+      end
+
+      it 'leaves the discipline of the new descriptive exam empty' do
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(assigns(:descriptive_exam).discipline_id).to be_nil
+      end
+    end
+  end
 end

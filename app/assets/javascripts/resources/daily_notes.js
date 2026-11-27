@@ -71,7 +71,8 @@ $(function () {
 
   $('#daily_note_classroom_id').on('change', function (e) {
     var params = {
-      classroom_id: e.val
+      classroom_id: e.val,
+      without_grouper: true
     };
 
     window.disciplines = [];

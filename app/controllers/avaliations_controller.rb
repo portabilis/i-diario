@@ -1,4 +1,6 @@
 class AvaliationsController < ApplicationController
+  include GrouperAreaDisciplines
+
   has_scope :page, default: 1, only: [:index]
   has_scope :per, default: 10, only: [:index]
 
@@ -36,7 +38,7 @@ class AvaliationsController < ApplicationController
     @avaliation = resource
     @avaliation.school_calendar = current_school_calendar
     @avaliation.classroom = current_user_classroom
-    @avaliation.discipline = current_user_discipline
+    @avaliation.discipline = current_user_posting_discipline
     @avaliation.test_date = Time.zone.today
     @avaliation.should_create_recovery = @allow_automatic_avaliation_recovery
 
@@ -63,7 +65,7 @@ class AvaliationsController < ApplicationController
   def set_avaliation_multiple_creator_by_user
     @avaliation_multiple_creator_form = AvaliationMultipleCreatorForm.new.localized
     @avaliation_multiple_creator_form.school_calendar_id = current_school_calendar.id
-    @avaliation_multiple_creator_form.discipline_id = current_user_discipline.id
+    @avaliation_multiple_creator_form.discipline_id = current_user_posting_discipline&.id
     @avaliation_multiple_creator_form.unity_id = current_unity.id
     @avaliation_multiple_creator_form.load_avaliations!(current_teacher.id, current_school_calendar.year)
 
@@ -338,18 +340,19 @@ class AvaliationsController < ApplicationController
 
   def fetch_avaliations_by_user
     current_unity_id = current_unity.id if current_unity
-    @avaliations = apply_scopes(Avaliation
-      .includes(:classroom, :discipline, :test_setting_test, :school_calendar)
-      .by_unity_id(current_unity_id)
-      .teacher_avaliations(
-        current_teacher.id,
-        @classrooms.map(&:id),
-        @disciplines.map(&:id)
-      )
-      .order_by_classroom
-      .ordered
-      .distinct
-    )
+    avaliations = Avaliation
+                  .includes(:classroom, :discipline, :test_setting_test, :school_calendar)
+                  .by_unity_id(current_unity_id)
+                  .teacher_avaliations(
+                    current_teacher.id,
+                    @classrooms.map(&:id),
+                    @disciplines.map(&:id)
+                  )
+                  .order_by_classroom
+                  .ordered
+                  .distinct
+
+    @avaliations = apply_scopes(avaliations, filter_params_expanding_grouper)
 
     @steps = SchoolCalendarDecorator.current_steps_for_select2_by_classrooms(
       current_school_calendar,
@@ -365,7 +368,7 @@ class AvaliationsController < ApplicationController
                                                                           ScoreTypes::NUMERIC,
                                                                           ScoreTypes::NUMERIC_AND_CONCEPT
                                                                         ])
-    @disciplines = @fetch_linked_by_teacher[:disciplines].by_score_type(ScoreTypes::NUMERIC).not_descriptor
+    @disciplines = @fetch_linked_by_teacher[:disciplines].by_score_type(ScoreTypes::NUMERIC)
     @classroom_grades = @fetch_linked_by_teacher[:classroom_grades]
     @grades = @classroom_grades.map(&:grade).uniq
   end
@@ -415,12 +418,13 @@ class AvaliationsController < ApplicationController
     if current_user.current_role_is_admin_or_employee?
       return @disciplines ||= Discipline.by_unity_id(current_unity.id, current_school_year)
                                         .by_teacher_id(current_teacher.id, current_school_year)
+                                        .not_grouper
                                         .ordered
 
     end
 
     fetch_linked_by_teacher
-    @disciplines
+    @disciplines = @disciplines.not_grouper
   end
 
   def classrooms_for_multiple_classrooms
@@ -585,7 +589,7 @@ class AvaliationsController < ApplicationController
 
     classroom_id = (@avaliation.classroom || current_user_classroom).id
 
-    @disciplines = @disciplines.by_classroom_id(classroom_id).not_descriptor
+    @disciplines = @disciplines.by_classroom_id(classroom_id).not_grouper
     @grades = @classroom_grades.by_classroom_id(classroom_id).map(&:grade).uniq
   end
 
@@ -600,7 +604,7 @@ class AvaliationsController < ApplicationController
     return fetch_linked_by_teacher unless current_user.current_role_is_admin_or_employee?
 
     @classrooms = [current_user_classroom]
-    @disciplines = [current_user_discipline]
+    @disciplines = current_user_disciplines_expanding_grouper
   end
 
   def set_filters

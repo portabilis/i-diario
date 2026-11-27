@@ -1,11 +1,9 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
+require_relative 'support/teacher_profile_on_grouper'
 
 RSpec.describe DisciplinesController, type: :controller do
-  # A resposta da action vem do index.json.jbuilder
-  render_views
-
   let(:entity) { Entity.find_by(domain: 'test.host') }
   let(:user) { create(:user, :with_user_role_administrator) }
   let(:unity) { user.user_roles.first.unity }
@@ -20,14 +18,6 @@ RSpec.describe DisciplinesController, type: :controller do
     entity.using_connection { example.run }
   end
 
-  before do
-    create(:classrooms_grade, classroom: classroom)
-
-    sign_in(user)
-    request.env['REQUEST_PATH'] = ''
-    allow(controller).to receive(:current_teacher).and_return(teacher)
-  end
-
   def conceptual_disciplines_params(student_id)
     {
       locale: 'pt-BR',
@@ -39,6 +29,17 @@ RSpec.describe DisciplinesController, type: :controller do
   end
 
   describe 'GET #index' do
+    # A resposta da action vem do index.json.jbuilder
+    render_views
+
+    before do
+      create(:classrooms_grade, classroom: classroom)
+
+      sign_in(user)
+      request.env['REQUEST_PATH'] = ''
+      allow(controller).to receive(:current_teacher).and_return(teacher)
+    end
+
     context 'when the conceptual exam asks the disciplines of a student without grade in the classroom' do
       # O aluno não tem enturmação que alcance uma série da turma: sem a série não há
       # matriz para filtrar as disciplinas
@@ -71,6 +72,40 @@ RSpec.describe DisciplinesController, type: :controller do
         expect(response).to have_http_status(:ok)
         expect(JSON.parse(response.body).map { |row| row['id'] }).to eq([discipline.id])
       end
+    end
+  end
+
+  describe 'GET #index without the grouper' do
+    include_context 'teacher profile on a knowledge area grouper'
+
+    it 'lists the real disciplines of the area when without_grouper is given' do
+      get :index, params: {
+        locale: 'pt-BR', classroom_id: grouped_classroom.id, without_grouper: true, format: :json
+      }
+
+      expect(assigns(:disciplines)).to include(real_discipline)
+      expect(assigns(:disciplines)).not_to include(grouper_discipline)
+    end
+
+    it 'keeps the grouper in place of the real disciplines without the parameter' do
+      get :index, params: { locale: 'pt-BR', classroom_id: grouped_classroom.id, format: :json }
+
+      expect(assigns(:disciplines)).to include(grouper_discipline)
+      expect(assigns(:disciplines)).not_to include(real_discipline)
+    end
+  end
+
+  describe 'GET #by_classroom' do
+    include_context 'teacher profile on a knowledge area grouper'
+
+    it 'returns the real disciplines of the area when without_grouper is given' do
+      get :by_classroom, params: {
+        locale: 'pt-BR', classroom_id: grouped_classroom.id, without_grouper: true, format: :json
+      }
+
+      disciplines = JSON.parse(response.body)['disciplines']
+
+      expect(disciplines.map { |discipline| discipline['table']['name'] }).to eq([real_discipline.description])
     end
   end
 end

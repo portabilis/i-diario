@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
+require_relative 'support/teacher_profile_on_grouper'
 
 RSpec.describe AvaliationsController, type: :controller do
   let(:entity) { Entity.find_by(domain: 'test.host') }
@@ -529,6 +530,83 @@ RSpec.describe AvaliationsController, type: :controller do
 
         expect(response).to render_template(:new)
         expect(assigns(:avaliation).errors[:classroom]).to be_present
+      end
+    end
+  end
+
+  # Numa área do conhecimento que agrupa descritores, o professor tem o perfil na agrupadora e só
+  # lança na disciplina real da área: a agrupadora some do formulário e o filtro padrão, que
+  # continua na agrupadora, lista a área inteira.
+  describe 'when the teacher profile is on the grouper of a knowledge area that groups descriptors' do
+    include_context 'teacher profile on a knowledge area grouper'
+
+    let!(:grouper_avaliation) do
+      create(:avaliation, discipline: grouper_discipline, classroom: grouped_classroom,
+                          teacher_id: grouped_teacher.id)
+    end
+
+    let!(:real_avaliation) do
+      create(:avaliation, discipline: real_discipline, classroom: grouped_classroom,
+                          teacher_id: grouped_teacher.id)
+    end
+
+    before do
+      allow(controller).to receive(:current_school_calendar).and_return(grouper_avaliation.school_calendar)
+    end
+
+    describe '#new' do
+      it 'lists the real disciplines of the area and not the grouper' do
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(assigns(:disciplines)).to include(real_discipline)
+        expect(assigns(:disciplines)).not_to include(grouper_discipline)
+      end
+
+      it 'leaves the discipline of the new avaliation empty' do
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(assigns(:avaliation).discipline_id).to be_nil
+      end
+    end
+
+    describe '#index' do
+      it 'lists the avaliations of the whole area with the grouper as the default filter' do
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(assigns(:avaliations)).to include(grouper_avaliation, real_avaliation)
+        expect(assigns(:filter).by_discipline_id).to eq(grouper_discipline.id)
+      end
+
+      it 'lists only the avaliations of the discipline chosen in the filter' do
+        get :index, params: { locale: 'pt-BR', filter: { by_discipline_id: real_discipline.id } }
+
+        expect(assigns(:avaliations)).to contain_exactly(real_avaliation)
+      end
+    end
+
+    # O administrador recebe o campo de disciplina travado no registro salvo, e o rotulo precisa ser
+    # o nome da disciplina em que o lancamento foi gravado, nao o nome da area
+    describe '#edit as an admin' do
+      render_views
+
+      # Os pacotes do webpack nao sao compilados no ambiente de teste: sem o stub a renderizacao
+      # estoura e o tratamento generico de erro assume antes de o formulario chegar a resposta.
+      before do
+        allow(controller).to receive(:current_user).and_return(grouped_user)
+        allow(grouped_user).to receive(:current_role_is_admin_or_employee?).and_return(true)
+        allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+        allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+      end
+
+      it 'labels the discipline field with the name of the discipline of the record' do
+        get :edit, params: { locale: 'pt-BR', id: real_avaliation.id }
+
+        input = Nokogiri::HTML(response.body).at_css('input[name="avaliation[discipline_id]"]')
+        elements = JSON.parse(input['data-elements'])
+                       .reject { |element| element['id'] == Select2Input::EMPTY_ELEMENT_ID }
+
+        expect(input['value']).to eq(real_discipline.id.to_s)
+        expect(elements.map { |element| element['text'] }).to eq([real_discipline.description])
       end
     end
   end
