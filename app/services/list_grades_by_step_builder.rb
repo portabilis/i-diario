@@ -23,7 +23,7 @@ class ListGradesByStepBuilder
   private
 
   def fetch_grades
-    send(GRADES.fetch(step.to_sym, :undefined_method))
+    send(GRADES.fetch(step.to_s.to_sym, :no_grades))
   end
 
   def adult_and_youth_education
@@ -42,7 +42,9 @@ class ListGradesByStepBuilder
     end
   end
 
-  def undefined_method
-    raise EventsNotCreatedError
+  # Etapa em branco ou fora da enumeração: o formulário é re-renderizado com as
+  # validações e a tela fica sem séries, como no `new`
+  def no_grades
+    []
   end
 end
