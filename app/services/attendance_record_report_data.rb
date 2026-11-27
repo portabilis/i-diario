@@ -96,16 +96,18 @@ class AttendanceRecordReportData
       discipline: discipline_display,
       teacher_name: report_teacher.try(:name).to_s
     }
-    @header[:column_widths] = header_column_widths(@header)
+    @header[:column_widths] = header_layout.column_widths
     @header
   end
 
-  def header_column_widths(header)
-    AttendanceRecordReportHeaderLayout.new(
+  # Uma instância só para a view e para o paginador: as larguras que a view desenha são as mesmas em que o
+  # paginador mede a quebra dos textos do cabeçalho.
+  def header_layout
+    @header_layout ||= AttendanceRecordReportHeaderLayout.new(
       entity_texts: header.values_at(:entity_name, :organ_name, :unity_name),
       classroom: header[:classroom_description], year: header[:year], period: header[:period],
       discipline: header[:discipline], teacher: header[:teacher_name]
-    ).column_widths
+    )
   end
 
   def discipline_display
@@ -348,8 +350,7 @@ class AttendanceRecordReportData
       second_teacher_signature: @second_teacher_signature,
       dependence_note: @any_student_with_dependence,
       extra_school_events_band: extra_school_events_band,
-      report_header_texts: header.values_at(:entity_name, :organ_name, :unity_name),
-      report_header_values: header.slice(:classroom_description, :year, :period, :discipline, :teacher_name)
+      report_header_layout: header_layout
     )
   end
 

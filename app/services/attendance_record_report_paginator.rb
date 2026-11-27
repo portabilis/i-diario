@@ -62,18 +62,16 @@ class AttendanceRecordReportPaginator
   ABSENCES_COLUMN_WIDTH = 30.0
   NAME_CELL_HORIZONTAL_SPACING = 3.15
 
-  # `report_header_texts` são as linhas da célula ao lado do brasão (entidade, órgão e escola), cada uma
-  # começando numa linha nova. `report_header_values` traz `classroom_description`, `year`, `period`,
-  # `discipline` e `teacher_name`, os textos das células de valor do cabeçalho.
+  # `report_header_layout` é o `AttendanceRecordReportHeaderLayout` que dá à view as larguras das colunas
+  # do cabeçalho: dele saem os textos das células e as larguras em que eles quebram.
   def initialize(display_header_on_all_pages:, show_percentage:, second_teacher_signature:, dependence_note:,
-                 extra_school_events_band:, report_header_texts:, report_header_values:)
+                 extra_school_events_band:, report_header_layout:)
     @display_header_on_all_pages = display_header_on_all_pages
     @show_percentage = show_percentage
     @second_teacher_signature = second_teacher_signature
     @dependence_note = dependence_note
     @extra_school_events_band = extra_school_events_band
-    @report_header_texts = report_header_texts
-    @report_header_values = report_header_values
+    @report_header_layout = report_header_layout
   end
 
   # Recebe os blocos de colunas (`rows` e o que mais a página do bloco imprime), na ordem do
@@ -148,7 +146,7 @@ class AttendanceRecordReportPaginator
 
   def report_header_height
     @report_header_height ||= begin
-      text_lines = @report_header_texts.sum { |text| report_header_line_counter.lines_count(text) }
+      text_lines = @report_header_layout.entity_texts.sum { |text| report_header_line_counter.lines_count(text) }
       text_height = (text_lines * REPORT_HEADER_TEXT_LINE_HEIGHT) + REPORT_HEADER_TEXT_VERTICAL_SPACING
 
       rows_height = REPORT_HEADER_TEXT_ROWS_HEIGHT + report_header_values_extra_height
@@ -159,33 +157,25 @@ class AttendanceRecordReportPaginator
 
   # Altura que as linhas de turma e de disciplina/professor ganham quando o nome não cabe em uma linha.
   def report_header_values_extra_height
-    classroom_lines = value_lines(:classroom_description, header_layout.classroom_width)
-    discipline_lines = [value_lines(:discipline, header_layout.discipline_width),
-                        value_lines(:teacher_name, header_layout.teacher_width)].max
+    classroom_lines = value_lines(@report_header_layout.classroom, @report_header_layout.classroom_width)
+    discipline_lines = [value_lines(@report_header_layout.discipline, @report_header_layout.discipline_width),
+                        value_lines(@report_header_layout.teacher, @report_header_layout.teacher_width)].max
 
     ((classroom_lines - 1) + (discipline_lines - 1)) * REPORT_HEADER_VALUE_LINE_HEIGHT
   end
 
-  def value_lines(key, cell_width)
+  def value_lines(text, cell_width)
     lines = ReportTextLineCounter.new(
       width: cell_width - REPORT_HEADER_VALUE_HORIZONTAL_SPACING, size: REPORT_HEADER_VALUE_FONT_SIZE
-    ).lines_count(@report_header_values[key])
+    ).lines_count(text)
 
     [lines, REPORT_HEADER_VALUE_MAX_LINES].min
   end
 
   def report_header_line_counter
     ReportTextLineCounter.new(
-      width: header_layout.entity_width - REPORT_HEADER_TEXT_BORDER_WIDTH, size: REPORT_HEADER_TEXT_FONT_SIZE
-    )
-  end
-
-  def header_layout
-    @header_layout ||= AttendanceRecordReportHeaderLayout.new(
-      entity_texts: @report_header_texts,
-      classroom: @report_header_values[:classroom_description], year: @report_header_values[:year],
-      period: @report_header_values[:period], discipline: @report_header_values[:discipline],
-      teacher: @report_header_values[:teacher_name]
+      width: @report_header_layout.entity_width - REPORT_HEADER_TEXT_BORDER_WIDTH,
+      size: REPORT_HEADER_TEXT_FONT_SIZE
     )
   end
 

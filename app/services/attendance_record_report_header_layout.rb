@@ -17,6 +17,8 @@ class AttendanceRecordReportHeaderLayout
   DISCIPLINE_WIDTH = 200
   TEACHER_WIDTH = 200
 
+  attr_reader :entity_texts, :classroom, :discipline, :teacher
+
   def initialize(entity_texts:, classroom:, year:, period:, discipline:, teacher:)
     @entity_texts = entity_texts
     @classroom = classroom
