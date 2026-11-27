@@ -33,6 +33,8 @@ class AttendanceRecordReportPaginator
   REPORT_HEADER_VALUE_FONT_SIZE = 10
   REPORT_HEADER_VALUE_LINE_HEIGHT = 11.0
   REPORT_HEADER_VALUE_HORIZONTAL_SPACING = 6.5
+  # O texto além da segunda linha é cortado, então a célula nunca passa disso.
+  REPORT_HEADER_VALUE_MAX_LINES = 2
 
   # As três linhas do cabeçalho da grade (aula, dia e mês) e a linha de "Aulas dadas".
   GRID_HEAD_HEIGHT = 39.5
@@ -165,9 +167,11 @@ class AttendanceRecordReportPaginator
   end
 
   def value_lines(key, cell_width)
-    ReportTextLineCounter.new(
+    lines = ReportTextLineCounter.new(
       width: cell_width - REPORT_HEADER_VALUE_HORIZONTAL_SPACING, size: REPORT_HEADER_VALUE_FONT_SIZE
     ).lines_count(@report_header_values[key])
+
+    [lines, REPORT_HEADER_VALUE_MAX_LINES].min
   end
 
   def report_header_line_counter

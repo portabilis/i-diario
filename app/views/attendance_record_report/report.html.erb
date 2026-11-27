@@ -125,8 +125,14 @@
   }
 
   /* Turma, disciplina e professor quebram por largura e a linha cresce com o nome: uma linha
-     cabe nos 14pt, e cada linha a mais soma 11pt. O `AttendanceRecordReportPaginator` desconta esse
-     crescimento com as larguras das colunas (`AttendanceRecordReportHeaderLayout`). */
+     cabe nos 14pt e a segunda soma 11pt. O texto além da segunda linha é cortado. O
+     `AttendanceRecordReportPaginator` desconta esse crescimento com as larguras das colunas
+     (`AttendanceRecordReportHeaderLayout`). */
+  .report-header .value-text {
+    max-height: 22pt;
+    overflow: hidden;
+  }
+
   .report-header .value {
     font-size: 10pt;
     line-height: 11pt;
@@ -270,7 +276,7 @@
           <td class="label">Período</td>
         </tr>
         <tr>
-          <td class="value" colspan="2"><%= header[:classroom_description] %></td>
+          <td class="value" colspan="2"><div class="value-text"><%= header[:classroom_description] %></div></td>
           <td class="value"><%= header[:year] %></td>
           <td class="value"><%= header[:period] %></td>
         </tr>
@@ -279,8 +285,8 @@
           <td class="label">Professor</td>
         </tr>
         <tr>
-          <td class="value" colspan="3"><%= header[:discipline] %></td>
-          <td class="value"><%= header[:teacher_name] %></td>
+          <td class="value" colspan="3"><div class="value-text"><%= header[:discipline] %></div></td>
+          <td class="value"><div class="value-text"><%= header[:teacher_name] %></div></td>
         </tr>
       </table>
     <% end %>
