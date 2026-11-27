@@ -28,13 +28,11 @@ class AttendanceRecordReportPaginator
   REPORT_HEADER_TEXT_ROWS_HEIGHT = 56.0
 
   # Células de turma, disciplina e professor do cabeçalho: 10pt em linhas de 11pt. Cada linha além da
-  # primeira aumenta a linha da tabela. A largura útil é a da coluna (turma 100pt, disciplina 200pt e
-  # professor a da `AttendanceRecordReportHeaderLayout`) sem o espaçamento lateral e a borda.
+  # primeira aumenta a linha da tabela. A largura útil é a da coluna, calculada pela
+  # `AttendanceRecordReportHeaderLayout`, sem o espaçamento lateral e a borda.
   REPORT_HEADER_VALUE_FONT_SIZE = 10
   REPORT_HEADER_VALUE_LINE_HEIGHT = 11.0
   REPORT_HEADER_VALUE_HORIZONTAL_SPACING = 6.5
-  REPORT_HEADER_CLASSROOM_CELL_WIDTH = 100.0
-  REPORT_HEADER_DISCIPLINE_CELL_WIDTH = 200.0
 
   # As três linhas do cabeçalho da grade (aula, dia e mês) e a linha de "Aulas dadas".
   GRID_HEAD_HEIGHT = 39.5
@@ -159,8 +157,8 @@ class AttendanceRecordReportPaginator
 
   # Altura que as linhas de turma e de disciplina/professor ganham quando o nome não cabe em uma linha.
   def report_header_values_extra_height
-    classroom_lines = value_lines(:classroom, REPORT_HEADER_CLASSROOM_CELL_WIDTH)
-    discipline_lines = [value_lines(:discipline, REPORT_HEADER_DISCIPLINE_CELL_WIDTH),
+    classroom_lines = value_lines(:classroom, header_layout.classroom_width)
+    discipline_lines = [value_lines(:discipline, header_layout.discipline_width),
                         value_lines(:teacher, header_layout.teacher_width)].max
 
     ((classroom_lines - 1) + (discipline_lines - 1)) * REPORT_HEADER_VALUE_LINE_HEIGHT
@@ -179,7 +177,11 @@ class AttendanceRecordReportPaginator
   end
 
   def header_layout
-    @header_layout ||= AttendanceRecordReportHeaderLayout.new(@report_header_texts)
+    @header_layout ||= AttendanceRecordReportHeaderLayout.new(
+      entity_texts: @report_header_texts,
+      classroom: @report_header_values[:classroom],
+      teacher: @report_header_values[:teacher]
+    )
   end
 
   # Uma linha mais alta que a página inteira ainda sai sozinha numa página: a página cresce além

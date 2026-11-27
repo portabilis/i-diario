@@ -100,11 +100,17 @@ class AttendanceRecordReportData
 
   def header_column_widths
     layout = AttendanceRecordReportHeaderLayout.new(
-      [@entity_configuration.try(:entity_name), @entity_configuration.try(:organ_name),
-       @daily_frequencies.first.unity.name]
+      entity_texts: [@entity_configuration.try(:entity_name), @entity_configuration.try(:organ_name),
+                     @daily_frequencies.first.unity.name],
+      classroom: @daily_frequencies.first.classroom.description,
+      teacher: report_teacher.try(:name)
     )
 
-    { entity_column_width: layout.entity_width, teacher_column_width: layout.teacher_width }
+    {
+      entity_column_width: layout.entity_width,
+      classroom_column_width: (layout.classroom_width / 2).round(2),
+      teacher_column_width: layout.teacher_width
+    }
   end
 
   def discipline_display
