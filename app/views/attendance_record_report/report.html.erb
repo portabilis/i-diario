@@ -124,6 +124,9 @@
     border-bottom: none;
   }
 
+  /* Turma, disciplina e professor quebram por largura e a linha cresce com o nome: uma linha
+     cabe nos 14pt, e cada linha a mais soma 11pt. O `AttendanceRecordReportPaginator` desconta esse
+     crescimento com as larguras das colunas abaixo (`REPORT_HEADER_*_CELL_WIDTH`). */
   .report-header .value {
     font-size: 10pt;
     line-height: 11pt;
@@ -131,8 +134,7 @@
     height: 14pt;
     padding: 0 2pt 3pt 4pt;
     border-top: none;
-    white-space: nowrap;
-    overflow: hidden;
+    overflow-wrap: break-word;
   }
 
   col.logo-column { width: 70pt; }

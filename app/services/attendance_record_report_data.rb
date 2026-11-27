@@ -338,7 +338,12 @@ class AttendanceRecordReportData
       second_teacher_signature: @second_teacher_signature,
       dependence_note: @any_student_with_dependence,
       extra_school_events_band: extra_school_events_band,
-      report_header_texts: header.values_at(:entity_name, :organ_name, :unity_name)
+      report_header_texts: header.values_at(:entity_name, :organ_name, :unity_name),
+      report_header_values: {
+        classroom: header[:classroom_description],
+        discipline: header[:discipline],
+        teacher: header[:teacher_name]
+      }
     )
   end
 

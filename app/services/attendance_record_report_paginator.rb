@@ -26,6 +26,16 @@ class AttendanceRecordReportPaginator
   REPORT_HEADER_TEXT_VERTICAL_SPACING = 4.0
   REPORT_HEADER_TEXT_ROWS_HEIGHT = 56.0
 
+  # Células de turma, disciplina e professor do cabeçalho: 10pt em linhas de 11pt. Cada linha além da
+  # primeira aumenta a linha da tabela. A largura útil é a da coluna (turma 100pt, disciplina e
+  # professor 200pt) sem o espaçamento lateral e a borda.
+  REPORT_HEADER_VALUE_FONT_SIZE = 10
+  REPORT_HEADER_VALUE_LINE_HEIGHT = 11.0
+  REPORT_HEADER_VALUE_HORIZONTAL_SPACING = 6.5
+  REPORT_HEADER_CLASSROOM_CELL_WIDTH = 100.0
+  REPORT_HEADER_DISCIPLINE_CELL_WIDTH = 200.0
+  REPORT_HEADER_TEACHER_CELL_WIDTH = 200.0
+
   # As três linhas do cabeçalho da grade (aula, dia e mês) e a linha de "Aulas dadas".
   GRID_HEAD_HEIGHT = 39.5
   CLASSES_GIVEN_ROW_HEIGHT = 13.25
@@ -53,15 +63,17 @@ class AttendanceRecordReportPaginator
   NAME_CELL_HORIZONTAL_SPACING = 3.15
 
   # `report_header_texts` são as linhas da célula ao lado do brasão (entidade, órgão e escola), cada uma
-  # começando numa linha nova.
+  # começando numa linha nova. `report_header_values` traz `classroom`, `discipline` e `teacher`, os
+  # textos das células de valor do cabeçalho.
   def initialize(display_header_on_all_pages:, show_percentage:, second_teacher_signature:, dependence_note:,
-                 extra_school_events_band:, report_header_texts:)
+                 extra_school_events_band:, report_header_texts:, report_header_values: {})
     @display_header_on_all_pages = display_header_on_all_pages
     @show_percentage = show_percentage
     @second_teacher_signature = second_teacher_signature
     @dependence_note = dependence_note
     @extra_school_events_band = extra_school_events_band
     @report_header_texts = report_header_texts
+    @report_header_values = report_header_values
   end
 
   # Recebe os blocos de colunas (`rows` e o que mais a página do bloco imprime), na ordem do
@@ -139,8 +151,25 @@ class AttendanceRecordReportPaginator
       text_lines = @report_header_texts.sum { |text| report_header_line_counter.lines_count(text) }
       text_height = (text_lines * REPORT_HEADER_TEXT_LINE_HEIGHT) + REPORT_HEADER_TEXT_VERTICAL_SPACING
 
-      REPORT_HEADER_HEIGHT + [text_height - REPORT_HEADER_TEXT_ROWS_HEIGHT, 0].max
+      rows_height = REPORT_HEADER_TEXT_ROWS_HEIGHT + report_header_values_extra_height
+
+      REPORT_HEADER_HEIGHT - REPORT_HEADER_TEXT_ROWS_HEIGHT + [text_height, rows_height].max
     end
+  end
+
+  # Altura que as linhas de turma e de disciplina/professor ganham quando o nome não cabe em uma linha.
+  def report_header_values_extra_height
+    classroom_lines = value_lines(:classroom, REPORT_HEADER_CLASSROOM_CELL_WIDTH)
+    discipline_lines = [value_lines(:discipline, REPORT_HEADER_DISCIPLINE_CELL_WIDTH),
+                        value_lines(:teacher, REPORT_HEADER_TEACHER_CELL_WIDTH)].max
+
+    ((classroom_lines - 1) + (discipline_lines - 1)) * REPORT_HEADER_VALUE_LINE_HEIGHT
+  end
+
+  def value_lines(key, cell_width)
+    ReportTextLineCounter.new(
+      width: cell_width - REPORT_HEADER_VALUE_HORIZONTAL_SPACING, size: REPORT_HEADER_VALUE_FONT_SIZE
+    ).lines_count(@report_header_values[key])
   end
 
   def report_header_line_counter
