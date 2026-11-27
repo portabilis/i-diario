@@ -66,7 +66,7 @@ class AttendanceRecordReportPaginator
   # começando numa linha nova. `report_header_values` traz `classroom_description`, `year`, `period`,
   # `discipline` e `teacher_name`, os textos das células de valor do cabeçalho.
   def initialize(display_header_on_all_pages:, show_percentage:, second_teacher_signature:, dependence_note:,
-                 extra_school_events_band:, report_header_texts:, report_header_values: {})
+                 extra_school_events_band:, report_header_texts:, report_header_values:)
     @display_header_on_all_pages = display_header_on_all_pages
     @show_percentage = show_percentage
     @second_teacher_signature = second_teacher_signature

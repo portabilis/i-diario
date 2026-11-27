@@ -1,14 +1,13 @@
 # frozen_string_literal: true
 
 # Larguras das seis colunas do cabeçalho do registro de frequência (brasão, entidade, turma em duas
-# colunas, ano letivo e período/professor), iguais às que o relatório gerado em Prawn calculava para a
-# mesma tabela: cada coluna parte da largura do seu texto numa linha e, quando a soma passa da página,
-# encolhe proporcionalmente até o mínimo (a palavra mais larga); quando sobra, expande até o máximo. As
-# células de largura explícita (brasão, turma, disciplina e professor) fixam o piso dessas colunas.
+# colunas, ano letivo e período/professor), calculadas pelo Prawn sobre uma tabela com as mesmas células:
+# cada coluna parte da largura do seu texto numa linha e, quando a soma passa da página, todas encolhem
+# na proporção do que têm acima do mínimo; quando sobra, todas expandem. O mínimo de uma coluna é a
+# largura explícita das células dela (brasão, turma, disciplina e professor) ou, sem ela, um caractere.
 #
-# O cálculo é do próprio Prawn, que mede com a mesma métrica de fonte da simulação de quebra de linha
-# (`ReportTextLineCounter`). Os textos e tamanhos abaixo repetem os da view
-# `attendance_record_report/report.html.erb`.
+# O Prawn mede com a mesma métrica de fonte da simulação de quebra de linha (`ReportTextLineCounter`).
+# Os textos e tamanhos abaixo repetem os da view `attendance_record_report/report.html.erb`.
 class AttendanceRecordReportHeaderLayout
   PAGE_WIDTH = 813.54
   # Larguras usadas quando o Prawn não consegue acomodar os textos na página.
@@ -56,23 +55,37 @@ class AttendanceRecordReportHeaderLayout
   private
 
   def table_column_widths
-    document = Prawn::Document.new(page_size: 'A4', page_layout: :landscape)
-    cell = ->(content, **options) { document.make_cell(content: printable(content), **options) }
-    label = ->(content, **options) { cell.(content, size: 8, font_style: :bold, padding: [2, 2, 4, 4], **options) }
-    value = ->(content, **options) { cell.(content, size: 10, padding: [0, 2, 4, 4], **options) }
+    @document = Prawn::Document.new(page_size: 'A4', page_layout: :landscape)
 
-    data = [
-      [cell.('Registro de frequência', size: 12, font_style: :bold, colspan: 6)],
-      [cell.('', width: LOGO_WIDTH, rowspan: 4),
-       cell.(@entity_texts.join("\n"), size: 12, leading: 1.5, align: :center, valign: :center, rowspan: 4,
-                                       padding: [6, 0, 8, 0]),
-       label.('Turma', width: CLASSROOM_WIDTH, colspan: 2), label.('Ano letivo'), label.('Período')],
-      [value.(@classroom, colspan: 2), value.(@year), value.(@period)],
-      [label.('Disciplina', width: DISCIPLINE_WIDTH, colspan: 3), label.('Professor', width: TEACHER_WIDTH)],
-      [value.(@discipline, colspan: 3), value.(@teacher)]
+    @document.make_table(table_data, width: PAGE_WIDTH).column_widths
+  end
+
+  def table_data
+    [
+      [cell('Registro de frequência', size: 12, font_style: :bold, colspan: 6)],
+      [cell('', width: LOGO_WIDTH, rowspan: 4), entity_cell,
+       label_cell('Turma', width: CLASSROOM_WIDTH, colspan: 2), label_cell('Ano letivo'), label_cell('Período')],
+      [value_cell(@classroom, colspan: 2), value_cell(@year), value_cell(@period)],
+      [label_cell('Disciplina', width: DISCIPLINE_WIDTH, colspan: 3), label_cell('Professor', width: TEACHER_WIDTH)],
+      [value_cell(@discipline, colspan: 3), value_cell(@teacher)]
     ]
+  end
 
-    document.make_table(data, width: PAGE_WIDTH).column_widths
+  def entity_cell
+    cell(@entity_texts.join("\n"),
+         size: 12, leading: 1.5, align: :center, valign: :center, rowspan: 4, padding: [6, 0, 8, 0])
+  end
+
+  def label_cell(content, **options)
+    cell(content, size: 8, font_style: :bold, padding: [2, 2, 4, 4], **options)
+  end
+
+  def value_cell(content, **options)
+    cell(content, size: 10, padding: [0, 2, 4, 4], **options)
+  end
+
+  def cell(content, **options)
+    @document.make_cell(content: printable(content), **options)
   end
 
   # A fonte padrão do Prawn só tem os caracteres do Windows-1252; os demais são medidos como "W", a
