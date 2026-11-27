@@ -4,7 +4,8 @@ const { test, expect } = require('@playwright/test');
 // perfil do seletor de contexto. Com o perfil completo a tela responde 200, é a própria listagem e o
 // cabeçalho traz a unidade e a turma do perfil, sem aviso de contexto. Com o perfil com turma e sem
 // unidade a requisição termina no Início com o aviso pedindo a unidade, em vez de chegar à leitura da
-// unidade do perfil (`TeacherClassroomAndDisciplineFetcher.fetch!` devolve nulo e a tela estoura).
+// unidade do perfil (`TeacherClassroomAndDisciplineFetcher.fetch!` devolve nulo, a leitura estoura e o
+// `rescue_from` do controller devolve a requisição ao Início com outro aviso).
 //
 // O perfil é coluna de `users` no banco, não de sessão. O seletor de perfil exige unidade para
 // administrador, servidor e professor (`app/forms/current_role_form.rb`), então o estado "com turma e
@@ -65,10 +66,11 @@ test.describe('CT-01: listagem com o perfil completo', () => {
 });
 
 // Sem unidade no perfil, a listagem devolve a requisição ao Início com o aviso do contexto em vez de
-// chegar à leitura da unidade. O estado não é alcançável pela tela (ver o cabeçalho do arquivo) e as
-// asserções ficam escritas para quando houver caminho até ele.
+// chegar à leitura da unidade. O caminho e o título do Início são os mesmos do estado quebrado, então
+// quem separa os dois é o texto do aviso. O estado não é alcançável pela tela (ver o cabeçalho do
+// arquivo) e as asserções ficam escritas para quando houver caminho até ele.
 test.describe('CT-02: listagem com o perfil sem unidade', () => {
-  test.fixme('volta ao Início com o aviso da unidade em vez da página de exceção', async ({ page }) => {
+  test.fixme('volta ao Início com o aviso da unidade em vez do aviso genérico de erro', async ({ page }) => {
     const resposta = await page.goto(LISTAGEM);
 
     expect(resposta.status()).toBe(200);

@@ -3,7 +3,7 @@
 ## Contexto
 
 A listagem de planos de ensino por disciplina (`DisciplineTeachingPlansController#index`) monta as opções da tela a partir do perfil do seletor de contexto.
-Para o professor, `set_options_by_user` chama `TeacherClassroomAndDisciplineFetcher.fetch!` com a unidade e o ano letivo do perfil, e o service devolve nulo quando a unidade está em branco; a leitura seguinte do retorno estoura e a requisição termina na página de exceção do Rails.
+Para o professor, `set_options_by_user` chama `TeacherClassroomAndDisciplineFetcher.fetch!` com a unidade e o ano letivo do perfil, e o service devolve nulo quando a unidade está em branco; a leitura seguinte do retorno estoura com `NoMethodError`, que o `rescue_from` de `ApplicationController` (`error_generic`) converte, fora do development, em volta ao Início com o aviso genérico de erro - e não no aviso que diz o que corrigir.
 
 O estado do defeito é o perfil com turma e sem unidade.
 O seletor de contexto não deixa gravar esse estado (`app/forms/current_role_form.rb` exige unidade para administrador, servidor e professor); ele só aparece quando a unidade some do banco depois de ter sido escolhida, porque `User#current_unity` resolve a unidade por `Unity.find_by_id` sobre o `default_scope { kept }` e cai no vínculo do papel quando não a encontra.
@@ -42,7 +42,7 @@ O cenário de controle não escreve nada: só navega.
 - Caminho: `/planos-de-ensino-por-disciplina`
 - Oráculo: status 200; título `Planos de ensino por disciplina`; `form.filterable_search_form` e `#resources` visíveis; `#page_entries_info` com o total; `window.state.current_unity` e `window.state.current_classroom` preenchidos; nenhum aviso de contexto em `#flash-messages .alert-danger`
 - A base de demonstração tem avisos próprios na tela (a integração com o i-Educar), por isso o oráculo recorta a lista de avisos pelo texto do aviso de unidade
-- Verificado na tela do run: a listagem abre com 1 plano, da Escola Portabilis, 6º ANO, Ciências
+- Conferido em tela na base de demonstração: a listagem abre para o perfil com unidade e turma
 
 ### Perfil sem unidade (caso do defeito, não verificável na tela)
 
@@ -74,7 +74,7 @@ Navegabilidade: as duas telas foram abertas na tela do run antes de virarem spec
 | A sessão do professor do E2E não abre esta listagem na base de demonstração | O defeito é conferido no perfil do administrador, que é o que a base tem para esta tela; o caminho do professor fica coberto pelo spec de controller que reproduz o defeito | A listagem autoriza `@discipline_teaching_plans` e a política pede a permissão `discipline_teaching_plans` (`app/policies/application_policy.rb`), que o papel semeado pelo `rake e2e:seed` não tem: ele concede só as permissões de avaliação conceitual (`app/services/e2e_teacher_seeder.rb`). Aberta com a sessão do professor, a tela volta ao Início com `Você não possui permissão para realizar esta ação.` |
 | A tela já é aberta por outro spec, o do contrato do id da opção em branco do select2 | O roteiro e o spec desta correção são próprios: aquele cobre o filtro do select2, e este cobre o guard de contexto, com outro oráculo | `spec/e2e/select2_empty_option_sentinel.spec.js` (CT-04) abre a mesma listagem para conferir o filtro em branco |
 | O aviso de contexto poderia se confundir com os avisos que a base de demonstração já mostra | O oráculo recorta a lista de `#flash-messages .alert-danger` pelo texto do aviso de unidade, e o controle CT-01 exige a lista vazia | No run, a listagem abre com o aviso da integração com o i-Educar, que não é do bloco de contexto |
-| A tela de exceção do Rails some do oráculo quando o redirect volta 200 | O oráculo do cenário de defeito combina três sinais: o caminho final `/`, o título `Início` e o texto do aviso | Um erro renderiza a página de exceção na própria rota, com outro título e sem o aviso |
+| Sem o guard a requisição também termina no Início, então caminho e título não separam os dois estados | O oráculo do cenário de defeito combina três sinais: o caminho final `/`, o título `Início` e o texto do aviso, que é o único que difere | O `rescue_from` de `ApplicationController` (`error_generic`) já devolvia a requisição ao Início, com o aviso genérico de erro no lugar do aviso da unidade |
 
 ## Fora de escopo (não automatizado)
 
