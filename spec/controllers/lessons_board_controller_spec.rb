@@ -519,5 +519,15 @@ RSpec.describe LessonsBoardsController, type: :controller do
       expect(response.body).to eq('%PDF-fake')
       expect(response.header['Content-Type']).to include('application/pdf')
     end
+
+    it 'tracks the generated pdf as an emitted report' do
+      allow(ProductAnalytics).to receive(:track)
+
+      get :generate_lesson_board_pdf, params: { locale: 'pt-BR', id: lessons_board_1.id }
+
+      expect(ProductAnalytics).to have_received(:track).with(
+        'relatorio_emitido', relatorio: 'quadro-de-aulas', tela: 'lessons_boards'
+      )
+    end
   end
 end

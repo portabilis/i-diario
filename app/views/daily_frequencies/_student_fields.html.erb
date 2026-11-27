@@ -1,9 +1,12 @@
-<tr class="nested-fields">
+<%# A decisão de travar a linha é do servidor: o JavaScript da tela lê este atributo e não
+    infere a situação do aluno pelos badges, que aparecem também para quem pode ser lançado. %>
+<% allow_active_search_freq = @allow_active_search_frequency %>
+<% ignore_student = !active || exempted_from_discipline || (in_active_search.present? && !allow_active_search_freq) %>
+<tr class="nested-fields" data-ignore-student="<%= ignore_student %>">
   <td>
     <%= sequence %>
   </td>
   <td>
-    <% allow_active_search_freq = @allow_active_search_frequency %>
     <span class="multiline"><%= student %></span>
     <% if !active %>
       <%= student_status_badge(:inactive) %>
@@ -39,7 +42,6 @@
         <div>
           <% absence_justifications = absence_justification[@daily_frequency.frequency_date] || {} %>
           <% absence_justification_student_id = absence_justifications[0] || absence_justifications[class_number] %>
-          <% ignore_student = !active || exempted_from_discipline || (in_active_search.present? && !allow_active_search_freq) %>
           <%= f.hidden_field :id, value: daily_frequency_student.id, disabled: ignore_student %>
           <%= f.hidden_field :daily_frequency_id, value: daily_frequency.id, disabled: ignore_student %>
           <%= f.hidden_field :student_id, value: student.id, disabled: ignore_student %>
@@ -61,7 +63,7 @@
           </label>
           <% end %>
 
-          <% if @general_configuration.type_of_teaching == true && index != 0 && active && (in_active_search.blank? || allow_active_search_freq) %>
+          <% if @general_configuration.type_of_teaching == true && index != 0 && !ignore_student %>
             <span class='hidden'>
               <%= f.input :type_of_teaching, as: :select2, elements: TypesOfTeaching.to_select_specific_values(false, @general_configuration.types_of_teaching).to_json,
                           label: false, required: false,

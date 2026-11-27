@@ -44,11 +44,9 @@ class CurrentProfile
   end
 
   def unities
-    cache ['unities', user_role&.role_administrator?, user_role&.id, unity&.id] do
-      return Unity.ordered if user_role&.role_administrator?
+    return Unity.ordered if user_role&.role_administrator?
 
-      [unity].compact
-    end
+    [unity].compact
   end
 
   def school_year_as_json(year = school_year)

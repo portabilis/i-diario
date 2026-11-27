@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { TEACHER_STATE, TEACHER_EMAIL, TEACHER_SKIP_MESSAGE } = require('./support/teacher');
 
 // Oráculo: o HTML renderizado em /diario-de-avaliacoes-conceituais-em-lote, a tela de lançamento
 // em lote que o botão "Editar" da linha abre e o que a listagem mostra depois do "Excluir".
@@ -10,17 +11,21 @@ const { test, expect } = require('@playwright/test');
 // responde com a mensagem de sucesso sem sair da lista, porque o lançamento que guarda conceito de
 // outra disciplina continua de pé.
 //
-// A tela depende de dois dados que o perfil do E2E precisa ter: o vínculo do professor com a turma
-// com lançamento de faltas por componente habilitado, senão o require_specific_teacher devolve para
-// a tela inicial, e uma etapa com lançamento em disciplina diferente da do perfil, que é o que
-// coloca a linha na lista sem dar valor na disciplina corrente.
+// A sessão é a do professor do E2E, semeada pelo `rake e2e:seed`: o vínculo dele com a turma libera
+// lançamento de faltas por componente, e o lançamento semeado tem conceito só na segunda disciplina
+// da série, o que põe a etapa na lista sem dar valor na disciplina do perfil.
+
+test.skip(!TEACHER_EMAIL, TEACHER_SKIP_MESSAGE);
+test.use({ storageState: TEACHER_STATE });
 
 const LISTAGEM = '/diario-de-avaliacoes-conceituais-em-lote';
 const TITULO = 'Diário de avaliações conceituais em lote';
 const TABELA = 'table#resources';
 const LINHA = '#resources-tbody tr';
-const EDITAR = 'a.btn-success[title="Editar"]';
-const EXCLUIR = 'a.btn-danger[title="Excluir"]';
+// O tooltip do Bootstrap move o `title` para `data-original-title` depois do load, então a classe é o
+// seletor estável do botão de cada ação.
+const EDITAR = 'a.btn-success';
+const EXCLUIR = 'a.btn-danger';
 const AVISO = '#flash-messages .alert';
 const AVISO_SEM_CONCEITO = 'Não havia conceitos desta disciplina para excluir nesta etapa.';
 const SUCESSO_EXCLUSAO = 'Avaliações conceituais foram excluídas com sucesso!';
@@ -28,10 +33,7 @@ const SUCESSO_EXCLUSAO = 'Avaliações conceituais foram excluídas com sucesso!
 async function abrirListagem(page) {
   await page.goto(LISTAGEM);
 
-  if (new URL(page.url()).pathname === '/') {
-    const aviso = (await page.locator('.alert').first().innerText()).trim();
-    test.skip(true, `o perfil do E2E não abre a listagem em lote: ${aviso}`);
-  }
+  expect(new URL(page.url()).pathname, 'o perfil do professor do E2E abre a listagem em lote').toBe(LISTAGEM);
 
   await expect(page).toHaveTitle(TITULO);
   await expect(page.locator(TABELA)).toBeVisible();
@@ -39,7 +41,8 @@ async function abrirListagem(page) {
 
 async function linhaDaEtapa(page) {
   const linha = page.locator(LINHA).filter({ has: page.locator(EDITAR) }).first();
-  test.skip((await linha.count()) === 0, 'a turma do perfil não tem etapa com lançamento para listar');
+
+  await expect(linha).toBeVisible();
 
   return linha;
 }
@@ -92,14 +95,13 @@ test.describe('CT-02: Editar abre o lançamento da etapa com a data do lançamen
 // O "Excluir" da linha apaga os conceitos da disciplina corrente na etapa e só apaga o lançamento
 // quando ele fica sem nenhum conceito de nenhuma disciplina (app/services/conceptual_exams_in_batchs/destroy_multiple.rb).
 //
-// Os dois cenários abaixo ficam em `test.fixme` por dois motivos independentes, e nenhum deles se
-// resolve no código: a listagem não abre no app do E2E (o banco de demonstração não tem nenhum
-// vínculo de professor com lançamento de faltas por componente, e `require_specific_teacher`
-// devolve para a tela inicial), e o próprio clique é irreversível. Enquanto o clique puder apagar
-// conceito de aluno, o spec não pode decidir em tempo de execução se aquele é o caso em que a
-// exclusão não apaga nada: a listagem não distingue a etapa sem conceito da disciplina da etapa
-// com conceito. Quem for habilitar estes cenários precisa de uma base descartável com a etapa da
-// disciplina A sem nenhum conceito dela e com conceito da disciplina B.
+// Os dois cenários abaixo ficam em `test.fixme` porque o clique é irreversível e altera o lançamento
+// que os outros specs leem em paralelo: o CT-05 apaga o conceito da segunda disciplina, e a
+// pré-condição do CT-04 (nenhum conceito da disciplina do perfil na etapa) cai assim que o CT-03 do
+// spec de alcance reenvia o formulário da mesma etapa. A listagem não distingue a etapa sem conceito
+// da disciplina da etapa com conceito, então o spec não pode decidir em tempo de execução qual dos
+// dois casos está diante dele. Quem for habilitar estes cenários precisa de um segundo lançamento
+// semeado só para a exclusão, ou de um grupo serial isolado dos demais specs.
 test.describe('CT-04: Excluir na etapa sem conceito da disciplina avisa e não exclui nada', () => {
   test.fixme('a listagem volta com o aviso e a etapa continua listada', async ({ page }) => {
     await abrirListagem(page);

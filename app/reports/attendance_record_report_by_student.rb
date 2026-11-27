@@ -37,7 +37,7 @@ class AttendanceRecordReportByStudent < BaseReport
   def call
     calculated_frequencies = calculate_percentage_of_presence
 
-    classrooms.map do |classroom|
+    students_by_classroom = classrooms.map do |classroom|
       students = enrollment_classrooms_list.select{ |student| student[:classroom_id].eql?(classroom.id) }
       frequencies_by_classroom = calculated_frequencies.detect do |student|
         student[:classroom].eql?(classroom.id)
@@ -63,7 +63,13 @@ class AttendanceRecordReportByStudent < BaseReport
           end
         }
       }
-    end.compact.reduce(&:merge)
+    end.compact
+
+    # Nenhuma turma tem frequência no período e aluno enturmado ao mesmo tempo: sem a guarda, o
+    # reduce de uma coleção vazia devolve nil e a view estoura em nil.each
+    daily_frequencies_not_found if students_by_classroom.empty?
+
+    students_by_classroom.reduce(&:merge)
   end
 
   private

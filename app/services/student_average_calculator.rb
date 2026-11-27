@@ -26,15 +26,18 @@ class StudentAverageCalculator
 
     return if result.blank?
 
+    # A media entra em BigDecimal para que a soma e a media integral da avaliacao complementar nao acumulem
+    # erro de ponto flutuante (8.1 + 0.2 = 8.299999999999999 em Float), e sai em Float porque o ScoreRounder
+    # le a casa decimal por to_s.
     result = ComplementaryExamCalculator.new(
       [AffectedScoreTypes::STEP_AVERAGE, AffectedScoreTypes::BOTH],
       student.id,
       discipline.id,
       classroom.id,
       step
-    ).calculate(result)
+    ).calculate(BigDecimal(result.to_s))
 
-    ScoreRounder.new(classroom, RoundedAvaliations::NUMERICAL_EXAM, step).round(result)
+    ScoreRounder.new(classroom, RoundedAvaliations::NUMERICAL_EXAM, step).round(result.to_f)
   end
 
   private
@@ -80,9 +83,11 @@ class StudentAverageCalculator
     end
 
     @scores = extract_note_avaliations(avaliations)
-    multiplied_scores = @scores.map { |score| score * 100 }
-    total = multiplied_scores.compact.sum
-    total/100
+    # As notas chegam como Float (note.to_f) e como BigDecimal (colunas decimal da recuperacao). Somar em
+    # BigDecimal pela representacao decimal de cada nota nao acumula erro de ponto flutuante, que o
+    # truncamento do ScoreRounder transformaria em uma casa decimal a menos. O retorno fica em Float porque
+    # o ScoreRounder le a casa decimal por to_s, e BigDecimal#to_s sai em notacao cientifica.
+    @scores.compact.sum { |score| BigDecimal(score.to_s) }.to_f
   end
 
   def extract_weight_avaliations(avaliations)
@@ -134,7 +139,14 @@ class StudentAverageCalculator
   end
 
   def calculate_average(sum, count)
-    count == 0 ? 0 : sum / count
+    count == 0 ? 0 : decimal_division(sum, count)
+  end
+
+  # A soma ja sai exata de score_sum, mas dividir em Float devolve o residuo (9.6 / 3 = 3.1999999999999997) e o
+  # truncamento do ScoreRounder corta a casa decimal que a configuracao mostra. O retorno em Float e o que o
+  # ScoreRounder espera ler por to_s.
+  def decimal_division(dividend, divisor)
+    (BigDecimal(dividend.to_s) / BigDecimal(divisor.to_s)).to_f
   end
 
   def avaliation_exempted?(avaliation)
@@ -149,7 +161,7 @@ class StudentAverageCalculator
     return if score_sum.blank?
 
     if test_setting.sum_calculation_type?
-      score_sum / test_setting.default_division_weight
+      decimal_division(score_sum, test_setting.default_division_weight)
     elsif test_setting.arithmetic_and_sum_calculation_type?
       return if weight_sum.blank?
 

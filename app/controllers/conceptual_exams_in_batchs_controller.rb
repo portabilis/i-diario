@@ -63,7 +63,7 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def create
-    date_on_step = @steps_fetcher.step_belongs_to_date?(@step.id, resource_params[:recorded_at])
+    date_on_step = @classroom_steps_fetcher.step_belongs_to_date?(@step.id, resource_params[:recorded_at])
     is_school_day = @step.try(:school_calendar)
                          .school_day?(
                            resource_params[:recorded_at].to_date,
@@ -127,6 +127,12 @@ class ConceptualExamsInBatchsController < ApplicationController
 
     if conceptual_exams_creator.call!
       flash[:success] = t('conceptual_exams_in_batchs.messages.create_success')
+      ProductAnalytics.track(
+        'notas_lancadas',
+        tipo: 'conceitual_em_lote',
+        turma_id: @classroom.id,
+        etapa: @step&.step_number
+      )
 
       redirect_to conceptual_exams_in_batchs_path
     else
@@ -165,7 +171,7 @@ class ConceptualExamsInBatchsController < ApplicationController
   def steps_to_select2(classroom_id)
     steps_to_select2 = []
     classroom = Classroom.find(classroom_id)
-    steps = steps_fetcher(classroom).steps
+    steps = classroom_steps_fetcher(classroom).steps
 
     steps.each do |step|
       steps_to_select2 << OpenStruct.new(
@@ -231,14 +237,24 @@ class ConceptualExamsInBatchsController < ApplicationController
     @student_enrollments.find { |item| item[:student_id] == student_id }
   end
 
-  def steps_fetcher(classroom)
-    @steps_fetcher ||= StepsFetcher.new(classroom)
+  # Nome próprio porque o ApplicationController#steps_fetcher, sem argumento e memoizado em
+  # @steps_fetcher, é chamado pela checagem de anos letivos encerrados
+  def classroom_steps_fetcher(classroom)
+    StepsFetcher.new(classroom)
   end
 
   def student_enrollments(start_at, end_at, classroom)
-    step_student_enrollments = "#{start_at}_#{end_at}_student_enrollments_#{classroom}"
+    cache_key = [
+      'conceptual_exams_in_batch_student_enrollments',
+      current_entity.id,
+      classroom.id,
+      current_user_discipline&.id,
+      @period,
+      start_at,
+      end_at
+    ]
 
-    Rails.cache.fetch(step_student_enrollments, expires_in: 10.minutes) do
+    Rails.cache.fetch(cache_key, expires_in: 10.minutes) do
       StudentEnrollmentsList.new(
         classroom: classroom,
         discipline: current_user_discipline,
@@ -270,12 +286,17 @@ class ConceptualExamsInBatchsController < ApplicationController
   helper_method :old_values
 
   def steps_current_classroom
-    steps_fetcher(@classroom || current_user_classroom).steps
+    classroom_steps_fetcher(@classroom || current_user_classroom).steps
   end
   helper_method :steps_current_classroom
 
+  # O lote grava a disciplina do perfil: só entram as turmas em que o professor a leciona.
+  # Os dois escopos fazem o mesmo joins, que o Rails junta: professor e disciplina valem para o
+  # mesmo vínculo, não para vínculos diferentes da mesma turma
   def classrooms_by_current_profile
-    Classroom.by_unity_and_teacher(current_unity, current_teacher_id).by_year(current_school_year)
+    Classroom.by_unity_and_teacher(current_unity, current_teacher_id)
+             .by_teacher_discipline(current_user_discipline&.id)
+             .by_year(current_school_year)
   end
   helper_method :classrooms_by_current_profile
 
@@ -299,8 +320,8 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def conceptual_exams_status(conceptual_exams)
-    steps = steps_fetcher(current_user_classroom).steps
-    cache_key = "#{steps.size}-steps-#{current_user_classroom.id}-#{current_teacher.id}"
+    steps = classroom_steps_fetcher(current_user_classroom).steps
+    cache_key = base_service.status_cache_key(current_user_classroom, current_teacher.id, steps.size)
 
     Rails.cache.fetch(cache_key, expires_in: 30.minutes) do
       status = {}
@@ -377,8 +398,8 @@ class ConceptualExamsInBatchsController < ApplicationController
 
     return render_form_with_error(t('conceptual_exams_in_batchs.messages.classroom_not_found')) if @classroom.blank?
 
-    @steps_fetcher = steps_fetcher(@classroom)
-    @step = @steps_fetcher.step_by_id(resource_params[:step_id])
+    @classroom_steps_fetcher = classroom_steps_fetcher(@classroom)
+    @step = @classroom_steps_fetcher.step_by_id(resource_params[:step_id])
 
     # step_by_id devolve nil quando a turma está sem calendário escolar ou quando o id
     # enviado não pertence às etapas do calendário da turma
@@ -429,6 +450,22 @@ class ConceptualExamsInBatchsController < ApplicationController
   def authorize_classroom_change
     authorize ConceptualExam, :update?
     authorize_classroom_reach(resource_params[:classroom_id])
+    authorize_profile_discipline_in_classroom(resource_params[:classroom_id])
+  end
+
+  # Para o professor, alcançar a turma não basta: o vínculo com ela precisa ser na disciplina do
+  # perfil, que é a que o lote grava. Administrador e servidor ficam no alcance do ClassroomReach
+  def authorize_profile_discipline_in_classroom(classroom_id)
+    return unless current_user.teacher?
+
+    teacher_relation = TeacherRelationFetcher.new(
+      teacher_id: current_teacher_id,
+      classroom: classroom_id,
+      discipline_id: current_user_discipline&.id
+    )
+    return if teacher_relation.exists_classroom_and_discipline_in_relation?
+
+    raise Pundit::NotAuthorizedError
   end
 
   # O lote só monta conceitos da disciplina do perfil: outra disciplina no pedido não veio da tela

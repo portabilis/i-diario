@@ -16,6 +16,9 @@ Layout/LineLength:
 Metrics/BlockLength:
   Max: 25
 
+Style/AsciiComments:
+  Enabled: false
+
 Style/StringLiterals:
   EnforcedStyle: single_quotes
 

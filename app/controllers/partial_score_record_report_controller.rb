@@ -11,14 +11,14 @@ class PartialScoreRecordReportController < ApplicationController
     @partial_score_record_report_form.students_ids = [students_ids].flatten
 
     if @partial_score_record_report_form.valid?
-      current_test_setting_step = current_test_setting_step(@partial_score_record_report_form.step)
+      test_setting_step = report_test_setting
       partial_score_record_report = PartialScoreRecordReport.build(current_entity_configuration,
                                                   current_school_calendar.year,
                                                   @partial_score_record_report_form.step,
                                                   @partial_score_record_report_form.students,
                                                   @partial_score_record_report_form.unity,
                                                   @partial_score_record_report_form.classroom,
-                                                  current_test_setting_step)
+                                                  test_setting_step)
 
       send_pdf(t("routes.partial_score_record"), partial_score_record_report.render)
     else
@@ -29,6 +29,9 @@ class PartialScoreRecordReportController < ApplicationController
 
   def students_by_daily_note
     classroom_id = params['classroom_id'].presence || @partial_score_record_report_form.classroom_id
+
+    # Sem turma não há aluno a listar, e a busca por :by_year cai em Classroom.find(nil).
+    return Student.none if classroom_id.blank?
 
     @students_by_daily_note ||= Student.where(
       id: DailyNoteStudent.by_classroom_id(classroom_id)
@@ -47,6 +50,12 @@ class PartialScoreRecordReportController < ApplicationController
   end
 
   private
+
+  # A configuração de avaliação é a da turma do relatório, que não é a do perfil quando ela é
+  # escolhida no formulário.
+  def report_test_setting
+    TestSettingFetcher.current(@partial_score_record_report_form.classroom, @partial_score_record_report_form.step)
+  end
 
   def student_ids_with_student_enrollments(classroom_id)
     student_enrollments_list = StudentEnrollmentsList.new(

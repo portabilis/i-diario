@@ -242,6 +242,15 @@ class DailyFrequenciesInBatchsController < ApplicationController
 
     flash[:success] = t('.daily_frequency_success')
 
+    ProductAnalytics.track(
+      'frequencia_em_lote_registrada',
+      turma_id: daily_frequency_attributes[:classroom_id].to_i,
+      disciplina_id: daily_frequency_attributes[:discipline_id].presence&.to_i,
+      tipo_frequencia: analytics_frequency_type(daily_frequency_attributes[:discipline_id]),
+      data_inicial: parse_date(params[:start_date]),
+      data_final: parse_date(params[:end_date])
+    )
+
     warn_students_without_absence_justification(
       students_without_absence_justification,
       daily_frequency_attributes[:classroom_id]

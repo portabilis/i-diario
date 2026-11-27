@@ -1,4 +1,5 @@
 require 'rails_helper'
+require_relative 'support/teacher_profile_on_grouper'
 
 RSpec.describe AvaliationRecoveryDiaryRecordsController, type: :controller do
   describe '#reuse_existing_student_ids' do
@@ -300,6 +301,185 @@ RSpec.describe AvaliationRecoveryDiaryRecordsController, type: :controller do
         .not_to(change { recovery_diary_record.reload.students.count })
 
       expect(persisted_student.reload.score).to eq(9.0)
+    end
+  end
+
+  # Numa área do conhecimento que agrupa descritores, o professor tem o perfil na agrupadora e só
+  # lança na disciplina real da área. A agrupadora continua valendo como a área inteira no filtro
+  # padrão, e o lançamento feito na disciplina real continua alcançável.
+  describe 'when the teacher profile is on the grouper of a knowledge area that groups descriptors' do
+    include_context 'teacher profile on a knowledge area grouper'
+
+    let(:test_setting) { build_stubbed(:test_setting, number_of_decimal_places: 1) }
+    let(:recorded_at) { Date.current }
+
+    def build_recovery(discipline)
+      create(
+        :recovery_diary_record,
+        :with_students,
+        :with_teacher_discipline_classroom,
+        classroom: grouped_classroom,
+        discipline: discipline,
+        teacher: grouped_teacher,
+        recorded_at: recorded_at
+      )
+    end
+
+    let(:grouper_avaliation) do
+      create(:avaliation, discipline: grouper_discipline, classroom: grouped_classroom,
+                          teacher_id: grouped_teacher.id)
+    end
+    let(:real_avaliation) do
+      create(:avaliation, discipline: real_discipline, classroom: grouped_classroom,
+                          teacher_id: grouped_teacher.id)
+    end
+
+    let!(:grouper_record) do
+      create(:avaliation_recovery_diary_record, avaliation: grouper_avaliation,
+                                                recovery_diary_record: build_recovery(grouper_discipline))
+    end
+    let!(:real_record) do
+      create(:avaliation_recovery_diary_record, avaliation: real_avaliation,
+                                                recovery_diary_record: build_recovery(real_discipline))
+    end
+
+    before do
+      allow(controller).to receive(:current_test_setting).and_return(test_setting)
+    end
+
+    it 'lists the real disciplines of the area and leaves the discipline of the new record empty' do
+      get :new, params: { locale: 'pt-BR' }
+
+      expect(assigns(:avaliation_recovery_diary_record).recovery_diary_record.discipline_id).to be_nil
+      expect(assigns(:disciplines)).to include(real_discipline)
+      expect(assigns(:disciplines)).not_to include(grouper_discipline, unlinked_real_discipline)
+    end
+
+    it 'lists the records of the whole area with the grouper as the default filter' do
+      get :index, params: { locale: 'pt-BR' }
+
+      expect(assigns(:avaliation_recovery_diary_records)).to include(grouper_record, real_record)
+      expect(assigns(:filter).by_discipline_id).to eq(grouper_discipline.id)
+    end
+
+    it 'lists only the records of the discipline chosen in the filter' do
+      get :index, params: { locale: 'pt-BR', filter: { by_discipline_id: real_discipline.id } }
+
+      expect(assigns(:avaliation_recovery_diary_records)).to contain_exactly(real_record)
+    end
+
+    it 'fetches the avaliations of the real discipline of the record' do
+      controller.instance_variable_set(:@avaliation_recovery_diary_record, real_record)
+
+      avaliations = controller.send(:fetch_avaliations)
+
+      expect(avaliations).to include(real_avaliation)
+      expect(avaliations).not_to include(grouper_avaliation)
+    end
+  end
+
+  describe '#number_of_decimal_places' do
+    subject(:precision) { controller.send(:number_of_decimal_places) }
+
+    let(:avaliation_test_setting) { instance_double(TestSetting, number_of_decimal_places: 2) }
+    let(:avaliation) { instance_double(Avaliation, test_setting: avaliation_test_setting) }
+    let(:record) { instance_double(AvaliationRecoveryDiaryRecord, avaliation: avaliation) }
+
+    before do
+      controller.instance_variable_set(:@avaliation_recovery_diary_record, record)
+      allow(controller).to receive(:current_test_setting).and_return(profile_test_setting)
+    end
+
+    context 'when only the avaliation has a test setting' do
+      let(:profile_test_setting) { nil }
+
+      it { is_expected.to eq(2) }
+    end
+
+    context 'when the record has no avaliation' do
+      let(:avaliation) { nil }
+      let(:profile_test_setting) { instance_double(TestSetting, number_of_decimal_places: 1) }
+
+      it { is_expected.to eq(1) }
+    end
+
+    context 'when neither the avaliation nor the profile classroom has a test setting' do
+      let(:avaliation) { instance_double(Avaliation, test_setting: nil) }
+      let(:profile_test_setting) { nil }
+
+      it { is_expected.to be_nil }
+    end
+  end
+
+  describe '#edit' do
+    let(:entity) { Entity.find_by(domain: 'test.host') }
+
+    around do |example|
+      entity.using_connection { example.run }
+    end
+
+    let(:profile_classroom) { create(:classroom, :with_classroom_semester_steps) }
+    let(:profile_discipline) { create(:discipline) }
+    let(:teacher) { create(:teacher) }
+    let(:current_user) do
+      create(:user, :with_user_role_administrator, current_classroom_id: profile_classroom.id)
+    end
+
+    let(:record_classroom) do
+      create(
+        :classroom,
+        :score_type_numeric_and_concept_create_rule,
+        :with_classroom_semester_steps
+      )
+    end
+    let(:avaliation_test_setting) do
+      create(:test_setting, year: 2001, number_of_decimal_places: 1)
+    end
+    let(:avaliation) do
+      create(
+        :avaliation,
+        :with_teacher_discipline_classroom,
+        teacher: teacher,
+        classroom: record_classroom,
+        test_setting: avaliation_test_setting
+      )
+    end
+    let(:recovery_diary_record) do
+      create(
+        :recovery_diary_record,
+        :with_teacher_discipline_classroom,
+        :with_students,
+        classroom: record_classroom,
+        discipline: avaliation.discipline,
+        teacher: teacher,
+        recorded_at: avaliation.test_date
+      )
+    end
+    let(:avaliation_recovery_diary_record) do
+      create(
+        :avaliation_recovery_diary_record,
+        avaliation: avaliation,
+        recovery_diary_record: recovery_diary_record
+      )
+    end
+
+    before do
+      sign_in(current_user)
+      allow(controller).to receive(:authorize).and_return(true)
+      allow(controller).to receive(:current_user_classroom).and_return(profile_classroom)
+      allow(controller).to receive(:current_user_discipline).and_return(profile_discipline)
+      allow(controller).to receive(:current_teacher).and_return(teacher)
+      allow(controller).to receive(:current_unity).and_return(profile_classroom.unity)
+      allow(controller).to receive(:current_test_setting).and_return(nil)
+
+      create(:daily_note, avaliation: avaliation)
+    end
+
+    it 'uses the decimal places of the avaliation when the profile classroom has no test setting' do
+      get :edit, params: { id: avaliation_recovery_diary_record.id, locale: 'pt-BR' }
+
+      expect(response).to have_http_status(:ok)
+      expect(assigns(:number_of_decimal_places)).to eq(1)
     end
   end
 end

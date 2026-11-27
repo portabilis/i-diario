@@ -4,7 +4,7 @@ require 'rails_helper'
 
 RSpec.describe DailyNotesController, 'unique constraint handling' do
   let(:controller) { DailyNotesController.new }
-  let(:daily_note) { instance_double(DailyNote, id: 1, classroom_id: 2) }
+  let(:daily_note) { instance_double(DailyNote, id: 1, classroom_id: 2, discipline_id: 3) }
   let(:flash) { ActionDispatch::Flash::FlashHash.new }
 
   before do

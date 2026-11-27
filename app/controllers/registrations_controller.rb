@@ -23,6 +23,8 @@ class RegistrationsController < ApplicationController
       if @user.active?
         flash[:notice] = I18n.t('devise.registrations.signed_up')
         sign_in_and_redirect @user
+        # O sign_in do cadastro não passa pelo callback de autenticação
+        ProductAnalytics::LoginTracker.call(@user, metodo: 'cadastro')
       else
         respond_with @signup, location: new_user_session_path, notice: I18n.t('registrations.students')
       end

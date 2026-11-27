@@ -3,25 +3,36 @@ name: Tests
 # Execução avulsa carrega o motivo no nome; nos demais eventos o GitHub aplica o nome padrão.
 run-name: ${{ inputs.motivo && format('Tests avulso - {0}', inputs.motivo) || '' }}
 
-# A suíte roda no push para `main` e `staging` e, em qualquer outra branch, só por disparo manual:
+# A suíte roda no push para `main` e, em qualquer outra branch, só por disparo manual:
 #   gh workflow run tests.yml --ref <branch> -f motivo='<por quê>'
-# Cada execução ocupa os runners self-hosted que as duas branches também usam.
+# A `staging` roda uma vez por dia útil pelo staging-diaria.yml, que chama este workflow por
+# `workflow_call`. Cada execução ocupa os runners self-hosted que a `main` também usa.
 #
 # O RSpec roda em quatro jobs paralelos, cada um com seu Postgres e seu Redis, ao lado do Jest.
-# O job `result` junta todos no status de commit `rspec`.
+# O job `result` junta todos na conclusão da run e, fora da run chamada por `workflow_call`, no
+# status de commit `rspec`.
 on:
   push:
     branches:
       - main
-      - staging
 
-  # `motivo` é obrigatório: a execução avulsa disputa os runners com a `main` e a `staging`, e o
-  # valor aparece no nome da run na aba Actions.
+  # `motivo` é obrigatório: a execução avulsa disputa os runners com a `main`, e o valor aparece
+  # no nome da run na aba Actions.
   workflow_dispatch:
     inputs:
       motivo:
         description: 'Por que esta execução avulsa é necessária'
         required: true
+
+  # `ref` é o commit testado. A run chamada fica no contexto do chamador (um `schedule` roda na
+  # branch padrão), então `github.sha` não é o commit testado e o status `rspec` não é publicado:
+  # o resultado é a conclusão da run do chamador.
+  workflow_call:
+    inputs:
+      ref:
+        description: 'SHA do commit a testar'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -38,7 +49,7 @@ jobs:
     name: RSpec (${{ matrix.group }}/${{ strategy.job-total }})
 
     runs-on: [self-hosted, linux]
-    timeout-minutes: 25
+    timeout-minutes: 35
 
     # Um grupo que falha não cancela os outros: a run mostra todas as falhas de uma vez, e
     # "Re-run failed jobs" repete só o grupo que falhou.
@@ -75,11 +86,14 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       # O `context` é o mesmo do job `result`: contexto igual atualiza o status, contexto
       # diferente criaria um segundo e deixaria este pendente. Todo grupo publica, porque o
       # primeiro a sair da fila varia.
       - name: Publish pending status
+        if: ${{ !inputs.ref }}
         uses: actions/github-script@v9
         with:
           script: |
@@ -186,6 +200,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -198,14 +214,15 @@ jobs:
       - name: Tests
         run: npm test
 
-  # Fecha o status de commit `rspec`. `always()` faz o job rodar também quando um grupo falha ou a
-  # run é cancelada: sem ele o status pendente nunca seria fechado. `cancelled` (concurrency ou
-  # timeout) conta como falha, para o status não dizer que passou o que não terminou.
+  # Fecha o status de commit `rspec` (fora da run chamada por `workflow_call`) e define a conclusão
+  # da run. `always()` faz o job rodar também quando um grupo falha ou a run é cancelada: sem ele o
+  # status pendente nunca seria fechado. `cancelled` (concurrency ou timeout) conta como falha, para
+  # o resultado não dizer que passou o que não terminou.
   result:
     name: Result
     if: always()
     needs: [rspec, javascript]
-    runs-on: [self-hosted, linux]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
@@ -213,19 +230,22 @@ jobs:
         uses: actions/github-script@v9
         env:
           NEEDS: ${{ toJSON(needs) }}
+          TESTED_REF: ${{ inputs.ref }}
         with:
           script: |
             const needs = JSON.parse(process.env.NEEDS);
             const failed = Object.entries(needs)
               .filter(([, job]) => job.result !== 'success')
               .map(([name, job]) => `${name}: ${job.result}`);
-            await github.rest.repos.createCommitStatus({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              sha: context.sha,
-              state: failed.length === 0 ? 'success' : 'failure',
-              context: 'rspec',
-              description: failed.length === 0 ? 'Suíte passou' : `Suíte não passou (${failed.join(', ')})`,
-              target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
-            })
+            if (!process.env.TESTED_REF) {
+              await github.rest.repos.createCommitStatus({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                sha: context.sha,
+                state: failed.length === 0 ? 'success' : 'failure',
+                context: 'rspec',
+                description: failed.length === 0 ? 'Suíte passou' : `Suíte não passou (${failed.join(', ')})`,
+                target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              })
+            }
             if (failed.length > 0) core.setFailed(`Suíte não passou (${failed.join(', ')})`);

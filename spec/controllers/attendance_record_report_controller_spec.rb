@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 require 'rails_helper'
 
 RSpec.describe AttendanceRecordReportController, type: :controller do
@@ -68,6 +70,21 @@ RSpec.describe AttendanceRecordReportController, type: :controller do
     allow(controller).to receive(:current_teacher).and_return(current_teacher)
     allow(controller).to receive(:current_unity).and_return(unity)
     allow(controller).to receive(:current_school_calendar).and_return(school_calendar)
+  end
+
+  describe 'GET #form' do
+    before do
+      allow(controller).to receive(:current_user_classroom).and_return(classroom)
+      allow(controller).to receive(:current_unity).and_return(nil)
+      request.env['REQUEST_PATH'] = ''
+    end
+
+    it 'redirects to the root path asking for a unity' do
+      get :form, params: { locale: 'pt-BR' }
+
+      expect(response).to redirect_to(root_path)
+      expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
+    end
   end
 
   describe 'POST #report' do

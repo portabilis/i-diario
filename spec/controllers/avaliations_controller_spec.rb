@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
+require_relative 'support/teacher_profile_on_grouper'
 
 RSpec.describe AvaliationsController, type: :controller do
   let(:entity) { Entity.find_by(domain: 'test.host') }
@@ -117,6 +118,19 @@ RSpec.describe AvaliationsController, type: :controller do
   # Professores nao podem desabilitar a criacao automatica de recuperacao quando a
   # configuracao geral esta habilitada: o checkbox fica travado e o valor e forcado
   # no servidor. Usuarios administradores/funcionarios continuam podendo desmarcar.
+  describe '#index' do
+    it 'redirects to the root path asking for a unity' do
+      entity.using_connection do
+        allow(controller).to receive(:current_unity).and_return(nil)
+
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
+      end
+    end
+  end
+
   describe 'should_create_recovery lock for teachers' do
     before do
       allow(controller).to receive(:current_user).and_return(user)
@@ -485,6 +499,206 @@ RSpec.describe AvaliationsController, type: :controller do
         expect(assigns(:avaliation).errors.details[:description]).to eq([])
         expect(response.body).to include(over_limit_description)
         expect(response.body).not_to include('Use o campo Observações para textos longos')
+      end
+    end
+  end
+
+  # O re-render do erro de validacao precisa das listas de Disciplina e Serie da turma. Sem turma
+  # na avaliacao, elas vem da turma corrente do professor, nao do formulario de multiplas turmas,
+  # que so existe nas telas de lote.
+  describe '#create without a classroom for a teacher' do
+    before do
+      entity.using_connection do
+        allow(controller).to receive(:current_user).and_return(user)
+        allow(user).to receive(:current_role_is_admin_or_employee?).and_return(false)
+        allow(TeacherClassroomAndDisciplineFetcher).to receive(:fetch!).and_return(
+          classrooms: Classroom.where(id: classroom.id),
+          disciplines: Discipline.where(id: discipline.id),
+          classroom_grades: ClassroomsGrade.where(classroom_id: classroom.id)
+        )
+      end
+    end
+
+    it 'renders the form with the classroom error instead of raising' do
+      entity.using_connection do
+        params = { locale: 'pt-BR', avaliation: {
+          classroom_id: '', discipline_id: discipline.id, test_date: Time.zone.today,
+          description: 'Avaliacao sem turma', grade_ids: classroom.grade_ids.join(',')
+        } }
+
+        expect { post :create, params: params }.not_to change(Avaliation, :count)
+
+        expect(response).to render_template(:new)
+        expect(assigns(:avaliation).errors[:classroom]).to be_present
+      end
+    end
+  end
+
+  # Numa área do conhecimento que agrupa descritores, o professor tem o perfil na agrupadora e só
+  # lança na disciplina real da área: a agrupadora some do formulário e o filtro padrão, que
+  # continua na agrupadora, lista a área inteira.
+  describe 'when the teacher profile is on the grouper of a knowledge area that groups descriptors' do
+    include_context 'teacher profile on a knowledge area grouper'
+
+    let!(:grouper_avaliation) do
+      create(:avaliation, discipline: grouper_discipline, classroom: grouped_classroom,
+                          teacher_id: grouped_teacher.id)
+    end
+
+    let!(:real_avaliation) do
+      create(:avaliation, discipline: real_discipline, classroom: grouped_classroom,
+                          teacher_id: grouped_teacher.id)
+    end
+
+    before do
+      allow(controller).to receive(:current_school_calendar).and_return(grouper_avaliation.school_calendar)
+    end
+
+    describe '#new' do
+      it 'lists the real disciplines of the area and not the grouper' do
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(assigns(:disciplines)).to include(real_discipline)
+        expect(assigns(:disciplines)).not_to include(grouper_discipline)
+      end
+
+      it 'leaves the discipline of the new avaliation empty' do
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(assigns(:avaliation).discipline_id).to be_nil
+      end
+    end
+
+    describe '#index' do
+      it 'lists the avaliations of the whole area with the grouper as the default filter' do
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(assigns(:avaliations)).to include(grouper_avaliation, real_avaliation)
+        expect(assigns(:filter).by_discipline_id).to eq(grouper_discipline.id)
+      end
+
+      it 'lists only the avaliations of the discipline chosen in the filter' do
+        get :index, params: { locale: 'pt-BR', filter: { by_discipline_id: real_discipline.id } }
+
+        expect(assigns(:avaliations)).to contain_exactly(real_avaliation)
+      end
+    end
+
+    # O administrador recebe o campo de disciplina travado no registro salvo, e o rotulo precisa ser
+    # o nome da disciplina em que o lancamento foi gravado, nao o nome da area
+    describe '#edit as an admin' do
+      render_views
+
+      # Os pacotes do webpack nao sao compilados no ambiente de teste: sem o stub a renderizacao
+      # estoura e o tratamento generico de erro assume antes de o formulario chegar a resposta.
+      before do
+        allow(controller).to receive(:current_user).and_return(grouped_user)
+        allow(grouped_user).to receive(:current_role_is_admin_or_employee?).and_return(true)
+        allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+        allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+      end
+
+      it 'labels the discipline field with the name of the discipline of the record' do
+        get :edit, params: { locale: 'pt-BR', id: real_avaliation.id }
+
+        input = Nokogiri::HTML(response.body).at_css('input[name="avaliation[discipline_id]"]')
+        elements = JSON.parse(input['data-elements'])
+                       .reject { |element| element['id'] == Select2Input::EMPTY_ELEMENT_ID }
+
+        expect(input['value']).to eq(real_discipline.id.to_s)
+        expect(elements.map { |element| element['text'] }).to eq([real_discipline.description])
+      end
+    end
+  end
+
+  # Salvar a edicao com a Serie vazia precisa devolver o formulario com a mensagem do campo, e nao
+  # a pagina generica de erro. A Serie enviada vazia tambem nao pode apagar as series ja gravadas,
+  # porque a atribuicao de grade_ids regrava avaliations_grades antes do save.
+  describe '#update with blank grades' do
+    render_views
+
+    # Os pacotes do webpack nao sao compilados no ambiente de teste: sem o stub a renderizacao
+    # estoura e o tratamento generico de erro assume antes de o formulario chegar a resposta.
+    before do
+      allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+      allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+    end
+
+    def submit_blank_grades
+      avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+      original_grade_ids = avaliation.grade_ids
+      allow(controller).to receive(:resource).and_return(avaliation)
+
+      patch :update, params: { locale: 'pt-BR', id: avaliation.id, avaliation: {
+        description: 'Avaliacao editada', grade_ids: ''
+      } }
+
+      [avaliation, original_grade_ids]
+    end
+
+    it 'renders the edit form with the grades message instead of the error page' do
+      entity.using_connection do
+        submit_blank_grades
+
+        expect(response).to have_http_status(:ok)
+        expect(response).to render_template(:edit)
+        expect(response.body).to include('Série não pode ficar em branco')
+        expect(response.body).not_to include('Ops!')
+        expect(response.body).to include('Avaliacao editada')
+      end
+    end
+
+    it 'keeps the saved grades of the avaliation' do
+      entity.using_connection do
+        avaliation, original_grade_ids = submit_blank_grades
+
+        expect(avaliation.reload.grade_ids).to match_array(original_grade_ids)
+      end
+    end
+
+    it 'renders the form with the lists of a teacher instead of raising' do
+      entity.using_connection do
+        allow(user).to receive(:current_role_is_admin_or_employee?).and_return(false)
+        allow(TeacherClassroomAndDisciplineFetcher).to receive(:fetch!).and_return(
+          classrooms: Classroom.all, disciplines: Discipline.all, classroom_grades: ClassroomsGrade.all
+        )
+
+        avaliation, original_grade_ids = submit_blank_grades
+
+        expect(response).to have_http_status(:ok)
+        expect(response).to render_template(:edit)
+        expect(TeacherClassroomAndDisciplineFetcher).to have_received(:fetch!)
+        expect(avaliation.reload.grade_ids).to match_array(original_grade_ids)
+      end
+    end
+  end
+
+  # A falha do save reabre o formulario pela mesma lista da action edit: para administrador e
+  # servidor, o select de Serie sai das series da propria avaliacao, e sem elas o campo volta sem
+  # opcao nenhuma.
+  describe '#update with a save refused by another validation' do
+    render_views
+
+    before do
+      allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+      allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+    end
+
+    it 'renders the form with the grades of the avaliation' do
+      entity.using_connection do
+        avaliation = create(:avaliation, :with_teacher_discipline_classroom)
+        over_limit_description = 'a' * (Avaliation::DESCRIPTION_MAX_LENGTH + 1)
+        allow(controller).to receive(:resource).and_return(avaliation)
+
+        patch :update, params: { locale: 'pt-BR', id: avaliation.id, avaliation: {
+          test_date: I18n.l(avaliation.test_date), description: over_limit_description,
+          grade_ids: avaliation.grade_ids.join(',')
+        } }
+
+        expect(response).to have_http_status(:ok)
+        expect(response).to render_template(:edit)
+        expect(avaliation.reload.description).not_to eq(over_limit_description)
+        expect(assigns(:grades)).to match_array(avaliation.grades)
       end
     end
   end

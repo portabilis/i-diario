@@ -356,9 +356,9 @@ RSpec.describe IeducarApi::PostGeneralAbsences, type: :service do
         OpenSSL::SSL::SSLError,
         SocketError
       ].each do |error_class|
-        it "raises NetworkException on #{error_class} so the worker retries" do
+        it "raises NetworkException on #{error_class} so the worker retries, without paging" do
           allow(RestClient::Request).to receive(:execute).and_raise(error_class, 'falha de transporte')
-          expect(Honeybadger).to receive(:notify)
+          expect(Honeybadger).not_to receive(:notify)
 
           expect {
             service.send_post(params)
@@ -366,9 +366,16 @@ RSpec.describe IeducarApi::PostGeneralAbsences, type: :service do
         end
       end
 
-      it 'raises NetworkException on a system call error so the worker retries' do
+      it 'logs the transport failure as a warning' do
+        allow(RestClient::Request).to receive(:execute).and_raise(RestClient::Exceptions::OpenTimeout)
+        expect(Rails.logger).to receive(:warn).with(/falha de rede ao enviar.*OpenTimeout/)
+
+        expect { service.send_post(params) }.to raise_error(IeducarApi::Base::NetworkException)
+      end
+
+      it 'raises NetworkException on a system call error so the worker retries, without paging' do
         allow(RestClient::Request).to receive(:execute).and_raise(Errno::ECONNREFUSED)
-        expect(Honeybadger).to receive(:notify)
+        expect(Honeybadger).not_to receive(:notify)
 
         expect {
           service.send_post(params)

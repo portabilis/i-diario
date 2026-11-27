@@ -28,15 +28,15 @@ linhas.
 ## Pré-requisitos
 
 - Aplicação acessível na URL de `E2E_BASE_URL`, com o banco da base de demonstração.
-- Sessão autenticada em `spec/e2e/.auth/user.json` (não recriar o login).
-- O perfil precisa ter professor, turma e disciplina correntes, senão os `before_action` de `require_current_classroom`
-  e `require_current_teacher` redirecionam para a tela inicial.
-- O vínculo do professor com a turma precisa permitir lançar faltas por componente
-  (`teacher_discipline_classrooms.allow_absence_by_discipline` diferente de zero).
+- Sessão do professor em `spec/e2e/.auth/teacher.json`, gravada pelo projeto `setup` do Playwright com
+  `E2E_TEACHER_EMAIL` definida (não recriar o login).
+- O professor é semeado pelo `rake e2e:seed`: o perfil dele tem professor, turma e disciplina correntes, senão os
+  `before_action` de `require_current_classroom` e `require_current_teacher` redirecionam para a tela inicial.
+- O vínculo do professor com a turma tem `allow_absence_by_discipline` maior que zero, que o seed grava.
   O `require_specific_teacher` devolve para a tela inicial com "Este recurso foi desenvolvido apenas para professores
   de áreas especificas" quando esse valor é zero (`app/controllers/conceptual_exams_in_batchs_controller.rb:347-353`).
-- Uma etapa da turma do perfil com lançamento em pelo menos uma disciplina que **não** seja a disciplina do perfil.
-  É esse lançamento que coloca a linha na lista sem dar valor na disciplina corrente.
+- O lançamento semeado tem conceito só na segunda disciplina da série, e a disciplina do perfil é a primeira: a etapa
+  entra na lista sem dar valor na disciplina corrente.
 
 ## Cenários
 
@@ -60,8 +60,10 @@ o link "Editar".
 - Tabela de registros: `table#resources`, corpo `#resources-tbody`
 - Linha da etapa: `#resources-tbody tr` que contém o link "Editar"
 - Coluna de status: `.label-warning` com o texto de `ConceptualExamStatus::INCOMPLETE` ("Incompleto")
-- Se o `before_action` devolver para `/`, o cenário não roda: a tela depende do vínculo com lançamento de faltas por
-  componente, e a base de demonstração não tem nenhum
+- Botões da linha: `a.btn-success` ("Editar") e `a.btn-danger` ("Excluir"); o tooltip do Bootstrap move o `title`
+  para `data-original-title` depois do load, então a classe é o seletor estável
+- Asserção: caminho `/diario-de-avaliacoes-conceituais-em-lote` depois do `goto`, título do documento, tabela visível,
+  status "Incompleto" e os dois botões visíveis
 
 #### CT-02: "Editar" da linha abre o lançamento da etapa com a data do lançamento da turma
 
@@ -79,8 +81,10 @@ vazia ou fora da etapa volta para a tela de novo lançamento com erro, em vez de
 - `href` do link "Editar" na linha: `conceptual_exams_in_batchs_path` com `conceptual_exam[classroom_id]`,
   `conceptual_exam[step_id]`, `conceptual_exam[step_number]`, `conceptual_exam[recorded_at]` e
   `conceptual_exam[discipline_id]` (método `POST`)
-- A data do link é o que o CT-02 compara com o campo `#conceptual_exam_recorded_at` da tela de destino
-- Seletor do botão: link com o texto "Editar" (o rótulo vem de `helpers.links.edit_html`)
+- A data do link é o que o CT-02 compara com o campo `#conceptual_exam_recorded_at` da tela de destino, no formato
+  `dd/mm/aaaa`
+- Asserção: `form.smart-form.conceptual_exam` e `#conceptual_exam_values_table` visíveis, e o campo de data com o
+  valor do `href`
 
 ### Não regressão
 
@@ -99,19 +103,53 @@ etapa" exige dois lançamentos com datas diferentes na mesma etapa, dado que a b
 lançamentos de uma etapa compartilham a data). O primeiro ramo do helper, que preserva o comportamento das linhas que
 já funcionavam, fica coberto por `spec/helpers/conceptual_exam_helper_spec.rb`.
 
-## Restrições de dado
+### Exclusão pela linha
 
-- O `require_specific_teacher` só deixa a tela abrir quando o vínculo do professor com a turma permite lançar faltas por
-  componente (`teacher_discipline_classrooms.allow_absence_by_discipline` diferente de zero), valor que vem do i-Educar
-  (`permite_lancar_faltas_componente`,
-  `app/services/ieducar_synchronizers/teacher_discipline_classrooms_synchronizer.rb:155-157`).
-  Sem esse vínculo, a resposta é um redirect para `/` com o aviso "Este recurso foi desenvolvido apenas para
-  professores de áreas especificas".
-- O defeito só se reproduz com uma etapa que tenha lançamento em outra disciplina e nenhum valor na disciplina do
-  perfil.
+#### CT-04: "Excluir" na etapa sem conceito da disciplina avisa e não exclui nada
 
-Os cenários CT-01 e CT-02 estão escritos em `spec/e2e/diario-de-avaliacoes-conceituais-em-lote-etapa-sem-disciplina.spec.js`
-e ficam em `test.skip` enquanto o perfil não atender as duas restrições acima.
+- **Dado que** a etapa não tem conceito da disciplina do perfil
+- **Quando** clica em "Excluir" e confirma o diálogo
+- **Então** a listagem volta com o aviso `Não havia conceitos desta disciplina para excluir nesta etapa.` e a etapa
+  continua listada
+
+Oráculo: a mensagem de retorno da listagem (`config/locales/views/conceptual_exams_in_batchs.yml:8`, chave
+`destroy_nothing`) e a contagem de linhas da tabela.
+
+#### CT-05: "Excluir" na etapa com conceito da disciplina mantém o lançamento de outra disciplina
+
+- **Dado que** a etapa tem conceito da disciplina do perfil e das outras disciplinas
+- **Quando** clica em "Excluir" e confirma o diálogo
+- **Então** a listagem volta com `Avaliações conceituais foram excluídas com sucesso!`, e a etapa continua listada
+  porque o lançamento ainda guarda conceito de outra disciplina
+
+Oráculo: a mensagem de sucesso (`config/locales/views/conceptual_exams_in_batchs.yml:6`, chave `destroy_success`) e a
+linha da etapa depois da exclusão (`app/services/conceptual_exams_in_batchs/destroy_multiple.rb`: o lançamento só é
+apagado quando fica sem nenhum conceito de nenhuma disciplina).
+
+**Detalhes Técnicos:**
+- Ação: o link `a.btn-danger` da linha, com `method: :delete` e `data-confirm`, então o diálogo nativo é aceito antes
+  do clique
+- `href`: `/diario-de-avaliacoes-conceituais-em-lote/destroy_multiple` com `conceptual_exam[classroom_id]`,
+  `conceptual_exam[discipline_id]`, `conceptual_exam[recorded_at]`, `conceptual_exam[step_id]` e
+  `conceptual_exam[step_number]` da linha
+- Mensagem: `#flash-messages .alert`
+
+Os dois cenários estão em `test.fixme` no spec, porque o clique é irreversível e altera o lançamento que os outros
+specs leem em paralelo: o CT-05 apaga o conceito da disciplina do perfil, e a pré-condição do CT-04 (nenhum conceito
+dessa disciplina na etapa) cai assim que o CT-03 do roteiro do alcance reenvia o formulário da mesma etapa.
+A listagem não distingue a etapa sem conceito da disciplina da etapa com conceito, então o spec não pode decidir em
+tempo de execução qual dos dois casos está diante dele.
+Habilitar os dois pede um segundo lançamento semeado só para a exclusão, ou um grupo serial isolado dos demais specs.
+
+## Navegação desta fase
+
+Conferido na tela com a sessão do professor semeado, na turma "3° Ano 1 - M" (2026):
+
+- `/diario-de-avaliacoes-conceituais-em-lote` lista uma linha, com a etapa "3º Trimestre (01/07/2026 a 30/12/2026)",
+  o status "Incompleto" e os botões "Visualizar" (desabilitado), "Editar" e "Excluir";
+- o "Editar" abre o formulário de valores, com `form.smart-form.conceptual_exam` e
+  `#conceptual_exam_values_table`, a data do campo igual à do `href` do link, e as colunas dos dois alunos da
+  turma na disciplina do perfil.
 
 ## Autovalidação do roteiro
 
@@ -119,22 +157,23 @@ e ficam em `test.skip` enquanto o perfil não atender as duas restrições acima
   1. "a tela volta a abrir" rastreia em CT-01.
   2. "os botões funcionando como nas demais linhas" rastreia em CT-02, e a parte que a tela não distingue fica
      declarada em CT-03.
-- Cenários com rastreio: 3 de 3 (CT-01 e CT-02 no critério da abertura e dos botões; CT-03 no ramo que já funcionava
-  e não pode regredir).
-- Cenários navegados: 0 de 3, pelas duas restrições descritas em "Restrições de dado".
-- Divergências contra o critério de aceite: não observáveis enquanto a tela não abrir para o perfil do E2E.
+- Cenários com rastreio: 5 de 5 (CT-01 e CT-02 no critério da abertura e dos botões; CT-03 no ramo que já funcionava
+  e não pode regredir; CT-04 e CT-05 na exclusão pela linha).
+- Cenários navegados: 2 de 5, CT-01 e CT-02. CT-03 depende de dois lançamentos com datas diferentes na mesma etapa, e
+  CT-04 e CT-05 são escritas irreversíveis no lançamento semeado.
+- Divergências contra o critério de aceite: nenhuma.
 
 | Achado | Decisão | Evidência |
 |---|---|---|
-| A tela redireciona para `/` antes de renderizar, com o aviso de professor de área específica | CT-01 e CT-02 ficam em `test.skip` enquanto o vínculo do perfil tiver `allow_absence_by_discipline` zero | `app/controllers/conceptual_exams_in_batchs_controller.rb:347-353` e redirect de `/diario-de-avaliacoes-conceituais-em-lote` para `/` |
-| A base de demonstração não tem etapa com lançamento fora da disciplina do perfil | Sem esse dado, a linha do defeito não existe e o `antes` não se reproduz; a correção fica coberta por `spec/helpers/conceptual_exam_helper_spec.rb` e `spec/views/conceptual_exams_in_batchs/_resources.html.erb_spec.rb` | Os lançamentos da base têm valor em todas as disciplinas que o professor leciona na turma |
+| A tela só abre com o vínculo que permite lançar faltas por componente, e a base de demonstração não tem nenhum | O pré-requisito fica no roteiro e o seed do professor grava o vínculo com `allow_absence_by_discipline = 1` | `app/controllers/conceptual_exams_in_batchs_controller.rb:347-353` e `app/services/e2e_teacher_seeder.rb` |
+| A etapa sem valor na disciplina do perfil precisa de um lançamento em outra disciplina para existir | O seed grava o lançamento com conceito só na segunda disciplina da série | `app/services/e2e_teacher_seeder.rb` e a linha "Incompleto" da navegação acima |
 | A listagem não mostra a data do link, então "a data veio do lançamento da disciplina" não é observável nela | CT-03 compara o `href` do link com o campo `recorded_at` da tela de destino e fica fora da automação pela falta de dois lançamentos com datas diferentes na mesma etapa | `app/views/conceptual_exams_in_batchs/_resources.html.erb:27` e `app/views/conceptual_exams_in_batchs/edit_multiple.html.erb:31-33` |
 | O status da linha já trata a etapa sem valor na disciplina, e marca "Incompleto" | CT-01 confere o rótulo de status na linha, que é o que o usuário vê junto com o botão | `app/controllers/conceptual_exams_in_batchs_controller.rb:298-345` |
+| O "Excluir" é irreversível e altera o lançamento que os outros specs leem em paralelo | CT-04 e CT-05 ficam em `test.fixme`, com o motivo no arquivo | `spec/e2e/diario-de-avaliacoes-conceituais-em-lote-etapa-sem-disciplina.spec.js` e `app/services/conceptual_exams_in_batchs/destroy_multiple.rb` |
 
 ## Fora de escopo (não automatizado)
 
 | Cenário | Motivo |
 |---|---|
 | CT-03, a data da linha que tem valor na disciplina do perfil | Exige dois lançamentos com datas diferentes na mesma etapa, dado que a base não tem |
-| Botão "Excluir" da mesma linha | `ConceptualExamsInBatchs::DestroyMultiple` apaga todos os lançamentos da turma na etapa, inclusive os das outras disciplinas: exercitar isso na base de demonstração é escrita destrutiva |
-| Criação do lançamento parcial para o `antes` | Criar dado de teste no banco da demonstração está fora do que a fase faz |
+| CT-04 e CT-05, a exclusão pela linha | O clique apaga conceito do lançamento semeado que os outros specs leem em paralelo, e a listagem não distingue a etapa com conceito da etapa sem conceito antes do clique |

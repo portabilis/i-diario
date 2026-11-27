@@ -32,6 +32,8 @@ module Api
         creator.find_or_create!
 
         if (daily_frequency = creator.daily_frequencies[0])
+          track_daily_frequency(daily_frequency)
+
           UniqueDailyFrequencyStudentsCreator.call_worker(
             current_entity.id,
             daily_frequency.classroom_id,
@@ -94,7 +96,33 @@ module Api
       end
 
       def user_id
-        @user_id ||= params[:user_id] || User.find_by_teacher_id(params[:teacher_id])&.id || 1
+        @user_id ||= requesting_user_id || 1
+      end
+
+      def requesting_user_id
+        return @requesting_user_id if defined?(@requesting_user_id)
+
+        @requesting_user_id = params[:user_id] || User.find_by_teacher_id(params[:teacher_id])&.id
+      end
+
+      # Sem o usuário de quem lançou, current_user cai no usuário 1 e o uso iria para a pessoa errada:
+      # nesse caso o evento não sai. A escola e o ano são os da turma: o perfil atual do usuário é o
+      # último escolhido na web e pode ser de outra escola.
+      #
+      # O create é find-or-create do diário, então o evento sai a cada chamada, exista ou não o diário:
+      # quem lê o evento conta diários únicos por turma e data.
+      def track_daily_frequency(daily_frequency)
+        return if requesting_user_id.blank?
+
+        ProductAnalytics.track(
+          'frequencia_registrada',
+          user: current_user,
+          classroom: classroom,
+          turma_id: daily_frequency.classroom_id,
+          disciplina_id: daily_frequency.discipline_id,
+          tipo_frequencia: analytics_frequency_type(daily_frequency.discipline_id),
+          data_aula: daily_frequency.frequency_date
+        )
       end
 
       def period

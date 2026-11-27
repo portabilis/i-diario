@@ -41,10 +41,12 @@
     <div class="col col-sm-4">
       <% if current_user.current_role_is_admin_or_employee? %>
         <%= f.input :discipline_id, as: :select2_discipline, user: current_user, record: f.object,
-                    classroom_id: @avaliation_exemption.classroom_id %>
+                    classroom_id: @avaliation_exemption.classroom_id, without_grouper: true %>
       <% else %>
-         <%= f.input :discipline_id, as: :select2, elements: @disciplines, user: current_user, record: f.object,
-                      classroom_id: @avaliation_exemption.classroom_id, readonly: action_name != 'new'  %>
+         <%= f.input :discipline_id, as: :select2,
+                     elements: DisciplineDecorator.data_for_select2(@disciplines, f.object.avaliation&.discipline),
+                     user: current_user, record: f.object,
+                     classroom_id: @avaliation_exemption.classroom_id, readonly: action_name != 'new'  %>
       <% end %>
     </div>
 

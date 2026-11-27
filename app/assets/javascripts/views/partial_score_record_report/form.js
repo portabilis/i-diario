@@ -4,7 +4,7 @@ $(function () {
   var flashMessages = new FlashMessages();
   var $classroom = $('#partial_score_record_report_form_classroom_id');
   var $unity = $('#partial_score_record_report_form_unity_id');
-  var $student = $('#partial_score_record_report_form_student_id');
+  var $student = $('#partial_score_record_report_form_students_ids');
   var $classroomStepContainer = $('[classroom-step-container]');
   var $schoolStepContainer = $('[school-step-container]');
   var $school_calendar_classroom_step = $('#partial_score_record_report_form_school_calendar_classroom_step_id');

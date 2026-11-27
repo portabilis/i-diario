@@ -138,6 +138,17 @@ RSpec.describe DailyFrequenciesController, type: :controller do
       }
     end
 
+    context 'without a school calendar for the profile' do
+      it 'redirects to the root path asking for a school calendar' do
+        allow(controller).to receive(:current_school_calendar).and_return(nil)
+
+        post_frequency('')
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.daily_frequencies.require_school_calendar'))
+      end
+    end
+
     context 'when no absence justification is sent' do
       it 'saves the frequency of the whole classroom' do
         post_frequency('')
@@ -236,12 +247,32 @@ RSpec.describe DailyFrequenciesController, type: :controller do
 
         expect(response).to redirect_to /#{edit_multiple_daily_frequencies_path}/
       end
+
+      it 'tracks the saved daily frequency' do
+        allow(ProductAnalytics).to receive(:track)
+
+        post :create_or_update_multiple, params: multiple_params(classroom)
+
+        expect(ProductAnalytics).to have_received(:track).with(
+          'frequencia_registrada',
+          turma_id: classroom.id, disciplina_id: discipline.id, tipo_frequencia: 'por_disciplina',
+          data_aula: Date.current
+        )
+      end
     end
 
     # A turma vem da requisição: sem o alcance, o professor grava frequência em qualquer turma
     context 'when the current teacher has no link to the classroom' do
       let(:other_classroom) do
         create(:classroom, :with_classroom_trimester_steps, unity: unity, school_calendar: school_calendar)
+      end
+
+      it 'does not track a denied write' do
+        allow(ProductAnalytics).to receive(:track)
+
+        post :create_or_update_multiple, params: multiple_params(other_classroom)
+
+        expect(ProductAnalytics).not_to have_received(:track).with('frequencia_registrada', any_args)
       end
 
       it 'denies the write and redirects to the home page' do
@@ -316,6 +347,69 @@ RSpec.describe DailyFrequenciesController, type: :controller do
       end
     end
 
+    context 'when the student is in active search' do
+      render_views
+
+      before do
+        stub_view_assets
+        record_frequency_on('2017-02-28')
+        create(:active_search, student_enrollment: StudentEnrollmentClassroom.last.student_enrollment,
+                               start_date: '2017-02-01')
+      end
+
+      def ignore_student_attribute
+        Nokogiri::HTML(response.body).at_css('tr.nested-fields')['data-ignore-student']
+      end
+
+      # O aluno em busca ativa só continua lançável com o parâmetro ligado; quem recebe "true"
+      # tem o checkbox travado pela tela, e a frequência dele não é enviada.
+      it 'renders the row as not ignored when the configuration allows active search frequency' do
+        GeneralConfiguration.current.update!(allow_active_search_frequency: true)
+
+        get :edit_multiple, params: params
+
+        expect(ignore_student_attribute).to eq('false')
+      end
+
+      it 'renders the row as ignored when the configuration does not allow active search frequency' do
+        GeneralConfiguration.current.update!(allow_active_search_frequency: false)
+
+        get :edit_multiple, params: params
+
+        expect(ignore_student_attribute).to eq('true')
+      end
+    end
+
+    context 'when the student is exempted from the discipline' do
+      render_views
+
+      before do
+        stub_view_assets
+        record_frequency_on('2017-02-28')
+        exempted_enrollment = StudentEnrollmentClassroom.last.student_enrollment
+        create(:student_enrollment_classroom, classrooms_grade: classrooms_grade)
+        GeneralConfiguration.current.update!(type_of_teaching: true)
+        create(:student_enrollment_exempted_discipline,
+               student_enrollment: exempted_enrollment, discipline: discipline, steps: '1')
+      end
+
+      # A linha travada não envia a modalidade das aulas seguintes: o select de uma aula extra sem
+      # o student_id faz a validação do aluno falhar e desfaz o lançamento da turma inteira.
+      it 'does not render the type of teaching of the extra classes on the ignored row' do
+        get :edit_multiple, params: params
+
+        page = Nokogiri::HTML(response.body)
+        ignored_row = page.at_css('tr.nested-fields[data-ignore-student="true"]')
+        launchable_row = page.at_css('tr.nested-fields[data-ignore-student="false"]')
+
+        expect(ignored_row).to be_present
+        expect(launchable_row).to be_present
+        expect(ignored_row.at_css('[data-id="type_of_teaching"]')).to be_present
+        expect(ignored_row.at_css('[data-id="type_of_teaching_input"]')).to be_nil
+        expect(launchable_row.at_css('[data-id="type_of_teaching_input"]')).to be_present
+      end
+    end
+
     context 'when the frequency date belongs to a step of the classroom calendar' do
       render_views
 
@@ -386,6 +480,43 @@ RSpec.describe DailyFrequenciesController, type: :controller do
           'Por etapa (a data não pertence a nenhuma etapa do calendário)'
         )
         expect(by_step_print_item['class']).to eq('disabled')
+      end
+    end
+  end
+
+  describe 'GET #new' do
+    context 'without a unity in the profile' do
+      it 'redirects to the root path asking for a unity' do
+        allow(controller).to receive(:current_unity).and_return(nil)
+
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
+      end
+    end
+
+    context 'without a school calendar for the profile' do
+      it 'redirects to the root path asking for a school calendar' do
+        allow(controller).to receive(:current_school_calendar).and_return(nil)
+
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.daily_frequencies.require_school_calendar'))
+      end
+    end
+
+    context 'with a unity discarded after it was chosen in the profile' do
+      it 'redirects to the root path asking for a unity' do
+        unity.discard
+
+        expect(user.reload.current_unity).to be_nil
+
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
       end
     end
   end

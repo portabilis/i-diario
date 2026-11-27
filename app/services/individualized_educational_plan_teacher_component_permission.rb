@@ -65,10 +65,11 @@ class IndividualizedEducationalPlanTeacherComponentPermission
     @iep.iep_curricular_plannings + @iep.iep_periodic_evaluations
   end
 
-  # "Tocada" cobre também a alteração só de acomodações (seção 4), que mexe nos registros de
-  # junção sem marcar a própria linha como changed?.
+  # "Tocada" cobre também a alteração só de acomodações (seção 4) ou de habilidades, que mexe
+  # nos registros filhos sem marcar a própria linha como changed?.
   def touched?(line)
-    line.new_record? || line.marked_for_destruction? || options_touched?(line) || content_changed?(line)
+    line.new_record? || line.marked_for_destruction? || options_touched?(line) ||
+      skills_touched?(line) || content_changed?(line)
   end
 
   # Mudança real de conteúdo, ignorando diferenças que o round-trip do form gera sem edição:
@@ -88,6 +89,13 @@ class IndividualizedEducationalPlanTeacherComponentPermission
     return false unless line.is_a?(IepCurricularPlanning)
 
     line.iep_curricular_planning_options.any? { |option| option.new_record? || option.marked_for_destruction? }
+  end
+
+  # Alterou as habilidades da linha: alguma incluída, removida ou com texto/situação mudados.
+  def skills_touched?(line)
+    skills = line.is_a?(IepCurricularPlanning) ? line.iep_planned_skills : line.iep_skill_evaluations
+
+    skills.any? { |skill| skill.new_record? || skill.marked_for_destruction? || content_changed?(skill) }
   end
 
   def line_authorized?(line)

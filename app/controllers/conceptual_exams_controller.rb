@@ -78,6 +78,14 @@ class ConceptualExamsController < ApplicationController
       @conceptual_exam.current_user = current_user
 
       render :new and return unless @conceptual_exam.save
+
+      ProductAnalytics.track(
+        'notas_lancadas',
+        tipo: 'conceitual',
+        acao: @conceptual_exam.previous_changes.key?('id') ? 'criado' : 'atualizado',
+        turma_id: @conceptual_exam.classroom_id,
+        etapa: @conceptual_exam.step_number
+      )
       respond_to_save
     rescue ActiveRecord::RecordNotUnique
       retry
@@ -100,6 +108,13 @@ class ConceptualExamsController < ApplicationController
     authorize @conceptual_exam
 
     if @conceptual_exam.save
+      ProductAnalytics.track(
+        'notas_lancadas',
+        tipo: 'conceitual',
+        acao: 'atualizado',
+        turma_id: @conceptual_exam.classroom_id,
+        etapa: @conceptual_exam.step_number
+      )
       respond_to_save
     else
       set_options_by_user

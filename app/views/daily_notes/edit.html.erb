@@ -10,7 +10,7 @@
     <tbody style="border-bottom: 1px solid #ccc;">
       <td><%= @daily_note.classroom.unity %></td>
       <td><%= @daily_note.classroom %></td>
-      <td><%= @daily_note.discipline %></td>
+      <td><%= @daily_note.discipline&.description %></td>
       <td><%= @daily_note.avaliation.description_to_teacher %></td>
       <td style='white-space: nowrap;width: 1%;'>
         <%= link_to("#", class: 'btn btn-primary btn-exempt-students-disabled open-exemption-modal',

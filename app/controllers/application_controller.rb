@@ -22,6 +22,8 @@ class ApplicationController < ActionController::Base
   before_action :set_honeybadger_context
   around_action :set_user_current
   around_action :set_thread_origin_type
+  # Depois dos around_action: o after_action dele precisa da rede, do usuário e da origem da requisição
+  include ProductAnalyticsTracking
 
   respond_to :html, :json
 
@@ -277,6 +279,14 @@ class ApplicationController < ActionController::Base
     redirect_to root_path
   end
 
+  def require_current_unity
+    return if current_unity
+
+    flash[:alert] = t('errors.general.require_current_unity')
+
+    redirect_to root_path
+  end
+
   def require_allow_to_modify_prev_years
     return if can_change_school_year?
     return unless current_user.current_role_is_admin_or_employee?
@@ -455,6 +465,8 @@ class ApplicationController < ActionController::Base
     if username && server && dir
       system("rsync -aHAXx --remove-source-files --quiet \"ssh -T -c aes128-gcm@openssh.com -o Compression=no -x \" #{Rails.root}/public#{name} #{username}@#{server}:#{dir}")
     end
+
+    ProductAnalytics.track('relatorio_emitido', relatorio: prefix, tela: controller_name)
 
     redirect_to name
   end
