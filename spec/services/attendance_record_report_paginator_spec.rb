@@ -8,7 +8,8 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
       second_teacher_signature: second_teacher_signature,
       dependence_note: dependence_note,
       extra_school_events_band: extra_school_events_band,
-      report_header_texts: report_header_texts
+      report_header_texts: report_header_texts,
+      report_header_values: report_header_values
     )
   end
 
@@ -18,6 +19,7 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
   let(:dependence_note) { false }
   let(:extra_school_events_band) { false }
   let(:report_header_texts) { ['Prefeitura Municipal', 'Secretaria Municipal de Educação', 'Escola Municipal'] }
+  let(:report_header_values) { { classroom: '6º Ano D', discipline: 'Arte', teacher: 'MARIA DA SILVA' } }
 
   let(:one_line_row) { student_row('Aluno de teste com nome curto') }
   # O nome social ocupa duas linhas: o nome social e o nome de registro, que tem 202pt de largura
@@ -114,6 +116,29 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
 
         expect(rows_by_page([block(rows)])).to eq([20, 6])
       end
+    end
+  end
+
+  context 'when the teacher or the classroom name breaks in the report header' do
+    let(:rows) { [block(Array.new(40) { social_name_row })] }
+
+    it 'reserves one extra line when the teacher name takes two lines' do
+      # 34 caracteres a 10pt passam dos 193,5pt úteis da célula de 200pt
+      report_header_values[:teacher] = 'ALESSANDRA MENEZES BASTOS DA SILVA'
+
+      expect(rows_by_page(rows)).to eq([17, 21, 2])
+    end
+
+    it 'reserves the lines of the classroom and of the teacher together' do
+      # Turma e professor em duas linhas cada: 22pt a mais, 17 linhas de 22,5pt
+      report_header_values[:classroom] = 'AEE 4º feira - VESP - 1º turma'
+      report_header_values[:teacher] = 'ALESSANDRA MENEZES BASTOS DA SILVA'
+
+      expect(rows_by_page(rows)).to eq([17, 21, 2])
+    end
+
+    it 'keeps the rows of the first page when the names fit in one line' do
+      expect(rows_by_page(rows)).to eq([18, 21, 1])
     end
   end
 

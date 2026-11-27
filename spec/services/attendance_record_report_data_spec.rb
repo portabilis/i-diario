@@ -3,11 +3,11 @@ require 'rails_helper'
 RSpec.describe AttendanceRecordReportData, type: :service do
   let(:entity) { Entity.first || create(:entity) }
   let(:entity_configuration) { create(:entity_configuration) }
-  let(:discipline) { create(:discipline) }
-  let(:classroom) { create(:classroom, :with_classroom_semester_steps) }
+  let(:discipline) { create(:discipline, description: 'Arte') }
+  let(:classroom) { create(:classroom, :with_classroom_semester_steps, description: '6º Ano D') }
   let(:school_calendar) { classroom.calendar.school_calendar }
   let(:year) { school_calendar.year }
-  let(:teacher) { create(:teacher) }
+  let(:teacher) { create(:teacher, name: 'Maria da Silva') }
   let(:current_user) { create(:user, teacher_id: teacher.id) }
   let(:classrooms_grade) { create(:classrooms_grade, classroom: classroom) }
   # Datas dentro da primeira etapa (semestre) do calendário da turma e anteriores à data
