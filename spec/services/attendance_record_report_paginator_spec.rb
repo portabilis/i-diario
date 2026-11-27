@@ -1,17 +1,7 @@
 require 'rails_helper'
 
 RSpec.describe AttendanceRecordReportPaginator, type: :service do
-  subject(:paginator) do
-    described_class.new(
-      display_header_on_all_pages: display_header_on_all_pages,
-      show_percentage: show_percentage,
-      second_teacher_signature: second_teacher_signature,
-      dependence_note: dependence_note,
-      extra_school_events_band: extra_school_events_band,
-      report_header_texts: report_header_texts,
-      report_header_values: report_header_values
-    )
-  end
+  subject(:paginator) { paginator_for(report_header_values) }
 
   let(:display_header_on_all_pages) { false }
   let(:show_percentage) { false }
@@ -30,6 +20,21 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
   let(:social_name_row) { student_row("CAROL \n Nome de registro: CAROLINA FONSECA DE ANDRADE") }
   # O nome de registro passa da largura da célula sem a coluna de percentual e quebra numa terceira linha.
   let(:three_lines_row) { student_row("QUIM \n Nome de registro: JOAQUIM PEREIRA DE ALBUQUERQUE NETO") }
+
+  def paginator_for(header_values)
+    described_class.new(
+      display_header_on_all_pages: display_header_on_all_pages,
+      show_percentage: show_percentage,
+      second_teacher_signature: second_teacher_signature,
+      dependence_note: dependence_note,
+      extra_school_events_band: extra_school_events_band,
+      report_header_layout: AttendanceRecordReportHeaderLayout.new(
+        entity_texts: report_header_texts, classroom: header_values[:classroom_description],
+        year: header_values[:year], period: header_values[:period], discipline: header_values[:discipline],
+        teacher: header_values[:teacher_name]
+      )
+    )
+  end
 
   def student_row(name)
     { name: name, dependence: false, cells: ['.'], absences: 0 }
@@ -125,7 +130,8 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
   context 'when the teacher or the classroom name does not fit the base column in the report header' do
     let(:rows) { [block(Array.new(40) { social_name_row })] }
     let(:report_header_texts) do
-      ['Prefeitura Municipal', 'Secretaria Municipal de Educação', 'ESCOLA MUNICIPAL DE ENSINO FUNDAMENTAL PROFESSORA ANA MARIA']
+      ['Prefeitura Municipal', 'Secretaria Municipal de Educação',
+       'ESCOLA MUNICIPAL DE ENSINO FUNDAMENTAL PROFESSORA ANA MARIA']
     end
 
     it 'keeps the rows of the first page when the names fit in one line' do
@@ -140,12 +146,11 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
     end
 
     it 'reserves at most two lines for a name, which is cut after the second line' do
-      report_header_values[:teacher_name] = 'ALESSANDRA MENEZES BASTOS DA SILVA'
-      two_lines = rows_by_page(rows)
+      two_lines = report_header_values.merge(teacher_name: 'ALESSANDRA MENEZES BASTOS DA SILVA')
+      six_lines = report_header_values.merge(teacher_name: ('ALESSANDRA MENEZES BASTOS DA SILVA ' * 6).strip)
+      rows_by_values = ->(values) { paginator_for(values).paginate(rows).map { |page| page[:rows].size } }
 
-      report_header_values[:teacher_name] = ('ALESSANDRA MENEZES BASTOS DA SILVA ' * 6).strip
-
-      expect(rows_by_page(rows)).to eq(two_lines)
+      expect(rows_by_values.call(six_lines)).to eq(rows_by_values.call(two_lines))
     end
 
     it 'reserves the extra lines when the names need more than the columns can take from the school' do
