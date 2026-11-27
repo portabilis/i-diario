@@ -31,10 +31,12 @@
               as: :select2_discipline,
               user: current_user,
               record: f.object,
-              classroom_id: @avaliation_recovery_diary_record.recovery_diary_record.classroom_id %>
+              classroom_id: @avaliation_recovery_diary_record.recovery_diary_record.classroom_id,
+              without_grouper: true %>
           <% else %>
             <%= recovery_diary_record.association :discipline,
-              as: :select2, elements: @disciplines,
+              as: :select2,
+              elements: DisciplineDecorator.data_for_select2(@disciplines, recovery_diary_record.object.discipline),
               user: current_user,
               record: f.object,
               classroom_id: @avaliation_recovery_diary_record.recovery_diary_record.classroom_id %>

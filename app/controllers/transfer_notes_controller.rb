@@ -1,5 +1,6 @@
 class TransferNotesController < ApplicationController
   include ClassroomReach
+  include GrouperAreaDisciplines
 
   has_scope :page, default: 1
   has_scope :per, default: 10
@@ -12,9 +13,10 @@ class TransferNotesController < ApplicationController
     set_options_by_user
     set_filters
 
-    @transfer_notes = apply_scopes(TransferNote).includes({ classroom: :unity }, :discipline, :student)
-                                                .by_classroom_id(@classrooms.map(&:id))
-                                                .by_discipline_id(@disciplines.map(&:id))
+    @transfer_notes = apply_scopes(TransferNote, filter_params_expanding_grouper)
+                      .includes({ classroom: :unity }, :discipline, :student)
+                      .by_classroom_id(@classrooms.map(&:id))
+                      .by_discipline_id(@disciplines.map(&:id))
 
     @steps = SchoolCalendarDecorator.current_steps_for_select2_by_classrooms(
       current_school_calendar,
@@ -28,7 +30,7 @@ class TransferNotesController < ApplicationController
     @transfer_note = TransferNote.new(
       unity_id: current_unity.id,
       classroom_id: current_user_classroom.id,
-      discipline_id: current_user_discipline.id
+      discipline_id: current_user_posting_discipline&.id
     ).localized
 
     set_options_by_user
@@ -229,7 +231,7 @@ class TransferNotesController < ApplicationController
     return fetch_linked_by_teacher unless @admin_or_teacher
 
     @classrooms ||= [current_user_classroom]
-    @disciplines ||= [current_user_discipline]
+    @disciplines ||= current_user_disciplines_expanding_grouper
   end
 
   def set_filters
@@ -316,6 +318,6 @@ class TransferNotesController < ApplicationController
     return if current_user.current_role_is_admin_or_employee?
 
     classroom = @transfer_note.classroom
-    @disciplines = @disciplines.by_classroom(classroom).not_descriptor
+    @disciplines = @disciplines.by_classroom(classroom).not_grouper
   end
 end

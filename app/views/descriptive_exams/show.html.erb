@@ -21,7 +21,7 @@
       <td><%= @descriptive_exam.unity %></td>
       <td><%= @descriptive_exam.classroom %></td>
       <% if @descriptive_exam.discipline.present? %>
-        <td><%= @descriptive_exam.discipline %></td>
+        <td><%= @descriptive_exam.discipline.description %></td>
       <% end %>
       <% if @descriptive_exam.step_id.present? %>
         <td><%= @descriptive_exam.step %></td>
