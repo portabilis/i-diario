@@ -10,8 +10,6 @@
 # Os textos e tamanhos abaixo repetem os da view `attendance_record_report/report.html.erb`.
 class AttendanceRecordReportHeaderLayout
   PAGE_WIDTH = 813.54
-  # Larguras usadas quando o Prawn não consegue acomodar os textos na página.
-  FALLBACK_WIDTHS = [70.0, 343.55, 50.0, 50.0, 100.0, 200.0].freeze
   LOGO_WIDTH = 70
   CLASSROOM_WIDTH = 100
   DISCIPLINE_WIDTH = 200
@@ -29,11 +27,7 @@ class AttendanceRecordReportHeaderLayout
   end
 
   def column_widths
-    @column_widths ||= begin
-      table_column_widths.map { |width| width.round(2) }
-    rescue Prawn::Errors::CannotFit
-      FALLBACK_WIDTHS
-    end
+    @column_widths ||= table_column_widths.map { |width| width.round(2) }
   end
 
   def entity_width
