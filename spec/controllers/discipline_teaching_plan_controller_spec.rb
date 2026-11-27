@@ -155,6 +155,19 @@ RSpec.describe DisciplineTeachingPlansController, type: :controller do
       end
     end
 
+    context 'when the profile has no unity' do
+      before do
+        allow(controller).to receive(:current_unity).and_return(nil)
+
+        get :index, params: { locale: 'pt-BR' }
+      end
+
+      it 'redirects to the root path asking for a unity' do
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
+      end
+    end
+
     context 'with author filter' do
       context 'when the author is the current teacher' do
         before do
