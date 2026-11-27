@@ -15,6 +15,11 @@ class ReportTextLineCounter
     @size = size
   end
 
+  # Largura em pontos do texto numa linha só.
+  def text_width(text)
+    width_of(text.to_s)
+  end
+
   def lines_count(text)
     lines = 0
     line = ''

@@ -95,7 +95,16 @@ class AttendanceRecordReportData
       period: "De #{@start_at} a #{@end_at}",
       discipline: discipline_display,
       teacher_name: report_teacher.try(:name).to_s
-    }
+    }.merge(header_column_widths)
+  end
+
+  def header_column_widths
+    layout = AttendanceRecordReportHeaderLayout.new(
+      [@entity_configuration.try(:entity_name), @entity_configuration.try(:organ_name),
+       @daily_frequencies.first.unity.name]
+    )
+
+    { entity_column_width: layout.entity_width, teacher_column_width: layout.teacher_width }
   end
 
   def discipline_display

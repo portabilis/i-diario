@@ -138,10 +138,10 @@
   }
 
   col.logo-column { width: 70pt; }
-  col.entity-column { width: 343.55pt; }
+  col.entity-column { width: <%= header[:entity_column_width] %>pt; }
   col.classroom-column { width: 50pt; }
   col.year-column { width: 100pt; }
-  col.period-column { width: 200pt; }
+  col.period-column { width: <%= header[:teacher_column_width] %>pt; }
 
   /* Grid de frequências */
   .grid {
