@@ -65,6 +65,16 @@ RSpec.describe 'attendance_record_report/report', type: :view do
     expect(rendered.scan('class="legend"').size).to eq(1)
   end
 
+  # O paginador reserva no máximo duas linhas para turma, disciplina e professor nas larguras de `column_widths`:
+  # a view precisa desenhar essas larguras e cortar o texto depois da segunda linha.
+  it 'draws the report header columns with the given widths and clips the names after two lines' do
+    expect(rendered.scan(/<col style="width: ([\d.]+)pt">/).flatten).to eq(%w[70.0 343.55 50.0 50.0 100.0 200.0])
+    expect(rendered).to include('<div class="value-text">5º ano</div>')
+    expect(rendered).to include('<div class="value-text">Matemática</div>')
+    expect(rendered).to include('<div class="value-text">Professora</div>')
+    expect(rendered).to match(/\.report-header \.value-text \{\s*max-height: 22pt;\s*overflow: hidden;/)
+  end
+
   it 'reserves the footer band of each page below the grid' do
     expect(rendered.scan(/<div class="page" style="padding-bottom: ([\d.]+)pt">/).flatten).to eq(%w[51.5 31.5])
   end
