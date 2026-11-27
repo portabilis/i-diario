@@ -3,6 +3,8 @@ require 'rails_helper'
 RSpec.describe AttendanceRecordReportData, type: :service do
   let(:entity) { Entity.first || create(:entity) }
   let(:entity_configuration) { create(:entity_configuration) }
+  # Nomes curtos e fixos: turma, disciplina ou professor que não cabe na coluna do cabeçalho quebra em mais
+  # uma linha e muda quantos alunos cabem na página.
   let(:discipline) { create(:discipline, description: 'Arte') }
   let(:classroom) { create(:classroom, :with_classroom_semester_steps, description: '6º Ano D') }
   let(:school_calendar) { classroom.calendar.school_calendar }

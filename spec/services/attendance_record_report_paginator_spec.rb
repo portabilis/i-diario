@@ -132,7 +132,7 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
       expect(rows_by_page(rows)).to eq([18, 21, 1])
     end
 
-    it 'reserves the line the teacher name needs when the column, limited as in the previous report, stays narrower' do
+    it 'reserves the second line of the teacher name when the column stays narrower than the name' do
       report_header_values[:teacher_name] = 'ALESSANDRA MENEZES BASTOS DA SILVA'
       report_header_values[:classroom_description] = 'AEE 4º feira - VESP - 1º turma'
 
