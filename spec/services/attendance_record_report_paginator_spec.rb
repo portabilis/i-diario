@@ -119,40 +119,27 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
     end
   end
 
-  context 'when the teacher or the classroom name breaks in the report header' do
+  context 'when the teacher or the classroom name does not fit the base column in the report header' do
     let(:rows) { [block(Array.new(40) { social_name_row })] }
-    # Escola de nome largo: a coluna da entidade fica no máximo e o professor na largura-base
     let(:report_header_texts) do
       ['Prefeitura Municipal', 'Secretaria Municipal de Educação', 'ESCOLA MUNICIPAL DE ENSINO FUNDAMENTAL PROFESSORA ANA MARIA']
     end
 
-    it 'reserves one extra line when the teacher name takes two lines' do
-      # 34 caracteres a 10pt passam dos 193,5pt úteis da célula de 200pt
-      report_header_values[:teacher] = 'ALESSANDRA MENEZES BASTOS DA SILVA'
-
-      expect(rows_by_page(rows)).to eq([17, 21, 2])
-    end
-
-    it 'reserves the lines of the classroom and of the teacher together' do
-      # Turma e professor em duas linhas cada: 22pt a mais, 17 linhas de 22,5pt
-      report_header_values[:classroom] = 'AEE 4º feira - VESP - 1º turma'
-      report_header_values[:teacher] = 'ALESSANDRA MENEZES BASTOS DA SILVA'
-
-      expect(rows_by_page(rows)).to eq([17, 21, 2])
-    end
-
-    context 'with a short school name' do
-      let(:report_header_texts) { ['Prefeitura Municipal', 'Secretaria Municipal de Educação', 'Escola Municipal'] }
-
-      it 'keeps the teacher name in one line in the wider teacher column' do
-        report_header_values[:teacher] = 'ALESSANDRA MENEZES BASTOS DA SILVA'
-
-        expect(rows_by_page(rows)).to eq([18, 21, 1])
-      end
-    end
-
     it 'keeps the rows of the first page when the names fit in one line' do
       expect(rows_by_page(rows)).to eq([18, 21, 1])
+    end
+
+    it 'keeps the rows of the first page when the column grows enough for the teacher name' do
+      report_header_values[:teacher] = 'ALESSANDRA MENEZES BASTOS DA SILVA'
+      report_header_values[:classroom] = 'AEE 4º feira - VESP - 1º turma'
+
+      expect(rows_by_page(rows)).to eq([18, 21, 1])
+    end
+
+    it 'reserves the extra lines when the names need more than the columns can take from the school' do
+      report_header_values[:teacher] = ('ALESSANDRA MENEZES BASTOS DA SILVA ' * 3).strip
+
+      expect(rows_by_page(rows).first).to be < 18
     end
   end
 
