@@ -126,9 +126,9 @@ RSpec.describe LearningObjectivesAndSkillsController, type: :controller do
       allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
     end
 
-    # O `rescue_from Exception` do ApplicationController transforma a exceção do
-    # builder em redirect para a raiz em test, então o defeito aparece aqui como
-    # 302 no lugar do 200 com as validações
+    # O `rescue_from Exception` do ApplicationController transforma exceção em
+    # redirect para a raiz em test: uma falha nesta montagem aparece aqui como 302,
+    # não como erro, e o motivo fica só no log
     it 'rerenders the form with the validation messages' do
       post :create, params: {
         locale: 'pt-BR',
