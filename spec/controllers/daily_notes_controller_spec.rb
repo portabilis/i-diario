@@ -67,6 +67,25 @@ RSpec.describe DailyNotesController, type: :controller do
     end
   end
 
+  describe '#index' do
+    let(:unity) { create(:unity) }
+    let(:classroom) { create(:classroom, unity: unity) }
+    let(:teacher) { create(:teacher) }
+    let(:user) { create(:user, :with_user_role_teacher, admin: false, teacher: teacher) }
+
+    it 'redirects to the root path asking for a unity' do
+      sign_in(user)
+      allow(controller).to receive(:current_teacher).and_return(teacher)
+      allow(controller).to receive(:current_user_classroom).and_return(classroom)
+      allow(controller).to receive(:current_unity).and_return(nil)
+
+      get :index, params: { locale: 'pt-BR' }
+
+      expect(response).to redirect_to(root_path)
+      expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
+    end
+  end
+
   describe '#create' do
     let(:resource_params) { ActionController::Parameters.new(avaliation_id: 0).permit! }
 
