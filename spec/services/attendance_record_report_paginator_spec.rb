@@ -22,18 +22,13 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
   let(:three_lines_row) { student_row("QUIM \n Nome de registro: JOAQUIM PEREIRA DE ALBUQUERQUE NETO") }
 
   def paginator_for(header_values)
-    described_class.new(
-      display_header_on_all_pages: display_header_on_all_pages,
-      show_percentage: show_percentage,
-      second_teacher_signature: second_teacher_signature,
-      dependence_note: dependence_note,
-      extra_school_events_band: extra_school_events_band,
-      report_header_layout: AttendanceRecordReportHeaderLayout.new(
-        entity_texts: report_header_texts, classroom: header_values[:classroom_description],
-        year: header_values[:year], period: header_values[:period], discipline: header_values[:discipline],
-        teacher: header_values[:teacher_name]
-      )
+    layout = AttendanceRecordReportHeaderLayout.new(
+      entity_texts: report_header_texts, classroom: header_values[:classroom_description], year: header_values[:year],
+      period: header_values[:period], discipline: header_values[:discipline], teacher: header_values[:teacher_name]
     )
+    described_class.new(display_header_on_all_pages: display_header_on_all_pages, show_percentage: show_percentage,
+                        second_teacher_signature: second_teacher_signature, dependence_note: dependence_note,
+                        extra_school_events_band: extra_school_events_band, report_header_layout: layout)
   end
 
   def student_row(name)
