@@ -19,7 +19,10 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
   let(:dependence_note) { false }
   let(:extra_school_events_band) { false }
   let(:report_header_texts) { ['Prefeitura Municipal', 'Secretaria Municipal de Educação', 'Escola Municipal'] }
-  let(:report_header_values) { { classroom: '6º Ano D', discipline: 'Arte', teacher: 'MARIA DA SILVA' } }
+  let(:report_header_values) do
+    { classroom_description: '6º Ano D', year: '2026', period: 'De 02/03/2026 a 31/03/2026', discipline: 'Arte',
+      teacher_name: 'MARIA DA SILVA' }
+  end
 
   let(:one_line_row) { student_row('Aluno de teste com nome curto') }
   # O nome social ocupa duas linhas: o nome social e o nome de registro, que tem 202pt de largura
@@ -129,15 +132,15 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
       expect(rows_by_page(rows)).to eq([18, 21, 1])
     end
 
-    it 'keeps the rows of the first page when the column grows enough for the teacher name' do
-      report_header_values[:teacher] = 'ALESSANDRA MENEZES BASTOS DA SILVA'
-      report_header_values[:classroom] = 'AEE 4º feira - VESP - 1º turma'
+    it 'reserves the line the teacher name needs when the column, limited as in the previous report, stays narrower' do
+      report_header_values[:teacher_name] = 'ALESSANDRA MENEZES BASTOS DA SILVA'
+      report_header_values[:classroom_description] = 'AEE 4º feira - VESP - 1º turma'
 
-      expect(rows_by_page(rows)).to eq([18, 21, 1])
+      expect(rows_by_page(rows)).to eq([17, 21, 2])
     end
 
     it 'reserves the extra lines when the names need more than the columns can take from the school' do
-      report_header_values[:teacher] = ('ALESSANDRA MENEZES BASTOS DA SILVA ' * 3).strip
+      report_header_values[:teacher_name] = ('ALESSANDRA MENEZES BASTOS DA SILVA ' * 3).strip
 
       expect(rows_by_page(rows).first).to be < 18
     end

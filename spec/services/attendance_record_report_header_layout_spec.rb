@@ -4,40 +4,41 @@ require 'rails_helper'
 
 RSpec.describe AttendanceRecordReportHeaderLayout, type: :service do
   def layout(entity_texts: ['Prefeitura Municipal', 'Secretaria Municipal de Educação', 'Escola Municipal'],
-             classroom: '6º Ano D', teacher: 'MARIA DA SILVA')
-    described_class.new(entity_texts: entity_texts, classroom: classroom, teacher: teacher)
+             classroom: '6º Ano D', teacher: 'MARIA DA SILVA', discipline: 'Arte')
+    described_class.new(entity_texts: entity_texts, classroom: classroom, year: '2026',
+                        period: 'De 02/03/2026 a 31/03/2026', discipline: discipline, teacher: teacher)
   end
 
-  it 'keeps the base widths when the classroom and the teacher names fit' do
+  it 'fills the page width with the six columns' do
+    expect(layout.column_widths.size).to eq(6)
+    expect(layout.column_widths.sum).to be_within(0.05).of(described_class::PAGE_WIDTH)
+  end
+
+  it 'keeps the logo column at its fixed width and the teacher column at its minimum for short names' do
+    widths = layout(entity_texts: ['Prefeitura Municipal de Vila Nova do Sul', 'Secretaria Municipal de Educação',
+                                   'Escola Municipal Helena Prado']).column_widths
+
+    expect(widths.first).to eq(70.0)
+    expect(widths.last).to be >= 200.0
+  end
+
+  it 'grows the teacher column only as far as the Prawn table did, taking the width from the other columns' do
+    short = layout
+    long = layout(teacher: 'ALESSANDRA MENEZES BASTOS DA SILVA ' * 3)
+
+    expect(long.teacher_width).to be > short.teacher_width
+    expect(long.teacher_width).to be < long.column_widths.sum / 2
+    expect(long.entity_width).to be < short.entity_width
+    expect(long.column_widths.sum).to be_within(0.05).of(described_class::PAGE_WIDTH)
+  end
+
+  it 'spans the discipline over the classroom columns and the year column' do
     result = layout
 
-    expect(result.entity_width).to eq(343.55)
-    expect(result.classroom_width).to eq(100.0)
-    expect(result.teacher_width).to eq(200.0)
-    expect(result.discipline_width).to eq(200.0)
+    expect(result.discipline_width).to be_within(0.02).of(result.classroom_width + result.column_widths[4])
   end
 
-  it 'grows the teacher column by what the name needs and takes it from the entity column' do
-    result = layout(teacher: 'ALESSANDRA MENEZES BASTOS DE ALBUQUERQUE DA SILVA')
-
-    expect(result.teacher_width).to be > 200
-    expect(result.teacher_width).to be < 320
-    expect(result.entity_width + result.teacher_width).to be_within(0.01).of(543.55)
-  end
-
-  it 'grows the classroom columns and the discipline cell that spans them' do
-    result = layout(classroom: 'AEE 4º feira - VESP - 1º turma')
-
-    expect(result.classroom_width).to be > 100
-    expect(result.discipline_width).to eq(result.classroom_width + 100)
-    expect(result.entity_width + result.classroom_width).to be_within(0.01).of(443.55)
-  end
-
-  it 'never shrinks the entity column below its widest word' do
-    result = layout(entity_texts: ['Prefeitura', 'Secretaria', 'Escola'], teacher: 'NOME ' * 40, classroom: 'TURMA ' * 20)
-    widest_word = ReportTextLineCounter.new(width: 400, size: 12).text_width('Secretaria')
-
-    expect(result.entity_width).to be_within(2).of(widest_word + 1)
-    expect(result.entity_width + result.classroom_width + result.teacher_width).to be_within(0.02).of(643.55)
+  it 'measures characters outside the Windows-1252 table without failing' do
+    expect { layout(teacher: 'Maria 😀 da Silva').column_widths }.not_to raise_error
   end
 end

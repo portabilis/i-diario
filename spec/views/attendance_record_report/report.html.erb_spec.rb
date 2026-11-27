@@ -43,7 +43,7 @@ RSpec.describe 'attendance_record_report/report', type: :view do
         logo_data_uri: nil, entity_name: 'Rede', organ_name: 'Secretaria', unity_name: 'Escola',
         classroom_description: '5º ano', year: '2017', period: 'De 01/02/2017 a 28/02/2017',
         discipline: 'Matemática', teacher_name: 'Professora',
-        entity_column_width: 343.55, classroom_column_width: 50.0, teacher_column_width: 200.0
+        column_widths: [70.0, 343.55, 50.0, 50.0, 100.0, 200.0]
       },
       show_percentage: true,
       second_teacher_signature: false,
