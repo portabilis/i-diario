@@ -139,6 +139,15 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
       expect(rows_by_page(rows)).to eq([17, 21, 2])
     end
 
+    it 'reserves at most two lines for a name, which is cut after the second line' do
+      report_header_values[:teacher_name] = 'ALESSANDRA MENEZES BASTOS DA SILVA'
+      two_lines = rows_by_page(rows)
+
+      report_header_values[:teacher_name] = ('ALESSANDRA MENEZES BASTOS DA SILVA ' * 6).strip
+
+      expect(rows_by_page(rows)).to eq(two_lines)
+    end
+
     it 'reserves the extra lines when the names need more than the columns can take from the school' do
       report_header_values[:teacher_name] = ('ALESSANDRA MENEZES BASTOS DA SILVA ' * 3).strip
 
