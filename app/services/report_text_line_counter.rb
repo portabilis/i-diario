@@ -1,11 +1,12 @@
 # Conta em quantas linhas um texto quebra numa célula de relatório HTML gerado pelo motor pluto.
 #
-# A quebra é simulada com a métrica AFM da Helvetica do Prawn, no tamanho informado (8pt por padrão).
-# A Liberation Sans que o motor de PDF embute tem as mesmas larguras de glifo, e o motor não aplica
-# ajuste entre pares de letras, então as linhas saem nos mesmos pontos. A regra de quebra é a do CSS
-# das células (`overflow-wrap: break-word`): quebra nos espaços e depois de hífen entre letras, e um
-# trecho que não cabe sozinho na linha é partido entre letras. Outras oportunidades de quebra do
-# motor (meia-risca colada, pontuação seguida de letra) não são simuladas.
+# A quebra é simulada com a métrica AFM da Helvetica do Prawn, no tamanho informado (8pt por padrão),
+# sem ajuste entre pares de letras. A Liberation Sans que o motor de PDF embute tem as mesmas larguras
+# de glifo, mas o motor aplica o ajuste entre pares dela (T-A, P-A, o espaço junto de A), que estreita a
+# linha: perto do limite da célula a simulação pode prever uma linha a mais do que o motor desenha. A
+# regra de quebra é a do CSS das células (`overflow-wrap: break-word`): quebra nos espaços e depois de
+# hífen entre letras, e um trecho que não cabe sozinho na linha é partido entre letras. Outras
+# oportunidades de quebra do motor (meia-risca colada, pontuação seguida de letra) não são simuladas.
 class ReportTextLineCounter
   DEFAULT_FONT_SIZE = 8
 
