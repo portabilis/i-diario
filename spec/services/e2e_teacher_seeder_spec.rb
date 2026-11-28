@@ -68,13 +68,17 @@ RSpec.describe E2eTeacherSeeder, type: :service do
       seeder.seed
 
       user = User.find_by!(email: email)
+      role = user.current_user_role.role
 
-      expect(user.can_change?(Features::CONCEPTUAL_EXAMS)).to be(true)
-      expect(user.can_change?(Features::DISCIPLINE_TEACHING_PLANS)).to be(true)
-      expect(user.can_change?(Features::DAILY_FREQUENCIES)).to be(true)
+      # A lista do nível é a fonte da verdade: o exemplo confere o conjunto inteiro, e não uma amostra
+      # dele, para que a tela que perder a permissão não passe verde.
+      granted = (FeaturesAccessLevels.teacher_features.map(&:to_s) & Features.list) -
+                [Features::IEDUCAR_API_EXAM_POSTING_WITHOUT_RESTRICTIONS, Features::CHANGE_SCHOOL_YEAR]
+
+      expect(role.permissions.where(permission: Permissions::CHANGE).pluck(:feature)).to match_array(granted)
       expect(user.can_change?(Features::IEDUCAR_API_EXAM_POSTING_WITHOUT_RESTRICTIONS)).to be(false)
       expect(user.can_change?(Features::CHANGE_SCHOOL_YEAR)).to be(false)
-      expect(user.current_user_role.role).to be_valid
+      expect(role).to be_valid
     end
 
     it 'links the teacher to both disciplines with absence by discipline' do
