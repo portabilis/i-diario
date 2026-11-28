@@ -122,4 +122,26 @@ RSpec.describe ExamRecordReport, type: :report do
       expect(report.send(:exam_description, record)).to eq("Rec. \n<font size='7'>10/03</font>")
     end
   end
+
+  describe '#set_student_score' do
+    subject(:report) { ExamRecordReport.new(:landscape) }
+
+    let(:recovery) { RecoveryDiaryRecord.new(recorded_at: Date.new(2026, 3, 10)) }
+    let(:note_student) do
+      DailyNoteStudent.new(note: 7.0, daily_note: DailyNote.new(avaliation: Avaliation.new))
+    end
+
+    before { allow(report).to receive(:student_enrolled_on_date?).and_return(true) }
+
+    it 'keeps the recovery score of the student in the recovery column' do
+      recovery.build_avaliation_recovery_diary_record(avaliation: Avaliation.new(description: 'Prova 1'))
+      allow(note_student).to receive(:recovery_note).and_return(8.5)
+
+      expect(report.send(:set_student_score, recovery, Student.new, note_student, note_student)).to eq(8.5)
+    end
+
+    it 'leaves the recovery column without score when its link to the avaliation no longer exists' do
+      expect(report.send(:set_student_score, recovery, Student.new, note_student, note_student)).to be_nil
+    end
+  end
 end

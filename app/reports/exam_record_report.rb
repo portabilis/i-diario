@@ -381,6 +381,7 @@ background_color: 'FFFFFF', align: :center, width: 30)
 
   def determine_score(student_note, exam, student)
     return student_note.note unless recovery_record(exam)
+    return if exam.avaliation_recovery_diary_record.blank?
 
     recovery_score = student_note.recovery_note
 
