@@ -548,7 +548,7 @@ background_color: 'FFFFFF', align: :center, width: 30)
 
   def exam_description(record)
     if recovery_record(record)
-      "Rec. #{record.avaliation_recovery_diary_record.avaliation}\n<font size='7'>#{record.recorded_at.strftime("%d/%m")}</font>"
+      "Rec. #{record.avaliation_recovery_diary_record&.avaliation}\n<font size='7'>#{record.recorded_at.strftime("%d/%m")}</font>"
     elsif complementary_exam_record(record)
       "#{record.complementary_exam_setting.description}\n<font size='7'>#{record.recorded_at.strftime("%d/%m")}\n#{record.complementary_exam_setting.maximum_score}</font>"
     elsif school_term_recovery_record(record)

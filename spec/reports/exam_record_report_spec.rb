@@ -105,4 +105,21 @@ RSpec.describe ExamRecordReport, type: :report do
       expect(report.send(:localize_score, 'N')).to eq('N')
     end
   end
+
+  describe '#exam_description' do
+    subject(:report) { ExamRecordReport.new(:landscape) }
+
+    it 'describes the recovery column with the avaliation description' do
+      record = RecoveryDiaryRecord.new(recorded_at: Date.new(2026, 3, 10))
+      record.build_avaliation_recovery_diary_record(avaliation: Avaliation.new(description: 'Prova 1'))
+
+      expect(report.send(:exam_description, record)).to eq("Rec. Prova 1\n<font size='7'>10/03</font>")
+    end
+
+    it 'describes the recovery column when its link to the avaliation no longer exists' do
+      record = RecoveryDiaryRecord.new(recorded_at: Date.new(2026, 3, 10))
+
+      expect(report.send(:exam_description, record)).to eq("Rec. \n<font size='7'>10/03</font>")
+    end
+  end
 end
