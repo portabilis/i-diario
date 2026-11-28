@@ -66,9 +66,9 @@ valendo, porque a tela e o caminho de emissão do PDF são os mesmos:
 
 | Cenário | Onde está |
 |---|---|
-| a etapa com nota lançada gera o PDF com as notas na precisão da configuração | `CT-08`, no `describe 'CT-08: o registro de avaliações entrega o PDF da turma do formulário'` |
-| a troca de turma mantém as disciplinas restritas ao professor do perfil | `CT-01`, no `describe 'Registro de avaliações numéricas'` |
-| a etapa fora do calendário da turma volta com erro no campo Etapa | `CT-05` e `CT-06`, no `describe 'etapa conforme o calendário da turma escolhida'` |
+| a etapa com nota lançada gera o PDF com as notas na precisão da configuração | `spec/e2e/exam_record_report.spec.js`, `describe 'CT-08: o registro de avaliações entrega o PDF da turma do formulário'` |
+| a troca de turma mantém as disciplinas restritas ao professor do perfil | `spec/e2e/exam_record_report.spec.js`, `describe 'Registro de avaliações numéricas'` |
+| a etapa fora do calendário da turma volta com erro no campo Etapa | `spec/e2e/exam_record_report.spec.js`, `describe 'etapa conforme o calendário da turma escolhida'` |
 
 ## Autovalidação do roteiro
 
