@@ -1,4 +1,5 @@
-# Cria o professor usado pelos cenários E2E das telas de avaliação conceitual.
+# Cria o professor usado pelos cenários E2E das telas do professor, com o lançamento de avaliação
+# conceitual que os cenários dessa tela leem.
 #
 # A sessão do E2E abre a listagem e o lançamento em lote pelo perfil do professor: o vínculo
 # precisa liberar faltas por componente, o lançamento em lote só monta a disciplina do perfil e
@@ -10,7 +11,12 @@ class E2eTeacherSeeder
   TEACHER_API_CODE = 'e2e-teacher'.freeze
   TEACHER_NAME = 'Professor do E2E'.freeze
   ROLE_NAME = 'Professor(a) do E2E'.freeze
-  CONCEPTUAL_FEATURES = [Features::CONCEPTUAL_EXAMS, Features::CONCEPTUAL_EXAMS_IN_BATCHS].freeze
+  # Liberam o lançamento fora da data e o ano letivo encerrado: com elas o professor do E2E aceitaria
+  # o que um professor comum recusa.
+  RULE_BYPASS_FEATURES = [
+    Features::IEDUCAR_API_EXAM_POSTING_WITHOUT_RESTRICTIONS,
+    Features::CHANGE_SCHOOL_YEAR
+  ].freeze
   CONCEPTUAL_SCORE_TYPES = [ScoreTypes::CONCEPT, ScoreTypes::NUMERIC_AND_CONCEPT].freeze
 
   def initialize(options)
@@ -171,18 +177,24 @@ class E2eTeacherSeeder
     { password: @password, password_confirmation: @password }
   end
 
-  # O papel é próprio porque a permissão de avaliação conceitual é por papel, e os papéis da base
+  # O papel é próprio porque as permissões do professor do E2E são por papel, e os papéis da base
   # também são usados por usuários reais.
   def seed_role(user)
     role = Role.find_or_initialize_by(name: ROLE_NAME)
     role.assign_attributes(access_level: AccessLevel::TEACHER, author: user)
     role.save!
 
-    CONCEPTUAL_FEATURES.each do |feature|
+    teacher_features.each do |feature|
       role.permissions.find_or_initialize_by(feature: feature).update!(permission: Permissions::CHANGE)
     end
 
     role
+  end
+
+  # A lista do nível professor é lida a cada execução porque um decorator em `app/decorators/` pode
+  # acrescentar features a ela; as que não são de `Features` (início, conta, painel) não têm permissão.
+  def teacher_features
+    (FeaturesAccessLevels.teacher_features.map(&:to_s) & Features.list) - RULE_BYPASS_FEATURES
   end
 
   def seed_user_role(user, role)
