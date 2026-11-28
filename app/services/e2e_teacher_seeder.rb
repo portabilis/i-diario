@@ -191,7 +191,7 @@ class E2eTeacherSeeder
     role
   end
 
-  # A lista do nível professor é lida a cada execução porque um decorator em `app/decorators/` pode
+  # A lista do nível professor é lida a cada execução porque a classe pode ser reaberta no boot e
   # acrescentar features a ela; as que não são de `Features` (início, conta, painel) não têm permissão.
   def teacher_features
     (FeaturesAccessLevels.teacher_features.map(&:to_s) & Features.list) - RULE_BYPASS_FEATURES
