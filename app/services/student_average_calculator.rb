@@ -54,9 +54,11 @@ class StudentAverageCalculator
     end
 
     recovery_diary_records.each do |recovery_diary_record|
-      next if avaliation_exempted?(recovery_diary_record.avaliation_recovery_diary_record.avaliation)
+      avaliation = recovery_avaliation(recovery_diary_record)
 
-      avaliations << { value: recovery_diary_record.avaliation_recovery_diary_record.avaliation.weight, avaliation_id: recovery_diary_record.avaliation_recovery_diary_record.avaliation.id }
+      next if avaliation.blank? || avaliation_exempted?(avaliation)
+
+      avaliations << { value: avaliation.weight, avaliation_id: avaliation.id }
     end
 
     weights = extract_weight_avaliations(avaliations)
@@ -76,10 +78,12 @@ class StudentAverageCalculator
     end
 
     recovery_diary_records.each do |recovery_diary_record|
-      next if avaliation_exempted?(recovery_diary_record.avaliation_recovery_diary_record.avaliation)
+      avaliation = recovery_avaliation(recovery_diary_record)
+
+      next if avaliation.blank? || avaliation_exempted?(avaliation)
       next unless (score = recovery_diary_record.students.find_by(student_id: student.id)&.score)
 
-      avaliations << { value: score, avaliation_id: recovery_diary_record.avaliation_recovery_diary_record.avaliation.id }
+      avaliations << { value: score, avaliation_id: avaliation.id }
     end
 
     @scores = extract_note_avaliations(avaliations)
@@ -151,6 +155,12 @@ class StudentAverageCalculator
 
   def avaliation_exempted?(avaliation)
     StudentAvaliationExemptionQuery.new(student).is_exempted(avaliation)
+  end
+
+  # O vínculo entre a recuperação e a avaliação pode ser apagado depois de a recuperação entrar na
+  # consulta que a carrega; sem ele a recuperação não tem peso nem nota a somar na média.
+  def recovery_avaliation(recovery_diary_record)
+    recovery_diary_record.avaliation_recovery_diary_record&.avaliation
   end
 
   def test_setting(classroom, step)
