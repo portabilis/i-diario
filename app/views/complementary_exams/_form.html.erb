@@ -24,10 +24,11 @@
       <div class="col col-sm-4">
         <% if current_user.current_role_is_admin_or_employee? %>
           <%= f.association :discipline, as: :select2_discipline, user: current_user, record: f.object,
-                classroom_id: @complementary_exam.classroom_id %>
+                classroom_id: @complementary_exam.classroom_id, without_grouper: true %>
         <% else %>
-          <%= f.association :discipline, as: :select2, elements: @disciplines, user: current_user, record: f.object,
-                classroom_id: @complementary_exam.classroom_id %>
+          <%= f.association :discipline, as: :select2,
+                elements: DisciplineDecorator.data_for_select2(@disciplines, f.object.discipline),
+                user: current_user, record: f.object, classroom_id: @complementary_exam.classroom_id %>
         <% end %>
       </div>
     </div>

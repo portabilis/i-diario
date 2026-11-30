@@ -1,4 +1,6 @@
 class FinalRecoveryDiaryRecordsController < ApplicationController
+  include GrouperAreaDisciplines
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -20,7 +22,7 @@ class FinalRecoveryDiaryRecordsController < ApplicationController
     @final_recovery_diary_record.build_recovery_diary_record
     @final_recovery_diary_record.recovery_diary_record.unity = current_unity
     @final_recovery_diary_record.recovery_diary_record.classroom = current_user_classroom
-    @final_recovery_diary_record.recovery_diary_record.discipline = current_user_discipline
+    @final_recovery_diary_record.recovery_diary_record.discipline = current_user_posting_discipline
     set_options_by_user
     fetch_disciplines_by_classroom
 
@@ -141,16 +143,18 @@ class FinalRecoveryDiaryRecordsController < ApplicationController
   end
 
   def fetch_recovery_diary_records_by_user
+    filter_params = filter_params_expanding_grouper
+
     @final_recovery_diary_records =
-      apply_scopes(FinalRecoveryDiaryRecord)
-        .includes(recovery_diary_record: [:unity, :classroom, :discipline])
-        .filter_from_params(filtering_params(params[:filter]))
-        .by_unity_id(current_unity.id)
-        .by_teacher_id(current_teacher.id)
-        .by_classroom_id(@classrooms.map(&:id))
-        .by_discipline_id(@disciplines.map(&:id))
-        .select('DISTINCT final_recovery_diary_records.*, recovery_diary_records.recorded_at')
-        .ordered
+      apply_scopes(FinalRecoveryDiaryRecord, filter_params)
+      .includes(recovery_diary_record: [:unity, :classroom, :discipline])
+      .filter_from_params(filtering_params(filter_params[:filter]))
+      .by_unity_id(current_unity.id)
+      .by_teacher_id(current_teacher.id)
+      .by_classroom_id(@classrooms.map(&:id))
+      .by_discipline_id(@disciplines.map(&:id))
+      .select('DISTINCT final_recovery_diary_records.*, recovery_diary_records.recorded_at')
+      .ordered
   end
 
   def filtering_params(params)
@@ -171,7 +175,7 @@ class FinalRecoveryDiaryRecordsController < ApplicationController
   end
 
   def fetch_disciplines
-    Discipline.where(id: current_user_discipline.id).ordered
+    current_user_disciplines_expanding_grouper
   end
 
   def fetch_final_recoveries_by_classroom
@@ -260,7 +264,7 @@ current_school_year)
     return if current_user.current_role_is_admin_or_employee?
 
     classroom = @final_recovery_diary_record.recovery_diary_record.classroom
-    @disciplines = @disciplines.by_classroom(classroom).not_descriptor
+    @disciplines = @disciplines.by_classroom(classroom).not_grouper
   end
 
   def set_filters

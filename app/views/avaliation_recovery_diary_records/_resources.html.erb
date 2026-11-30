@@ -8,7 +8,7 @@
       <tr>
         <td><%= avaliation_recovery_diary_record.recovery_diary_record.unity %></td>
         <td><%= avaliation_recovery_diary_record.recovery_diary_record.classroom %></td>
-        <td><%= avaliation_recovery_diary_record.recovery_diary_record.discipline %></td>
+        <td><%= avaliation_recovery_diary_record.recovery_diary_record.discipline&.description %></td>
         <td><%= avaliation_recovery_diary_record.avaliation.to_s %></td>
         <td><%= l(avaliation_recovery_diary_record.recovery_diary_record.recorded_at) %></td>
         <td class="actions">

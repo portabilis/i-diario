@@ -25,6 +25,7 @@ $(function () {
     $.ajax({
       url: Routes.disciplines_pt_br_path({
         classroom_id: classroom_id,
+        without_grouper: true,
         format: "json",
       }),
       success: handleFetchDisciplinesSuccess,

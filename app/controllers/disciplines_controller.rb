@@ -54,7 +54,9 @@ class DisciplinesController < ApplicationController
 
     @disciplines = @disciplines.where.not(id: exempted_discipline_ids) if exempted_discipline_ids.present?
 
-    unless current_user.current_role_is_admin_or_employee? || params[:conceptual]
+    if params[:without_grouper]
+      @disciplines = @disciplines.distinct.not_grouper
+    elsif !current_user.current_role_is_admin_or_employee? && !params[:conceptual]
       @disciplines = @disciplines.distinct.not_descriptor
     end
   end
@@ -88,7 +90,8 @@ class DisciplinesController < ApplicationController
 
   def disciplines_to_select2(classroom_id)
     disciplines = Discipline.by_classroom_id(classroom_id)
-                            .not_descriptor
+
+    disciplines = params[:without_grouper] ? disciplines.not_grouper : disciplines.not_descriptor
 
     if current_user.teacher?
       disciplines = disciplines.by_teacher_id(current_teacher.id, current_school_year)

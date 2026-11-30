@@ -104,10 +104,10 @@ O fluxo é:
 
 ## Professor do E2E
 
-As telas de avaliação conceitual só abrem pelo perfil de professor, e o perfil é coluna de `users`, não de sessão.
+As telas do professor (avaliação conceitual, planos, frequência, notas) só abrem pelo perfil de professor, e o perfil é coluna de `users`, não de sessão.
 Por isso o E2E tem uma segunda sessão, a do professor, semeada pelo `rake e2e:seed`.
 
-O rake cria, na entidade de `ENTITY_DOMAIN` e dentro de uma transação, um professor com `api_code` próprio, o usuário de `E2E_TEACHER_EMAIL` com a senha de `E2E_USER_PASSWORD`, um papel de nível professor com as features de avaliação conceitual, o vínculo do professor com duas disciplinas da turma (com lançamento de faltas por componente), o perfil apontando para a turma, a primeira disciplina e o ano dela, e um lançamento de avaliação conceitual com conceito só na segunda disciplina.
+O rake cria, na entidade de `ENTITY_DOMAIN` e dentro de uma transação, um professor com `api_code` próprio, o usuário de `E2E_TEACHER_EMAIL` com a senha de `E2E_USER_PASSWORD`, um papel de nível professor com todas as features do nível, menos as que dispensam a data de lançamento e o ano letivo encerrado, o vínculo do professor com duas disciplinas da turma (com lançamento de faltas por componente), o perfil apontando para a turma, a primeira disciplina e o ano dela, e um lançamento de avaliação conceitual com conceito só na segunda disciplina.
 
 ```bash
 ENTITY_DOMAIN=demo.localhost E2E_TEACHER_EMAIL=professor.e2e@example.com E2E_USER_PASSWORD='a_mesma_do_admin' bundle exec rake e2e:seed

@@ -279,6 +279,14 @@ class ApplicationController < ActionController::Base
     redirect_to root_path
   end
 
+  def require_current_unity
+    return if current_unity
+
+    flash[:alert] = t('errors.general.require_current_unity')
+
+    redirect_to root_path
+  end
+
   def require_allow_to_modify_prev_years
     return if can_change_school_year?
     return unless current_user.current_role_is_admin_or_employee?
