@@ -11,6 +11,8 @@ RSpec.describe ProductAnalytics, type: :service do
   let(:disabled_events) { nil }
   let(:posthog_enabled) { true }
   let(:posthog_environment) { nil }
+  let(:metrics_api_key) { nil }
+  let(:metrics_disabled_events) { nil }
   let(:user) { create(:user, :with_user_role_teacher, current_school_year: 2017) }
 
   around do |example|
@@ -25,6 +27,10 @@ RSpec.describe ProductAnalytics, type: :service do
     allow(secrets).to receive(:posthog_disabled_events).and_return(disabled_events)
     allow(secrets).to receive(:posthog_enabled).and_return(posthog_enabled)
     allow(secrets).to receive(:posthog_environment).and_return(posthog_environment)
+    allow(secrets).to receive(:metrics_api_key).and_return(metrics_api_key)
+    allow(secrets).to receive(:metrics_host).and_return('https://metrics.example.com/')
+    allow(secrets).to receive(:metrics_disabled_events).and_return(metrics_disabled_events)
+    allow(secrets).to receive(:metrics_enabled).and_return(true)
   end
 
   def track(event = 'notas_lancadas', **arguments)
@@ -39,6 +45,10 @@ RSpec.describe ProductAnalytics, type: :service do
     expect(ProductAnalyticsWorker.jobs.size).to eq(1)
 
     ProductAnalyticsWorker.jobs.first['args'].first
+  end
+
+  def enqueued_destinations
+    ProductAnalyticsWorker.jobs.map { |job| [job['args'].first['event'], job['args'].second || 'posthog'] }
   end
 
   describe '.track' do
@@ -262,11 +272,13 @@ RSpec.describe ProductAnalytics, type: :service do
 
       it 'sends the environment in every event of the tracking plan' do
         allow(secrets).to receive(:posthog_environment).and_return('production')
+        allow(secrets).to receive(:metrics_api_key).and_return('metrics_test')
 
         described_class::EVENTS.each_key { |event| track(event) }
 
-        environments = ProductAnalyticsWorker.jobs.map { |job| job['args'].first['properties']['ambiente'] }
-        expect(environments).to eq(['production'] * described_class::EVENTS.size)
+        events = ProductAnalyticsWorker.jobs.map { |job| job['args'].first }
+        expect(events.map { |event| event['event'] }.uniq).to match_array(described_class::EVENTS.keys)
+        expect(events.map { |event| event['properties']['ambiente'] }.uniq).to eq(['production'])
       end
     end
 
@@ -328,6 +340,98 @@ RSpec.describe ProductAnalytics, type: :service do
       end
     end
 
+    # Só com as chaves posthog_* o job sai com o evento como único argumento
+    it 'enqueues one job with the event as the only argument when only PostHog is configured' do
+      track
+
+      expect(ProductAnalyticsWorker.jobs.size).to eq(1)
+      expect(ProductAnalyticsWorker.jobs.first['args'].size).to eq(1)
+    end
+
+    context 'with Metrics configured' do
+      let(:metrics_api_key) { 'metrics_test' }
+
+      it 'enqueues one job per destination with the same event, uuid and timestamp' do
+        track
+
+        posthog_job, metrics_job = ProductAnalyticsWorker.jobs
+
+        expect(posthog_job['args'].size).to eq(1)
+        expect(metrics_job['args'].second).to eq('metrics')
+        expect(metrics_job['args'].first).to eq(posthog_job['args'].first)
+        expect(metrics_job['queue']).to eq('low')
+      end
+
+      it 'sends an event restricted to Metrics only to Metrics' do
+        track('modulo_acessado', modulo: 'lessons_boards', tela: 'lessons_boards', acao_tela: 'index')
+
+        expect(enqueued_destinations).to eq([%w[modulo_acessado metrics]])
+      end
+
+      it 'disables an event in one destination without touching the other' do
+        allow(secrets).to receive(:posthog_disabled_events).and_return(%w[notas_lancadas])
+        allow(secrets).to receive(:metrics_disabled_events).and_return('home_acessada')
+
+        track('notas_lancadas')
+        track('home_acessada')
+
+        expect(enqueued_destinations).to eq([%w[notas_lancadas metrics], %w[home_acessada posthog]])
+      end
+
+      it 'sends to Metrics alone when PostHog has no key' do
+        allow(secrets).to receive(:posthog_api_key).and_return(nil)
+
+        track
+
+        expect(described_class.configured?).to be(true)
+        expect(enqueued_destinations).to eq([%w[notas_lancadas metrics]])
+      end
+
+      it 'sends nothing to Metrics outside production without metrics_enabled' do
+        allow(secrets).to receive(:metrics_enabled).and_return(nil)
+
+        track('modulo_acessado', modulo: 'lessons_boards')
+
+        expect(ProductAnalyticsWorker.jobs).to be_empty
+      end
+
+      # O id do usuário é do evento: sem a chave de identidade nenhum destino recebe
+      it 'sends nothing to any destination without the identity secret' do
+        allow(secrets).to receive(:posthog_identity_secret).and_return(nil)
+
+        track
+
+        expect(described_class.configured?).to be(false)
+        expect(ProductAnalyticsWorker.jobs).to be_empty
+      end
+
+      it 'still enqueues to PostHog when the enqueue to Metrics fails' do
+        allow(ProductAnalyticsWorker).to receive(:perform_async).and_call_original
+        allow(ProductAnalyticsWorker).to receive(:perform_async)
+          .with(anything, 'metrics').and_raise(Redis::CannotConnectError)
+        allow(Honeybadger).to receive(:notify)
+        allow(Rails.logger).to receive(:error)
+
+        expect(track).to be_nil
+        expect(enqueued_destinations).to eq([%w[notas_lancadas posthog]])
+        expect(Rails.logger).to have_received(:error).with(/notas_lancadas não enfileirado para metrics/)
+        expect(Honeybadger).to have_received(:notify).with(
+          an_instance_of(Redis::CannotConnectError),
+          context: { product_analytics_event: 'notas_lancadas', product_analytics_destination: 'metrics' },
+          fingerprint: 'product_analytics/nao_enfileirado/Redis::CannotConnectError'
+        )
+      end
+    end
+
+    it 'does not even build an event that no configured destination receives' do
+      allow(ProductAnalytics::Payload).to receive(:new).and_call_original
+
+      track('modulo_acessado', modulo: 'lessons_boards')
+
+      expect(ProductAnalytics::Payload).not_to have_received(:new)
+      expect(ProductAnalyticsWorker.jobs).to be_empty
+    end
+
     it 'does not break the request when the enqueue fails' do
       allow(ProductAnalyticsWorker).to receive(:perform_async).and_raise(Redis::CannotConnectError)
       allow(Honeybadger).to receive(:notify)
@@ -369,9 +473,17 @@ RSpec.describe ProductAnalytics, type: :service do
     end
   end
 
-  describe '.host' do
-    it 'drops the trailing slash' do
-      expect(described_class.host).to eq('https://posthog.example.com')
+  describe 'destinations' do
+    it 'reads the host of each destination without the trailing slash' do
+      expect(described_class::Destination.all.map(&:host))
+        .to eq(['https://posthog.example.com', 'https://metrics.example.com'])
+    end
+
+    it 'restricts only events of the tracking plan to known destinations' do
+      known = described_class::Destination.all.map(&:name)
+
+      expect(described_class::EVENT_DESTINATIONS.keys - described_class::EVENTS.keys).to be_empty
+      expect(described_class::EVENT_DESTINATIONS.values.flatten - known).to be_empty
     end
   end
 end

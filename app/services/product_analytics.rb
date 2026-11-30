@@ -1,15 +1,17 @@
 # frozen_string_literal: true
 
-# Eventos de uso do produto enviados ao PostHog pelo servidor.
+# Eventos de uso do produto enviados pelo servidor a cada destino ligado (ProductAnalytics::Destination):
+# o PostHog e o Metrics.
 #
-# Desligado por padrão: só envia com `posthog_api_key`, `posthog_host` e `posthog_identity_secret`
-# preenchidos no config/secrets.yml do ambiente. Fora do RAILS_ENV production também precisa de
-# `posthog_enabled: true`: produção e homologação mandam para o mesmo projeto do PostHog, e a
-# homologação só envia quando alguém liga de propósito. `posthog_disabled_events` (lista) desliga
-# eventos específicos sem mexer no código.
+# Desligado por padrão: um destino só recebe com `<destino>_api_key` e `<destino>_host` preenchidos no
+# config/secrets.yml do ambiente, além de `posthog_identity_secret`, que gera o id do usuário em todos
+# eles. Fora do RAILS_ENV production também precisa de `<destino>_enabled: true`: produção e
+# homologação mandam para o mesmo projeto, e a homologação só envia quando alguém liga de propósito.
+# `<destino>_disabled_events` (lista) desliga eventos específicos naquele destino sem mexer no código.
 #
-# O evento é montado no request (uuid, hora da ação e propriedades) e enviado por um job na fila
-# `low`; o request nunca espera o PostHog nem falha por causa dele.
+# O evento é montado uma vez no request (uuid, hora da ação e propriedades) e enviado por um job por
+# destino, na fila `low`: os destinos recebem o mesmo corpo, e a falha de um não reenvia ao outro. O
+# request nunca espera um destino nem falha por causa dele.
 #
 # Chamar só no ramo de sucesso do controller, nunca em callback de model: o mesmo model é salvo pela
 # sincronização, e no callback não dá para saber quem agiu.
@@ -55,6 +57,12 @@ module ProductAnalytics
     'mensagem_enviada' => %w[tipo]
   }.freeze
 
+  # Evento => destinos que o recebem. Evento fora desta lista vai a todos os destinos ligados; evento
+  # sem nenhum destino ligado nem chega a ser montado.
+  EVENT_DESTINATIONS = {
+    'modulo_acessado' => %w[metrics]
+  }.freeze
+
   ORIGINS = { OriginTypes::API_V2 => 'api' }.freeze
 
   module_function
@@ -68,33 +76,48 @@ module ProductAnalytics
   def track(event, user: User.current, entity: Entity.current, classroom: nil, **properties)
     event = event.to_s
     raise ArgumentError, "evento fora do plano de rastreamento: #{event}" unless EVENTS.key?(event)
-    return unless enabled?(event)
+
+    destinations = Destination.enabled_for(event)
+    return if destinations.empty?
     return if user.blank? || entity.blank?
 
-    enqueue(Payload.new(event: event, properties: properties, user: user, entity: entity, classroom: classroom))
+    enqueue(Payload.new(event: event, properties: properties, user: user, entity: entity, classroom: classroom),
+            destinations)
   end
 
-  def enqueue(payload)
+  # O uuid e a hora saem do build, uma vez só, e vão iguais a todos os destinos.
+  def enqueue(payload, destinations)
     return unless tracked_user?(payload.user)
 
-    ProductAnalyticsWorker.perform_async(payload.build)
+    event = payload.build
+    destinations.each { |destination| enqueue_to(destination, payload, event) }
+    nil
   rescue StandardError => e
-    # Amplo de propósito: falha de analytics (Redis fora, perfil sem papel) não pode derrubar a ação
-    # do usuário, que já foi gravada.
+    # Amplo de propósito: falha de analytics (perfil sem papel) não pode derrubar a ação do usuário,
+    # que já foi gravada.
     report_enqueue_failure(payload, e)
     nil
   end
 
+  # Cada destino tem o seu job: a falha ao enfileirar um não impede o do outro.
+  def enqueue_to(destination, payload, event)
+    ProductAnalyticsWorker.perform_async(*destination.job_arguments(event))
+  rescue StandardError => e
+    # Amplo de propósito: Redis fora do ar não pode derrubar a ação do usuário, que já foi gravada.
+    # O destino padrão sai sem o nome dele no log e no Honeybadger.
+    report_enqueue_failure(payload, e, destination: (destination.name unless destination.default?))
+  end
+
   # Redis fora do ar vira uma falha só no Honeybadger, agrupada pela classe do erro, e não uma por tela
   # aberta. Qualquer outro erro é bug e fica no agrupamento padrão, que separa um ponto do código do outro.
-  def report_enqueue_failure(payload, error)
+  def report_enqueue_failure(payload, error, destination: nil)
     Rails.logger.error(
-      "ProductAnalytics: #{payload.event} não enfileirado (rede #{payload.entity.id}, usuário " \
-      "#{payload.user.id}): #{error.class}: #{error.message}"
+      "ProductAnalytics: #{payload.event} não enfileirado#{" para #{destination}" if destination} (rede " \
+      "#{payload.entity.id}, usuário #{payload.user.id}): #{error.class}: #{error.message}"
     )
     Honeybadger.notify(
       error,
-      context: { product_analytics_event: payload.event },
+      context: { product_analytics_event: payload.event, product_analytics_destination: destination }.compact,
       fingerprint: ("product_analytics/nao_enfileirado/#{error.class.name}" if error.is_a?(Redis::BaseConnectionError))
     )
   end
@@ -109,35 +132,20 @@ module ProductAnalytics
     !UserRole.joins(:role).where(user_id: user.id, roles: { access_level: UNTRACKED_ACCESS_LEVELS }).exists?
   end
 
+  # Algum destino recebe o evento
   def enabled?(event)
-    configured? && !disabled_events.include?(event)
+    Destination.enabled_for(event).any?
   end
 
+  # Algum destino está ligado
   def configured?
-    environment_enabled? && api_key.present? && host.present? && identity_secret.present?
-  end
-
-  def environment_enabled?
-    Rails.env.production? || Rails.application.secrets.posthog_enabled.to_s.strip == 'true'
+    Destination.all.any?(&:configured?)
   end
 
   # Vai em todo evento como `ambiente`, para separar produção de homologação no mesmo projeto.
   # `posthog_environment` no secrets.yml vence o RAILS_ENV.
   def environment
     secret(:posthog_environment) || Rails.env
-  end
-
-  def api_key
-    secret(:posthog_api_key)
-  end
-
-  def host
-    secret(:posthog_host)&.chomp('/')
-  end
-
-  def disabled_events
-    value = Rails.application.secrets.posthog_disabled_events
-    Array(value.is_a?(String) ? value.split(',') : value).map { |name| name.to_s.strip }.reject(&:blank?)
   end
 
   # O id de users se repete entre redes (cada rede tem o seu banco), por isso o hash leva a entidade.
