@@ -57,5 +57,46 @@ RSpec.describe KnowledgeAreaTeachingPlansController, type: :controller do
         expect(assigns(:knowledge_area_teaching_plans)).to be_a(ActiveRecord::Relation)
       end
     end
+
+    context 'when the profile has no unity' do
+      before do
+        allow(controller).to receive(:current_unity).and_return(nil)
+
+        get :index, params: { locale: 'pt-BR' }
+      end
+
+      it 'redirects to the root path asking for a unity' do
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
+      end
+    end
+  end
+
+  describe 'GET #show' do
+    let(:knowledge_area_teaching_plan) do
+      create(
+        :knowledge_area_teaching_plan,
+        :with_teacher_discipline_classroom,
+        teacher: current_teacher,
+        classroom: classroom,
+        discipline: discipline,
+        knowledge_area_ids: knowledge_area.id.to_s
+      )
+    end
+
+    context 'when the profile has no unity' do
+      before do
+        # O before_action yearly_term_type_id roda antes do guard e busca a etapa 'Anual' pela descrição.
+        SchoolTermType.find_by(description: 'Anual') || create(:school_term_type, description: 'Anual')
+        allow(controller).to receive(:current_unity).and_return(nil)
+
+        get :show, params: { locale: 'pt-BR', id: knowledge_area_teaching_plan.id }
+      end
+
+      it 'redirects to the root path asking for a unity' do
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
+      end
+    end
   end
 end
