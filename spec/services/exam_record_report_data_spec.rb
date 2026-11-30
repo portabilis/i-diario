@@ -420,6 +420,25 @@ RSpec.describe ExamRecordReportData, type: :service do
     end
   end
 
+  describe 'avaliation recovery column score' do
+    # O índice de notas da recuperação é montado depois das colunas, a partir das linhas de
+    # RecoveryDiaryRecordStudent: apagado o vínculo, não sobra linha para a coluna, que sai sem nota
+    # em vez de cair no fallback do diário de avaliação.
+    it 'leaves the recovery column without score when the link no longer exists' do
+      report_data = described_class.new(report_data_params(daily_notes: [], info_students: []))
+      report_data.send(:collect_exams)
+      report_data.send(:build_indexes)
+      allow(report_data).to receive(:student_enrolled_on_date?).and_return(true)
+
+      recovery_diary_record = RecoveryDiaryRecord.new(id: 1, recorded_at: Date.new(2026, 3, 10))
+      daily_note_student = DailyNoteStudent.new(note: 7.0)
+
+      score = report_data.send(:set_student_score, recovery_diary_record, Student.new, daily_note_student, nil)
+
+      expect(score).to be_nil
+    end
+  end
+
   describe 'school term recovery' do
     let(:classroom) do
       create(
