@@ -3,14 +3,15 @@
 ## Contexto
 
 A tela "Registro de avaliações numéricas" (`/relatorios/registro-de-avaliacoes`) monta o formulário
-de Escola, Turma, Disciplina e Etapa e, no "Imprimir", devolve o PDF montado por
-`ExamRecordReport` (`app/reports/exam_record_report.rb`).
+de Escola, Turma, Disciplina e Etapa e, no "Imprimir", devolve o PDF montado pelo HTML de
+`app/views/exam_record_report/report.html.erb`, com os dados de `ExamRecordReportData`
+(`app/services/exam_record_report_data.rb`).
 
-As colunas do relatório saem de `collect_exams_and_recoveries`: cada diário de avaliação entra na
-lista e, quando a avaliação dele tem recuperação, a recuperação entra na coluna seguinte.
-O nome da coluna vem de `exam_description`, que lê o vínculo da recuperação com a avaliação para
-escrever o cabeçalho `Rec. <avaliação>`; o vínculo é lido de novo, no sentido inverso, depois de o
-relatório já ter consultado as notas de todas as colunas anteriores.
+As colunas do relatório saem de `collect_exams`: cada diário de avaliação entra na lista e, quando a
+avaliação dele tem recuperação, a recuperação entra na coluna seguinte.
+O nome da coluna vem de `exam_header_content`, que lê o vínculo da recuperação com a avaliação para
+escrever o cabeçalho `Rec. <avaliação>`, e a nota de cada aluno vem de `determine_score`, que lê o
+índice de notas de recuperação montado em `build_recovery_diary_record_students_index`.
 
 O contrato é: o relatório sai em PDF com uma coluna para cada avaliação e uma para cada
 recuperação, e o cabeçalho da coluna da recuperação nomeia a avaliação recuperada.
@@ -81,7 +82,7 @@ valendo, porque a tela e o caminho de emissão do PDF são os mesmos:
 | Achado | Decisão | Evidência |
 |---|---|---|
 | Nenhuma das 7 turmas do formulário tem recuperação numérica: os 15 pares (turma, disciplina) que o professor do perfil abre somam zero vínculos de recuperação com avaliação | O CT-01 não é escrito no arquivo de spec: ele nasceria pulando em toda execução, e a base de demonstração é a mesma que a suíte usa | `AvaliationRecoveryDiaryRecord` filtrado pelas avaliações das turmas `Classroom.by_unity_and_teacher(1, 7).by_year(2026)`: 15 pares, 0 vínculos; as 13 recuperações do tenant são de turmas de 2022 e 2024, fora do formulário, e 12 delas não têm vínculo nenhum |
-| O arquivo de spec inteiro roda verde com o conserto revertido na árvore de trabalho | O spec existente não cobre o defeito, e a base não alcança o estado em que os dois caminhos divergem; a cobertura da linha alterada fica com o exemplo de `ExamRecordReport#exam_description` | `spec/e2e/exam_record_report.spec.js` com `exam_description` sem o `&.`: 10 de 10 passando |
+| O arquivo de spec inteiro roda verde com o conserto revertido na árvore de trabalho | O spec existente não cobre o defeito, e a base não alcança o estado em que os dois caminhos divergem; a cobertura da linha alterada fica com os exemplos de `ExamRecordReportData#exam_header_content` e `#determine_score` no spec do serviço | `spec/e2e/exam_record_report.spec.js` com `exam_header_content` sem o `&.`: 10 de 10 passando |
 | O PDF da turma do formulário sai igual com e sem o conserto | O antes não é publicado: a tela não distingue os dois lados, e o par seria a mesma imagem duas vezes | `pdftotext -layout` dos dois PDFs da mesma turma, etapa e disciplina: saída idêntica |
 | A resposta do POST não serve de oráculo | O oráculo é o texto do PDF, como no CT-08 do mesmo arquivo | a aba nova carrega o visualizador de PDF do Chromium, e o conteúdo chega por download |
 
