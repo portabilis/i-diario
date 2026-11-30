@@ -1,5 +1,6 @@
 class AvaliationExemptionsController < ApplicationController
   include ClassroomReach
+  include GrouperAreaDisciplines
 
   has_scope :page, default: 1
   has_scope :per, default: 10
@@ -10,7 +11,7 @@ class AvaliationExemptionsController < ApplicationController
   def index
     set_filters
     set_options_by_user
-    @avaliation_exemptions = apply_scopes(AvaliationExemption)
+    @avaliation_exemptions = apply_scopes(AvaliationExemption, filter_params_expanding_grouper(:by_discipline))
                              .includes(:student, avaliation: [{ classroom: :unity }, :discipline])
                              .by_unity(current_unity)
                              .by_classroom(@classrooms.map(&:id))
@@ -29,7 +30,7 @@ class AvaliationExemptionsController < ApplicationController
     )
     @avaliation_exemption.build_avaliation
     @avaliation_exemption.avaliation.classroom = current_user_classroom
-    @avaliation_exemption.avaliation.discipline = current_user_discipline
+    @avaliation_exemption.avaliation.discipline = current_user_posting_discipline
 
     set_options_by_user
     # Filtra turmas e disciplinas de acordo com a serie para evitar que o usuario selecione uma turma
@@ -37,7 +38,7 @@ class AvaliationExemptionsController < ApplicationController
     unless current_user.current_role_is_admin_or_employee?
       classroom_by_grade = current_user_classroom.classrooms_grades.first.grade_id
       @classrooms = @classrooms.by_grade(classroom_by_grade)
-      @disciplines = @disciplines.by_classroom_id(current_user_classroom).not_descriptor
+      @disciplines = @disciplines.by_classroom_id(current_user_classroom).not_grouper
     end
 
     authorize @avaliation_exemption
@@ -133,7 +134,7 @@ class AvaliationExemptionsController < ApplicationController
     if @avaliation_exemption.avaliation.try(:classroom).present?
       @student_ids = StudentEnrollment
                      .by_classroom(current_user_classroom)
-                     .by_discipline(current_user_discipline)
+                     .by_discipline(@avaliation_exemption.discipline_id)
                      .by_date(@avaliation_exemption.avaliation.test_date)
                      .by_score_type(StudentEnrollmentScoreTypeFilters::NUMERIC, current_user_classroom)
                      .active
@@ -159,7 +160,7 @@ class AvaliationExemptionsController < ApplicationController
     return fetch_linked_by_teacher unless current_user.current_role_is_admin_or_employee?
 
     @classrooms ||= [current_user_classroom].compact
-    @disciplines ||= [current_user_discipline].compact
+    @disciplines ||= current_user_disciplines_expanding_grouper
   end
 
   def fetch_linked_by_teacher

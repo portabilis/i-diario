@@ -44,7 +44,8 @@ RSpec.describe 'attendance_record_report/report', type: :view do
       header: {
         logo_data_uri: nil, entity_name: 'Rede', organ_name: 'Secretaria', unity_name: 'Escola',
         classroom_description: '5º ano', year: '2017', period: 'De 01/02/2017 a 28/02/2017',
-        discipline: 'Matemática', teacher_name: 'Professora'
+        discipline: 'Matemática', teacher_name: 'Professora',
+        column_widths: [70.0, 343.55, 50.0, 50.0, 100.0, 200.0]
       },
       show_percentage: true,
       second_teacher_signature: false,
@@ -64,6 +65,16 @@ RSpec.describe 'attendance_record_report/report', type: :view do
     expect(rendered.scan('class="report-header"').size).to eq(1)
     expect(rendered.scan('class="grid"').size).to eq(1)
     expect(rendered.scan('class="legend"').size).to eq(1)
+  end
+
+  # O paginador reserva no máximo duas linhas para turma, disciplina e professor nas larguras de `column_widths`:
+  # a view precisa desenhar essas larguras e cortar o texto depois da segunda linha.
+  it 'draws the report header columns with the given widths and clips the names after two lines' do
+    expect(rendered.scan(/<col style="width: ([\d.]+)pt">/).flatten).to eq(%w[70.0 343.55 50.0 50.0 100.0 200.0])
+    expect(rendered).to include('<div class="value-text">5º ano</div>')
+    expect(rendered).to include('<div class="value-text">Matemática</div>')
+    expect(rendered).to include('<div class="value-text">Professora</div>')
+    expect(rendered).to match(/\.report-header \.value-text \{\s*max-height: 22pt;\s*overflow: hidden;/)
   end
 
   it 'reserves the footer band of each page below the grid' do

@@ -124,6 +124,15 @@
     border-bottom: none;
   }
 
+  /* Turma, disciplina e professor quebram por largura e a linha cresce com o nome: uma linha
+     cabe nos 14pt e a segunda soma 11pt. O texto além da segunda linha é cortado. O
+     `AttendanceRecordReportPaginator` desconta esse crescimento com as larguras das colunas
+     (`AttendanceRecordReportHeaderLayout`). */
+  .report-header .value-text {
+    max-height: 22pt;
+    overflow: hidden;
+  }
+
   .report-header .value {
     font-size: 10pt;
     line-height: 11pt;
@@ -131,15 +140,8 @@
     height: 14pt;
     padding: 0 2pt 3pt 4pt;
     border-top: none;
-    white-space: nowrap;
-    overflow: hidden;
+    overflow-wrap: break-word;
   }
-
-  col.logo-column { width: 70pt; }
-  col.entity-column { width: 343.55pt; }
-  col.classroom-column { width: 50pt; }
-  col.year-column { width: 100pt; }
-  col.period-column { width: 200pt; }
 
   /* Grid de frequências */
   .grid {
@@ -256,12 +258,7 @@
           é destinado à impressão e o texto continua selecionável e pesquisável. %>
       <table class="report-header" aria-hidden="true">
         <colgroup>
-          <col class="logo-column">
-          <col class="entity-column">
-          <col class="classroom-column">
-          <col class="classroom-column">
-          <col class="year-column">
-          <col class="period-column">
+          <% header[:column_widths].each do |width| %><col style="width: <%= width %>pt"><% end %>
         </colgroup>
         <tr class="title-row">
           <td class="title" colspan="6">Registro de frequência</td>
@@ -282,7 +279,7 @@
           <td class="label">Período</td>
         </tr>
         <tr>
-          <td class="value" colspan="2"><%= header[:classroom_description] %></td>
+          <td class="value" colspan="2"><div class="value-text"><%= header[:classroom_description] %></div></td>
           <td class="value"><%= header[:year] %></td>
           <td class="value"><%= header[:period] %></td>
         </tr>
@@ -291,8 +288,8 @@
           <td class="label">Professor</td>
         </tr>
         <tr>
-          <td class="value" colspan="3"><%= header[:discipline] %></td>
-          <td class="value"><%= header[:teacher_name] %></td>
+          <td class="value" colspan="3"><div class="value-text"><%= header[:discipline] %></div></td>
+          <td class="value"><div class="value-text"><%= header[:teacher_name] %></div></td>
         </tr>
       </table>
     <% end %>

@@ -1,17 +1,7 @@
 require 'rails_helper'
 
 RSpec.describe AttendanceRecordReportPaginator, type: :service do
-  subject(:paginator) do
-    described_class.new(
-      display_header_on_all_pages: display_header_on_all_pages,
-      show_percentage: show_percentage,
-      show_total_absences: show_total_absences,
-      second_teacher_signature: second_teacher_signature,
-      dependence_note: dependence_note,
-      extra_school_events_band: extra_school_events_band,
-      report_header_texts: report_header_texts
-    )
-  end
+  subject(:paginator) { paginator_for(report_header_values) }
 
   let(:display_header_on_all_pages) { false }
   let(:show_percentage) { false }
@@ -20,6 +10,10 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
   let(:dependence_note) { false }
   let(:extra_school_events_band) { false }
   let(:report_header_texts) { ['Prefeitura Municipal', 'Secretaria Municipal de Educação', 'Escola Municipal'] }
+  let(:report_header_values) do
+    { classroom_description: '6º Ano D', year: '2026', period: 'De 02/03/2026 a 31/03/2026', discipline: 'Arte',
+      teacher_name: 'MARIA DA SILVA' }
+  end
 
   let(:one_line_row) { student_row('Aluno de teste com nome curto') }
   # O nome social ocupa duas linhas: o nome social e o nome de registro, que tem 202pt de largura
@@ -33,6 +27,17 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
   # O nome de registro tem 172,03pt: cabe numa linha nos 188,62pt úteis da célula com a coluna de
   # percentual e quebra em duas nos 170,62pt com as duas colunas automáticas.
   let(:boundary_name_row) { student_row("CARMEM \n Nome de registro: CARMEM FONSECA SOUZA") }
+
+  def paginator_for(header_values)
+    layout = AttendanceRecordReportHeaderLayout.new(
+      entity_texts: report_header_texts, classroom: header_values[:classroom_description], year: header_values[:year],
+      period: header_values[:period], discipline: header_values[:discipline], teacher: header_values[:teacher_name]
+    )
+    described_class.new(display_header_on_all_pages: display_header_on_all_pages, show_percentage: show_percentage,
+                        show_total_absences: show_total_absences, second_teacher_signature: second_teacher_signature,
+                        dependence_note: dependence_note, extra_school_events_band: extra_school_events_band,
+                        report_header_layout: layout)
+  end
 
   def student_row(name)
     { name: name, dependence: false, cells: ['.'], absences: 0 }
@@ -160,6 +165,39 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
 
         expect(rows_by_page([block(rows)])).to eq([20, 6])
       end
+    end
+  end
+
+  context 'when the teacher or the classroom name does not fit the base column in the report header' do
+    let(:rows) { [block(Array.new(40) { social_name_row })] }
+    let(:report_header_texts) do
+      ['Prefeitura Municipal', 'Secretaria Municipal de Educação',
+       'ESCOLA MUNICIPAL DE ENSINO FUNDAMENTAL PROFESSORA ANA MARIA']
+    end
+
+    it 'keeps the rows of the first page when the names fit in one line' do
+      expect(rows_by_page(rows)).to eq([18, 21, 1])
+    end
+
+    it 'reserves the second line of the teacher name when the column stays narrower than the name' do
+      report_header_values[:teacher_name] = 'ALESSANDRA MENEZES BASTOS DA SILVA'
+      report_header_values[:classroom_description] = 'AEE 4º feira - VESP - 1º turma'
+
+      expect(rows_by_page(rows)).to eq([17, 21, 2])
+    end
+
+    it 'reserves at most two lines for a name, which is cut after the second line' do
+      two_lines = report_header_values.merge(teacher_name: 'ALESSANDRA MENEZES BASTOS DA SILVA')
+      six_lines = report_header_values.merge(teacher_name: ('ALESSANDRA MENEZES BASTOS DA SILVA ' * 6).strip)
+      rows_by_values = ->(values) { paginator_for(values).paginate(rows).map { |page| page[:rows].size } }
+
+      expect(rows_by_values.call(six_lines)).to eq(rows_by_values.call(two_lines))
+    end
+
+    it 'reserves the extra lines when the names need more than the columns can take from the school' do
+      report_header_values[:teacher_name] = ('ALESSANDRA MENEZES BASTOS DA SILVA ' * 3).strip
+
+      expect(rows_by_page(rows).first).to be < 18
     end
   end
 

@@ -155,9 +155,10 @@ module IeducarApi
       nothing_to_post
     end
 
+    # Sem aviso ao tracker aqui: quem trata o Base::NetworkException levantado abaixo é que avisa,
+    # e só quando as tentativas se esgotam. A tentativa que se recupera na seguinte fica no log.
     def handle_network_error(error, params)
-      log(:error, 'falha de rede ao enviar', params, detail: "#{error.class} - #{error.message}")
-      Honeybadger.notify(error, context: honeybadger_context(params))
+      log(:warn, 'falha de rede ao enviar', params, detail: "#{error.class} - #{error.message}")
 
       raise Base::NetworkException, error.message
     end

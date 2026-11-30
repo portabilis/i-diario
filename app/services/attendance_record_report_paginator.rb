@@ -20,11 +20,21 @@ class AttendanceRecordReportPaginator
 
   # Célula de entidade, órgão e escola: 12pt em linhas de 13,5pt, com 4pt de espaçamento vertical,
   # sobre as quatro linhas de 14pt que ela atravessa. O que passar dessas linhas aumenta o cabeçalho.
-  REPORT_HEADER_TEXT_CELL_WIDTH = 343.05
+  # A largura da célula é a da coluna da entidade (`AttendanceRecordReportHeaderLayout`) sem a borda.
+  REPORT_HEADER_TEXT_BORDER_WIDTH = 0.5
   REPORT_HEADER_TEXT_FONT_SIZE = 12
   REPORT_HEADER_TEXT_LINE_HEIGHT = 13.5
   REPORT_HEADER_TEXT_VERTICAL_SPACING = 4.0
   REPORT_HEADER_TEXT_ROWS_HEIGHT = 56.0
+
+  # Células de turma, disciplina e professor do cabeçalho: 10pt em linhas de 11pt. Cada linha além da
+  # primeira aumenta a linha da tabela. A largura útil é a da coluna, calculada pela
+  # `AttendanceRecordReportHeaderLayout`, sem o espaçamento lateral e a borda.
+  REPORT_HEADER_VALUE_FONT_SIZE = 10
+  REPORT_HEADER_VALUE_LINE_HEIGHT = 11.0
+  REPORT_HEADER_VALUE_HORIZONTAL_SPACING = 6.5
+  # O texto além da segunda linha é cortado, então a célula nunca passa disso.
+  REPORT_HEADER_VALUE_MAX_LINES = 2
 
   # As três linhas do cabeçalho da grade (aula, dia e mês) e a linha de "Aulas dadas".
   GRID_HEAD_HEIGHT = 39.5
@@ -53,18 +63,19 @@ class AttendanceRecordReportPaginator
   TOTAL_ABSENCES_COLUMN_WIDTH = 36.0
   NAME_CELL_HORIZONTAL_SPACING = 3.15
 
-  # `report_header_texts` são as linhas da célula ao lado do brasão (entidade, órgão e escola), cada uma
-  # começando numa linha nova. `show_total_absences` indica a coluna de total de faltas, que só sai nas
-  # páginas do último bloco com alunos e, por ter largura fixa, estreita a célula do nome só ali.
+  # `report_header_layout` é o `AttendanceRecordReportHeaderLayout` que dá à view as larguras das colunas
+  # do cabeçalho: dele saem os textos das células e as larguras em que eles quebram. `show_total_absences`
+  # indica a coluna de total de faltas, que só sai nas páginas do último bloco com alunos e, por ter largura
+  # fixa, estreita a célula do nome só ali.
   def initialize(display_header_on_all_pages:, show_percentage:, show_total_absences:, second_teacher_signature:,
-                 dependence_note:, extra_school_events_band:, report_header_texts:)
+                 dependence_note:, extra_school_events_band:, report_header_layout:)
     @display_header_on_all_pages = display_header_on_all_pages
     @show_percentage = show_percentage
     @show_total_absences = show_total_absences
     @second_teacher_signature = second_teacher_signature
     @dependence_note = dependence_note
     @extra_school_events_band = extra_school_events_band
-    @report_header_texts = report_header_texts
+    @report_header_layout = report_header_layout
   end
 
   # Recebe os blocos de colunas (`rows` e o que mais a página do bloco imprime), na ordem do
@@ -148,15 +159,37 @@ class AttendanceRecordReportPaginator
 
   def report_header_height
     @report_header_height ||= begin
-      text_lines = @report_header_texts.sum { |text| report_header_line_counter.lines_count(text) }
+      text_lines = @report_header_layout.entity_texts.sum { |text| report_header_line_counter.lines_count(text) }
       text_height = (text_lines * REPORT_HEADER_TEXT_LINE_HEIGHT) + REPORT_HEADER_TEXT_VERTICAL_SPACING
 
-      REPORT_HEADER_HEIGHT + [text_height - REPORT_HEADER_TEXT_ROWS_HEIGHT, 0].max
+      rows_height = REPORT_HEADER_TEXT_ROWS_HEIGHT + report_header_values_extra_height
+
+      REPORT_HEADER_HEIGHT - REPORT_HEADER_TEXT_ROWS_HEIGHT + [text_height, rows_height].max
     end
   end
 
+  # Altura que as linhas de turma e de disciplina/professor ganham quando o nome não cabe em uma linha.
+  def report_header_values_extra_height
+    classroom_lines = value_lines(@report_header_layout.classroom, @report_header_layout.classroom_width)
+    discipline_lines = [value_lines(@report_header_layout.discipline, @report_header_layout.discipline_width),
+                        value_lines(@report_header_layout.teacher, @report_header_layout.teacher_width)].max
+
+    ((classroom_lines - 1) + (discipline_lines - 1)) * REPORT_HEADER_VALUE_LINE_HEIGHT
+  end
+
+  def value_lines(text, cell_width)
+    lines = ReportTextLineCounter.new(
+      width: cell_width - REPORT_HEADER_VALUE_HORIZONTAL_SPACING, size: REPORT_HEADER_VALUE_FONT_SIZE
+    ).lines_count(text)
+
+    [lines, REPORT_HEADER_VALUE_MAX_LINES].min
+  end
+
   def report_header_line_counter
-    ReportTextLineCounter.new(width: REPORT_HEADER_TEXT_CELL_WIDTH, size: REPORT_HEADER_TEXT_FONT_SIZE)
+    ReportTextLineCounter.new(
+      width: @report_header_layout.entity_width - REPORT_HEADER_TEXT_BORDER_WIDTH,
+      size: REPORT_HEADER_TEXT_FONT_SIZE
+    )
   end
 
   # Uma linha mais alta que a página inteira ainda sai sozinha numa página: a página cresce além

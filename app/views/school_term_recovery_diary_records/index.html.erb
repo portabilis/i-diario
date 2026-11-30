@@ -15,7 +15,7 @@
                             label: false, placeholder: t('.by_classroom_id')%>
             </th>
             <th scope="col">
-              <%= f.input :by_discipline_id, as: :select2, elements: @disciplines,
+              <%= f.input :by_discipline_id, as: :select2, elements: DisciplineDecorator.data_for_select2(@disciplines),
                            label: false, placeholder: t('.by_discipline_id') %>
             </th>
             <th scope="col">

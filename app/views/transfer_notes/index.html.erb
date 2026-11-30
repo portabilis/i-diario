@@ -13,7 +13,7 @@
               <%= f.input :by_classroom_id, as: :select2, elements: @classrooms, label: false, placeholder: t('.by_classroom_id') %>
             </th>
             <th scope="col">
-              <%= f.input :by_discipline_id, as: :select2, elements: @disciplines, label: false, placeholder: t('.by_discipline_id') %></th>
+              <%= f.input :by_discipline_id, as: :select2, elements: DisciplineDecorator.data_for_select2(@disciplines), label: false, placeholder: t('.by_discipline_id') %></th>
             <th scope="col"><%= f.input :by_student_name, label: false, placeholder: t('.by_student_name') %></th>
             <th scope="col">
               <%= f.input :by_step_id, as: :select2, elements: @steps, label: false, placeholder: t('.by_step_id') %>

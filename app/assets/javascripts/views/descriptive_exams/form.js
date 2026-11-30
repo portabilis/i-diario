@@ -90,6 +90,7 @@ $(function() {
         const data = await $.ajax({
           url: Routes.by_classroom_disciplines_pt_br_path({
             classroom_id: classroom_id,
+            without_grouper: true,
             format: "json"
           })
         });
