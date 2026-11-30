@@ -13,9 +13,11 @@ const { test, expect } = require('@playwright/test');
 //
 // O perfil é coluna de `users` no banco, não de sessão. O seletor de perfil exige unidade para
 // administrador, servidor e professor (`app/forms/current_role_form.rb`), então o estado "com turma e
-// sem unidade" só aparece quando a unidade some do banco depois de escolhida; nenhum caminho de tela
-// grava esse estado na base de demonstração, e por isso os cenários do perfil sem unidade ficam
-// escritos com `test.fixme()`.
+// sem unidade" só aparece quando a unidade some do banco depois de escolhida, e o único caminho de
+// tela até ele é a edição do vínculo de papel do próprio usuário, que zera o perfil inteiro em
+// `User#clear_allocation` (`app/models/user.rb`) e não é restaurável com fidelidade na base que as
+// fases seguintes do card usam. Por isso os cenários do perfil sem unidade ficam escritos com
+// `test.fixme()`.
 // A sessão do professor do E2E também não alcança estas telas: o papel semeado para ele só tem as
 // permissões de avaliação conceitual, e a política das telas pede a de planos.
 //
