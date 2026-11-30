@@ -190,6 +190,9 @@
   col.name-column { width: 140pt; }
   col.day-column { width: 13pt; }
   col.absences-column { width: 30pt; }
+  /* A largura repete a TOTAL_ABSENCES_COLUMN_WIDTH do AttendanceRecordReportPaginator, que mede a
+     célula do nome com ela descontada; as duas mudam juntas. */
+  col.total-absences-column { width: 36pt; }
 
   /* Legenda, observações e assinaturas.
      A legenda ocupa uma faixa fixa logo acima das assinaturas e cresce para baixo dentro
@@ -247,6 +250,7 @@
 </style>
 
 <% @report_data[:pages].each do |page| %>
+  <% show_total_absences = page[:show_total_absences] %>
   <div class="page" style="padding-bottom: <%= page[:footer_height] %>pt">
     <% if page[:show_report_header] %>
       <%# As tabelas ficam fora da árvore de acessibilidade porque o gerador de PDF cria uma
@@ -303,6 +307,7 @@
         <% columns_by_page.times do %><col class="day-column"><% end %>
         <col class="absences-column">
         <% if show_percentage %><col><% end %>
+        <% if show_total_absences %><col class="total-absences-column"><% end %>
       </colgroup>
 
       <tr class="head">
@@ -311,6 +316,7 @@
         <th class="fixed-column">Aula</th><%= cells_tag.call(page[:class_numbers]) %>
         <th class="fixed-column" rowspan="3">Faltas</th>
         <% if show_percentage %><th class="fixed-column" rowspan="3">Freq.</th><% end %>
+        <% if show_total_absences %><th class="fixed-column" rowspan="3">Total de<br>faltas</th><% end %>
       </tr>
       <tr class="head">
         <th class="fixed-column">Dia</th><%= cells_tag.call(page[:days]) %>
@@ -327,6 +333,7 @@
             cells_tag.call(row[:cells]) %>
           <td class="fixed-column"><%= row[:absences] %></td>
           <% if show_percentage %><td class="fixed-column"><%= row[:frequency_percentage] || '100%' %></td><% end %>
+          <% if show_total_absences %><td class="fixed-column"><%= row[:total_absences] %></td><% end %>
         </tr>
       <% end %>
 

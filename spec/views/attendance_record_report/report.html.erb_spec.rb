@@ -5,11 +5,12 @@ RSpec.describe 'attendance_record_report/report', type: :view do
   let(:grid_page) do
     {
       show_grid: true,
+      show_total_absences: false,
       class_numbers: %w[1 2],
       days: %w[1 2],
       months: %w[2 2],
       rows: [
-        { sequence_label: '1', name: 'Ana', dependence: false, cells: %w[. F], absences: 1,
+        { sequence_label: '1', name: 'Ana', dependence: false, cells: %w[. F], absences: 1, total_absences: 3,
           frequency_percentage: '50%' }
       ],
       legend: 'Legenda: N - Não enturmado',
@@ -24,6 +25,7 @@ RSpec.describe 'attendance_record_report/report', type: :view do
   let(:events_page) do
     {
       show_grid: false,
+      show_total_absences: false,
       class_numbers: [],
       days: [],
       months: [],
@@ -96,6 +98,28 @@ RSpec.describe 'attendance_record_report/report', type: :view do
     expect(rendered).to include('<td>.</td><td>F</td>')
     expect(rendered).to include('50%')
     expect(rendered).to include('Aulas dadas: 2')
+  end
+
+  it 'does not print the total absences column on the pages before the last block' do
+    expect(rendered).not_to include('Total de<br>faltas')
+    expect(rendered).not_to include('<col class="total-absences-column">')
+  end
+
+  context 'when the page prints the total absences column' do
+    let(:grid_page) { super().merge(show_total_absences: true) }
+    let(:report_data) { super().merge(columns_count: 46) }
+
+    it 'prints the total absences header and the total of each student' do
+      expect(rendered).to include('Total de<br>faltas')
+      expect(rendered).to include('<col class="total-absences-column">')
+    end
+
+    it 'prints the absences, the frequency percentage and the total in this order' do
+      expect(rendered).to match(
+        %r{<td class="fixed-column">1</td>\s*<td class="fixed-column">50%</td>\s*<td class="fixed-column">3</td>}
+      )
+      expect(rendered).to include('colspan="46"')
+    end
   end
 
   it 'prints the notes in the band and on their own page, with the page numbers' do

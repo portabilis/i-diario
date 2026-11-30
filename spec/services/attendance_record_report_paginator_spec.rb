@@ -5,6 +5,7 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
 
   let(:display_header_on_all_pages) { false }
   let(:show_percentage) { false }
+  let(:show_total_absences) { false }
   let(:second_teacher_signature) { false }
   let(:dependence_note) { false }
   let(:extra_school_events_band) { false }
@@ -18,8 +19,14 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
   # O nome social ocupa duas linhas: o nome social e o nome de registro, que tem 202pt de largura
   # e cabe na célula do nome só quando o relatório não tem a coluna de percentual.
   let(:social_name_row) { student_row("CAROL \n Nome de registro: CAROLINA FONSECA DE ANDRADE") }
+  # O nome de registro cabe na célula mais larga (240,39pt úteis) e quebra numa terceira linha na
+  # mais estreita (204,39pt úteis).
+  let(:wide_social_name_row) { student_row("CAROL \n Nome de registro: CAROLINA FONSECA DE ANDRADE SILVA") }
   # O nome de registro passa da largura da célula sem a coluna de percentual e quebra numa terceira linha.
   let(:three_lines_row) { student_row("QUIM \n Nome de registro: JOAQUIM PEREIRA DE ALBUQUERQUE NETO") }
+  # O nome de registro tem 172,03pt: cabe numa linha nos 188,62pt úteis da célula com a coluna de
+  # percentual e quebra em duas nos 170,62pt com as duas colunas automáticas.
+  let(:boundary_name_row) { student_row("CARMEM \n Nome de registro: CARMEM FONSECA SOUZA") }
 
   def paginator_for(header_values)
     layout = AttendanceRecordReportHeaderLayout.new(
@@ -27,8 +34,9 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
       period: header_values[:period], discipline: header_values[:discipline], teacher: header_values[:teacher_name]
     )
     described_class.new(display_header_on_all_pages: display_header_on_all_pages, show_percentage: show_percentage,
-                        second_teacher_signature: second_teacher_signature, dependence_note: dependence_note,
-                        extra_school_events_band: extra_school_events_band, report_header_layout: layout)
+                        show_total_absences: show_total_absences, second_teacher_signature: second_teacher_signature,
+                        dependence_note: dependence_note, extra_school_events_band: extra_school_events_band,
+                        report_header_layout: layout)
   end
 
   def student_row(name)
@@ -81,12 +89,50 @@ RSpec.describe AttendanceRecordReportPaginator, type: :service do
     expect(rows_by_page([block(Array.new(29) { one_line_row })])).to eq([29])
   end
 
+  context 'when the report has the total absences column' do
+    let(:show_total_absences) { true }
+
+    it 'measures the names of the last block in the narrower name cell' do
+      # Com a coluna de total de faltas a célula do nome fica com 204,39pt úteis: o nome de registro
+      # quebra numa terceira linha e as linhas passam de 22,5pt para 31,75pt.
+      expect(rows_by_page([block(Array.new(20) { wide_social_name_row })])).to eq([12, 8])
+    end
+
+    it 'keeps the wider name cell on the blocks before the last' do
+      blocks = [block(Array.new(20) { wide_social_name_row }), block([one_line_row])]
+
+      expect(rows_by_page(blocks)).to eq([18, 2, 1])
+    end
+
+    it 'moves the column to the last block with students when the last block has none' do
+      pages = paginator.paginate([block(Array.new(20) { wide_social_name_row }), block([])])
+
+      expect(pages.map { |page| page[:rows].size }).to eq([12, 8, 0])
+      expect(pages.map { |page| page[:total_absences_column] }).to eq([true, true, false])
+    end
+  end
+
   context 'when the report has the frequency percentage column' do
     let(:show_percentage) { true }
 
     it 'measures the names in the narrower name cell' do
       # O nome de registro quebra numa terceira linha: 12 linhas de 31,75pt na primeira página
       expect(rows_by_page([block(Array.new(20) { social_name_row })])).to eq([12, 8])
+    end
+
+    it 'keeps the boundary name in one line when the total absences column is off' do
+      expect(rows_by_page([block(Array.new(20) { boundary_name_row })])).to eq([18, 2])
+    end
+  end
+
+  context 'when the report has the frequency percentage and the total absences columns' do
+    let(:show_percentage) { true }
+    let(:show_total_absences) { true }
+
+    it 'measures the names of the last block in the narrowest name cell' do
+      # As duas colunas automáticas dividem a sobra: 170,62pt úteis, 18pt menos que com o percentual sozinho.
+      # O nome de 172,03pt quebra em duas linhas e a linha passa de 22,5pt para 31,75pt.
+      expect(rows_by_page([block(Array.new(20) { boundary_name_row })])).to eq([12, 8])
     end
   end
 

@@ -41,6 +41,7 @@ class AttendanceRecordReportData
     @allow_active_search_frequency = general_configuration.allow_active_search_frequency
     @display_header_on_all_pages = general_configuration.display_header_on_all_reports_pages
     @hide_no_school_events = general_configuration.hide_no_school_events_on_attendance_record_report
+    @show_total_absences = general_configuration.show_total_absences_on_attendance_record_report
 
     # Sinalizam que o marcador já apareceu no relatório: uma vez incluído na legenda, ele não
     # volta a ser incluído nos blocos seguintes.
@@ -48,6 +49,10 @@ class AttendanceRecordReportData
     @exists_legend_hybrid = false
     @exists_legend_remote = false
     @any_student_with_dependence = false
+
+    # Faltas de cada enturmação acumuladas de todos os blocos já montados. É ele que alimenta a coluna
+    # de total de faltas das páginas do último bloco com alunos.
+    @total_absences = Hash.new(0)
   end
 
   def call
@@ -72,13 +77,19 @@ class AttendanceRecordReportData
       show_percentage: @show_percentage_on_attendance,
       second_teacher_signature: @second_teacher_signature,
       any_student_with_dependence: @any_student_with_dependence,
-      columns_count: @show_percentage_on_attendance ? 45 : 44,
+      columns_count: columns_count,
       classes_given: @printable_daily_frequencies.count,
       pages: pages
     }
   end
 
   private
+
+  # Colunas da grade na última página, onde sai a linha de "Aulas dadas": Nº, nome, rótulos, as aulas
+  # e as faltas, mais o percentual e o total de faltas quando ligados.
+  def columns_count
+    COLUMNS_BY_PAGE_COUNT + 4 + (@show_percentage_on_attendance ? 1 : 0) + (@show_total_absences ? 1 : 0)
+  end
 
   def header
     return @header if @header
@@ -300,6 +311,7 @@ class AttendanceRecordReportData
 
       {
         show_grid: rows.any?,
+        show_total_absences: paginated[:total_absences_column],
         class_numbers: block[:class_numbers],
         days: block[:days],
         months: block[:months],
@@ -331,6 +343,7 @@ class AttendanceRecordReportData
   def empty_page(paginator, events_page_text: nil)
     {
       show_grid: false,
+      show_total_absences: false,
       class_numbers: [],
       days: [],
       months: [],
@@ -347,6 +360,7 @@ class AttendanceRecordReportData
     AttendanceRecordReportPaginator.new(
       display_header_on_all_pages: @display_header_on_all_pages,
       show_percentage: @show_percentage_on_attendance,
+      show_total_absences: @show_total_absences,
       second_teacher_signature: @second_teacher_signature,
       dependence_note: @any_student_with_dependence,
       extra_school_events_band: extra_school_events_band,
@@ -410,6 +424,11 @@ class AttendanceRecordReportData
       end
     end
 
+    # Acumulado do período até o fim do bloco: no último bloco, é o total de faltas do período.
+    students.each do |student_enrollment_classroom_id, student_row|
+      student_row[:total_absences] = @total_absences[student_enrollment_classroom_id]
+    end
+
     {
       class_numbers: class_numbers,
       days: days,
@@ -445,7 +464,9 @@ class AttendanceRecordReportData
         student_row[:frequency_percentage] = @frequency_percentages[student_enrollment.id]
       end
 
-      student_row[:absences] += absences_for(student_frequency)
+      absences = absences_for(student_frequency)
+      student_row[:absences] += absences
+      @total_absences[student_enrollment_classroom.id] += absences
 
       hybrid_or_remote = hybrid_or_remote_marker(daily_frequency, student_enrollment)
 
@@ -484,6 +505,7 @@ class AttendanceRecordReportData
       dependence: false,
       sequence: nil,
       absences: 0,
+      total_absences: 0,
       cells: [],
       frequency_percentage: nil
     }
