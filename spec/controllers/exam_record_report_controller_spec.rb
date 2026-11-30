@@ -195,6 +195,10 @@ RSpec.describe ExamRecordReportController, type: :controller do
   end
 
   describe 'POST #report' do
+    let(:report_data) do
+      { header: {}, show_recovery_lowest_note: false, legend: '', any_student_with_dependence: false, pages: [] }
+    end
+
     def post_report(discipline)
       post :report, params: {
         locale: 'pt-BR',
@@ -222,6 +226,48 @@ RSpec.describe ExamRecordReportController, type: :controller do
       expect(assigns(:exam_record_report_form).errors[:discipline_id]).to be_empty
     end
 
+    it 'renders the form without calling the report service when the form is invalid' do
+      allow(ReportGenerator).to receive(:call)
+
+      post_report(other_discipline)
+
+      expect(ReportGenerator).not_to have_received(:call)
+      expect(response).to render_template(:form)
+    end
+
+    context 'when the form is valid' do
+      before do
+        allow_any_instance_of(ExamRecordReportForm).to receive(:valid?).and_return(true)
+        allow(ExamRecordReportData).to receive(:call).and_return(report_data)
+      end
+
+      it 'publishes the generated pdf in its own url' do
+        allow(ReportGenerator).to receive(:call).and_return(double(body: '%PDF-1.4 fake'))
+
+        post_report(teacher_discipline)
+
+        expect(ReportGenerator).to have_received(:call).with(anything, driver: :pluto, as: :json)
+        # O arquivo precisa ficar acessível por GET: o navegador refaz a requisição ao salvar.
+        expect(response).to have_http_status(:found)
+        expect(response.location).to match(%r{/relatorios/registro-de-avaliacao-numerica-\h+\.pdf\z})
+
+        pdf_path = Rails.root.join('public', response.location.sub(%r{\Ahttps?://[^/]+/}, ''))
+        expect(File.read(pdf_path)).to eq('%PDF-1.4 fake')
+        File.delete(pdf_path)
+      end
+
+      it 'renders the form again and notifies when the report service fails' do
+        allow(ReportGenerator).to receive(:call).and_raise(RestClient::Exceptions::OpenTimeout)
+        allow(Honeybadger).to receive(:notify)
+
+        post_report(teacher_discipline)
+
+        expect(Honeybadger).to have_received(:notify)
+        expect(response).to render_template(:form)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.report_generation_failed'))
+      end
+    end
+
     context 'when the classroom chosen in the form is not the profile classroom' do
       let(:chosen_classroom) do
         create(:classroom, :with_teacher_discipline_classroom, teacher: teacher, discipline: teacher_discipline,
@@ -232,7 +278,8 @@ RSpec.describe ExamRecordReportController, type: :controller do
 
       before do
         allow_any_instance_of(ExamRecordReportForm).to receive(:valid?).and_return(true)
-        allow(ExamRecordReport).to receive(:build).and_return(double(ExamRecordReport, render: ''))
+        allow(ExamRecordReportData).to receive(:call).and_return(report_data)
+        allow(ReportGenerator).to receive(:call).and_return(double(body: '%PDF-1.4 fake'))
         allow(controller).to receive(:send_pdf) { controller.head(:ok) }
         allow(TestSettingFetcher).to receive(:current).and_call_original
       end
@@ -328,6 +375,10 @@ RSpec.describe ExamRecordReportController, type: :controller do
 
       def form_errors(attribute)
         assigns(:exam_record_report_form).errors[attribute]
+      end
+
+      before do
+        allow(ReportGenerator).to receive(:call).and_return(double(body: '%PDF-1.4 fake'))
       end
 
       it 'rejects a classroom step for a classroom that follows the school steps' do
