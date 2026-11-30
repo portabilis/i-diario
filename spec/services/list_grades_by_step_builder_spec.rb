@@ -43,6 +43,26 @@ RSpec.describe ListGradesByStepBuilder, type: :service do
                        { id: 'third_year', name: '3º ano', text: '3º ano' },
                        { id: 'fourth_year', name: '4º ano', text: '4º ano' }
     end
+
+    # A etapa em branco chega aqui quando o formulário é salvo vazio: a gravação
+    # falha na validação e o controller re-renderiza montando a lista de séries
+    context 'when step is not a BNCC step' do
+      it 'returns no grades for a blank step' do
+        expect(ListGradesByStepBuilder.call('')).to eq([])
+      end
+
+      it 'returns no grades for a nil step' do
+        expect(ListGradesByStepBuilder.call(nil)).to eq([])
+      end
+
+      it 'returns no grades for an unknown step' do
+        expect(ListGradesByStepBuilder.call('high_school')).to eq([])
+      end
+
+      it 'returns no grades for a blank step without JSON' do
+        expect(ListGradesByStepBuilder.call('', false)).to eq([])
+      end
+    end
   end
 
   describe '#group_children_education' do
