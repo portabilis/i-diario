@@ -13,9 +13,13 @@ O default do método continua `:chrome`, então `driver: :pluto` é sempre expl�
 
 | relatório | controller | layout | driver |
 |---|---|---|---|
+| Registro de Frequência | `attendance_record_report_controller.rb` | `report_landscape` | `pluto` |
+| Registro de Avaliações | `exam_record_report_controller.rb` | `report_landscape` | `pluto` |
 | Registro de Frequência por aluno | `attendance_record_report_by_students_controller.rb` | `report_pluto` | `pluto` |
 | Quadro de Aulas | `lessons_boards_controller.rb` | `report_pluto` | `pluto` |
 | PEI (plano e versões) | `concerns/renders_iep_pdf.rb` | `pdf_individualized_educational_plan` | `chrome` |
+
+Os registros de Frequência e de Avaliações são a exceção ao `report_pluto`. Os dois relatórios são em paisagem e têm cabeçalho próprio (turma, ano letivo, período ou etapa, disciplina e professor), repetido nas páginas conforme a configuração de cabeçalho. Legenda, observações, assinaturas e numeração saem em cada página, que o service de dados (`AttendanceRecordReportData`, `ExamRecordReportData`) já entrega montada. Por isso eles usam o layout mínimo `report_landscape` e declaram `@page`, cabeçalho e rodapé na própria view. Relatório em retrato com o cabeçalho padrão continua no `report_pluto`.
 
 ## Ganho medido
 
@@ -42,7 +46,7 @@ html_content = render_to_string(action: :report, layout: 'report_pluto')
 response = ReportGenerator.call(html_content, driver: :pluto)
 ```
 
-O `ReportGenerator` comprime o corpo com gzip automaticamente acima de `GZIP_THRESHOLD_BYTES` (1 MB). Não há nada a configurar por relatório.
+O `ReportGenerator` comprime o corpo com gzip automaticamente acima de `GZIP_THRESHOLD_BYTES` (1 MB). Abaixo do limiar o corpo vai form-encoded, a não ser que a chamada passe `as: :json`: a borda do serviço recusa com 403 alguns corpos form-encoded de relatórios extensos, e o mesmo conteúdo em JSON é aceito. Os registros de Frequência e de Avaliações usam essa opção.
 
 ## Layout `report_pluto`
 
@@ -97,7 +101,38 @@ Todas observadas nos relatórios daqui, não deduzidas.
 
 **O pluto quebra página entre quaisquer linhas de tabela**, com ou sem repetição. Linhas que precisam sair juntas (como Série e Turma no Registro de Frequência) vão numa **única célula**, empilhadas em `div` — o pluto não quebra dentro de uma linha. `break-inside: avoid` só tem efeito em bloco: envolver a tabela num `div` evita a quebra, mas empurra a tabela inteira para a página seguinte sempre que ela não cabe no espaço restante, e uma tabela maior que o espaço abaixo do cabeçalho deixa a primeira página praticamente vazia.
 
+**Fundo de célula apaga borda compartilhada.** O pluto pinta o fundo da célula por cima da borda que ela divide com a vizinha: numa faixa com cor de fundo somem as linhas da grade. A cor de fundo vai na linha (`tr`), nunca na célula (inclusive a célula de título), com `border-collapse: collapse` e borda de 0,5pt. O pluto grava a borda como área preenchida, não como traço de linha: no modelo separado (`border-collapse: separate`) ou abaixo de 0,5pt a linha existe no arquivo, mas sai cinza no visualizador de PDF em 100%. Por isso a grade se confere no próprio visualizador, em 100% e numa faixa com fundo; imagem em alta resolução esconde o problema.
+
+**Texto que ocupa a célula quase inteira quebra diferente do Prawn.** A célula de tabela do Prawn soma 1pt de tolerância à largura útil antes de quebrar o texto (`FPTolerance` do prawn-table) e aplica o ajuste de espaço entre pares de letras da Helvetica. O pluto desenha a borda do lado de dentro da célula e aplica o ajuste da Liberation Sans, que é menor: o par T-A aproxima 74 milésimos do corpo da fonte no pluto e 120 no Prawn. Um nome que no Prawn cabe numa linha quebra no pluto, e a linha da tabela fica mais alta que a do relatório migrado. Na migração de relatório com texto quebrando em célula, calibre o espaçamento lateral para igualar o início do texto e essa largura útil, medindo as bordas nos dois PDFs: no Prawn a borda é um traço centrado na posição da coluna, no pluto uma área preenchida.
+
+**A altura da linha igual não garante o texto na mesma altura.** A fonte embutida pelo pluto (Liberation Sans) tem ascendente maior que a Helvetica do Prawn, e coloca a linha de base mais abaixo dentro da mesma caixa de texto. Com padding simétrico a grade fecha na mesma altura e o texto sai deslocado dentro da célula. Confira as duas medidas separadas: a posição das bordas (renderize a página em alta resolução e procure as linhas escuras) e a posição da linha de base (`pdftotext -bbox`; `yMax` é a linha de base mais o descendente, quase igual nas duas fontes). Numa página com cabeçalho e grade, um cabeçalho mais curto e um texto mais baixo se cancelam e a primeira página parece certa; a página seguinte, que começa pela grade, mostra o desvio.
+
+**Tamanhos de fonte misturados na mesma célula alargam a linha.** Um trecho em corpo 7 dentro de uma célula em corpo 8 forma uma caixa de linha com a altura das duas fontes, maior que qualquer uma delas. Cada linha secundária vira um bloco (`display: block`) com `line-height` próprio, e a altura fecha na medida declarada; um bloco vazio não ocupa altura, o mesmo que o Prawn faz com uma linha vazia no fim do texto.
+
+**A borda fica dentro da caixa, e o espaço entre tabelas desconta isso.** No Prawn a borda é um traço centrado no limite da célula; no pluto ela ocupa o lado de dentro da caixa. Uma margem de 8pt entre a tabela de cabeçalho e a grade mede 8pt mais meia borda de cada lado; para reproduzir a distância entre os traços do Prawn, a margem desconta as duas metades.
+
+**O pluto ignora `-webkit-line-clamp`.** Com `display: -webkit-box` o bloco não é limitado e o texto sai inteiro. Para limitar um texto a N linhas, a altura vai num bloco comum (`display: block`, `max-height` de N vezes a entrelinha, `overflow: hidden`), que corta sem reticências. Quando as reticências importam, o texto chega cortado do servidor: o `ColumnTitleTruncator` simula a quebra pelo `ReportTextLineCounter`, com a métrica da Helvetica Bold, que tem as mesmas larguras da fonte embutida pelo pluto, e o `max-height` continua como garantia. A simulação precisa seguir as oportunidades de quebra do pluto, e ele não quebra só nos espaços: quebra também depois de hífen entre letras (`auto-` / `avaliação`). Quando a simulação prevê menos linhas do que o pluto desenha, a linha das reticências cai além do `max-height` e o texto sai cortado sem elas.
+
+**Rodapé com `position: absolute` não reserva espaço.**
+O pluto desenha legenda, assinaturas e numeração posicionadas pelo pé da página por cima do que estiver ali, sem empurrar a tabela.
+A faixa do rodapé vai no fluxo, como `padding-bottom` da página com a altura até o topo do rodapé, e a página tem altura mínima, não fixa: se a grade passar da faixa, a página cresce e o rodapé desce junto em vez de cobrir a última linha.
+Isso só evita a sobreposição; para a grade não passar da folha, a paginação precisa ser pela altura que as linhas ocupam, não pela quantidade.
+Linha com nome em duas ou três linhas (nome social, nome que quebra) e cabeçalho de coluna com título longo mudam essa altura.
+O cabeçalho do relatório também: nome de escola que quebra na célula ao lado do brasão aumenta a tabela.
+O `ExamRecordReportPaginator` e o `AttendanceRecordReportPaginator` fazem essa conta com o `ReportTextLineCounter` e as medidas do CSS de cada view.
+
+**Texto numa área de altura fixa se mede na largura que ela tem no HTML.**
+Uma faixa com `overflow: hidden` esconde a linha que não cabe, sem aviso.
+Quando o texto que sobra continua em outro lugar (as observações do Registro de Frequência seguem numa página própria), o ponto de corte precisa ser calculado na largura da faixa na página do pluto, com a simulação de quebra do `ReportTextLineCounter`.
+Medido numa largura maior, como a do relatório em Prawn, o corte cai depois do fim da última linha visível, e as palavras entre os dois pontos somem do PDF.
+
 **O pluto não converte JPEG CMYK.** A imagem sai com as cores trocadas, sem erro nem aviso; o chrome converte e mascara o problema. O `EntityLogoUploader` grava a versão `pdf` do brasão em PNG sRGB, e é ela que `EntityConfiguration#logo_base64_data_uri` entrega. Brasão gravado antes dessa versão existir ainda sai com os bytes originais, e um JPEG CMYK nesse caso sai errado até ser reprocessado com `rake entity_logo:optimize`.
+
+**O pluto grava uma cópia da imagem para cada `img`.**
+Um brasão repetido no cabeçalho de cada página com `<img src="data:...">` entra no PDF uma vez por página, mesmo com o mesmo endereço, e um brasão com transparência leva junto a máscara.
+Declarado uma vez no CSS como `background-image` de uma classe, ele é gravado uma vez e reaproveitado em todas as páginas.
+`background-size: contain` numa caixa de 50pt centralizada reproduz o `fit: [50, 50]` do Prawn, que amplia ou reduz o brasão até caber.
+Para conferir, `pdfimages -list arquivo.pdf` mostra o mesmo `object ID` em todas as páginas.
 
 ## Conferir o motor de um PDF
 

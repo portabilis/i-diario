@@ -16,6 +16,7 @@ pt-BR:
       check_user_has_name: 'Atualize os dados do seu perfil para continuar a utilizar o sistema.'
       expired_password: 'Sua senha expirou, altere-a para continuar usando o sistema. Sua senha deve conter uma combinação de letras maiúsculas e minúsculas, números e símbolos (!@#$%*).'
       weak_password: 'Sua senha deve conter uma combinação de letras maiúsculas e minúsculas, números e símbolos (!@#$%*)'
+      report_generation_failed: 'Não foi possível gerar o relatório no momento. Tente novamente em alguns instantes.'
     messages:
       extension_whitelist_error: Tipo de arquivo não suportado
       content_type_blacklist_error: Tipo de arquivo não suportado

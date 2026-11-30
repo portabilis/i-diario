@@ -31,7 +31,8 @@ RSpec.describe PartialScoreRecordReport, type: :report do
         page.xobjects.each_value do |xobject|
           next unless xobject.hash[:Subtype] == :Form
 
-          page_strings.concat(text_of(PDF::Reader::FormXObject.new(page, xobject), page))
+          form = PDF::Reader::FormXObject.new(page, xobject)
+          page_strings.concat(text_of(form, form_resources(form, page)))
         end
         pages << page_strings
       end
@@ -44,11 +45,25 @@ RSpec.describe PartialScoreRecordReport, type: :report do
     pdf_pages_strings(rendered_pdf).flatten
   end
 
-  def text_of(walkable, page)
+  # `resources` é de onde o inspetor tira fontes e XObjects: a página, ou o próprio XObject.
+  def text_of(walkable, resources)
     inspector = PDF::Inspector::Text.new
-    inspector.page = page
+    inspector.page = resources
     walkable.walk(inspector)
     inspector.strings
+  end
+
+  # O stream de um XObject usa as fontes declaradas nos recursos dele, que nem sempre estão nos
+  # recursos da página. Percorrido com as fontes da página, o inspetor não acha a fonte do
+  # cabeçalho em parte das execuções, conforme os dados gerados pelas factories.
+  def form_resources(form, page)
+    OpenStruct.new(
+      cache: page.cache,
+      objects: page.objects,
+      fonts: form.fonts,
+      xobjects: form.xobjects,
+      color_spaces: form.color_spaces
+    )
   end
 
   describe '.build' do
