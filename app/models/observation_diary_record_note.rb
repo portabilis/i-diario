@@ -14,6 +14,8 @@ class ObservationDiaryRecordNote < ApplicationRecord
            inverse_of: :observation_diary_record_note
   has_many :students, through: :note_students
 
+  before_destroy :destroy_discarded_note_students
+
   default_scope -> { kept }
 
   scope :by_student_id, -> student_id { joins(:students).where(students: { id: student_id }) }
@@ -23,5 +25,13 @@ class ObservationDiaryRecordNote < ApplicationRecord
 
   def student_ids
     students.collect(&:id).join(',')
+  end
+
+  private
+
+  # O default_scope esconde as linhas descartadas e o dependent: :destroy de note_students não as
+  # alcança; sem apagá-las a chave estrangeira recusa a exclusão da observação
+  def destroy_discarded_note_students
+    note_students.with_discarded.discarded.destroy_all
   end
 end
