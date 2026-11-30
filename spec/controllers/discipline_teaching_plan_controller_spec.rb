@@ -192,6 +192,16 @@ RSpec.describe DisciplineTeachingPlansController, type: :controller do
   end
 
   describe 'GET discipline_teaching_plans#show' do
+    context 'when the profile has unity' do
+      before do
+        get :show, params: { locale: 'pt-BR', id: current_teacher_discipline_teaching_plan.id }
+      end
+
+      it 'renders the plan' do
+        expect(response).to have_http_status(:ok)
+      end
+    end
+
     context 'when the profile has no unity' do
       before do
         allow(controller).to receive(:current_unity).and_return(nil)

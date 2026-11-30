@@ -84,10 +84,23 @@ RSpec.describe KnowledgeAreaTeachingPlansController, type: :controller do
       )
     end
 
+    before do
+      # O before_action yearly_term_type_id roda antes do guard e busca a etapa 'Anual' pela descrição.
+      SchoolTermType.find_by(description: 'Anual') || create(:school_term_type, description: 'Anual')
+    end
+
+    context 'when the profile has unity' do
+      before do
+        get :show, params: { locale: 'pt-BR', id: knowledge_area_teaching_plan.id }
+      end
+
+      it 'renders the plan' do
+        expect(response).to have_http_status(:ok)
+      end
+    end
+
     context 'when the profile has no unity' do
       before do
-        # O before_action yearly_term_type_id roda antes do guard e busca a etapa 'Anual' pela descrição.
-        SchoolTermType.find_by(description: 'Anual') || create(:school_term_type, description: 'Anual')
         allow(controller).to receive(:current_unity).and_return(nil)
 
         get :show, params: { locale: 'pt-BR', id: knowledge_area_teaching_plan.id }

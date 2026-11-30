@@ -75,6 +75,16 @@ RSpec.describe KnowledgeAreaLessonPlansController, type: :controller do
   describe 'GET #show' do
     let(:knowledge_area_lesson_plan) { create(:knowledge_area_lesson_plan, :with_teacher_discipline_classroom) }
 
+    context 'when the profile has unity' do
+      before do
+        get :show, params: { locale: 'pt-BR', id: knowledge_area_lesson_plan.id }
+      end
+
+      it 'renders the lesson plan' do
+        expect(response).to have_http_status(:ok)
+      end
+    end
+
     context 'when the profile has no unity' do
       before do
         allow(controller).to receive(:current_unity).and_return(nil)
