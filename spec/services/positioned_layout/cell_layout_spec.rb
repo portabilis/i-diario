@@ -47,6 +47,18 @@ RSpec.describe PositionedLayout::CellLayout, type: :service do
 
       expect(layout.page[:texts].first[:lines].map { |chunks| chunks.map(&:first).join }).to eq(%w[a b])
     end
+
+    it 'draws the text of the italic and of the bold italic cells' do
+      cells = %i[italic bold_italic].each_with_index.map do |style, index|
+        layout.positioned_cell('Leitura', x: index * 100, width: 100, size: 10, style: style, padding: padding,
+                                          borders: 'LRTB')
+      end
+
+      layout.draw_row({ height: layout.row_height(cells), cells: cells }, top: 0)
+
+      expect(layout.page[:texts].map { |text| [text[:lines].first.map(&:first).join, text[:bold], text[:italic]] })
+        .to eq([['Leitura', false, true], ['Leitura', true, true]])
+    end
   end
 
   describe '#add_text' do
@@ -54,6 +66,23 @@ RSpec.describe PositionedLayout::CellLayout, type: :service do
       layout.add_text(x: 0, baseline: 20, width: 100, lines: ["a\tb\r"], size: 10)
 
       expect(layout.page[:texts].first[:lines].first.map(&:first).join).to eq('ab')
+    end
+
+    it 'marks the bold and the italic of the style' do
+      %i[normal bold italic bold_italic].each do |style|
+        layout.add_text(x: 0, baseline: 20, width: 100, lines: ['texto'], size: 10, style: style)
+      end
+
+      expect(layout.page[:texts].map { |text| text.values_at(:bold, :italic) })
+        .to eq([[false, false], [true, false], [false, true], [true, true]])
+    end
+
+    it 'gives the italic the line height of the regular and the bold italic that of the bold' do
+      %i[italic bold_italic].each do |style|
+        layout.add_text(x: 0, baseline: 20, width: 100, lines: ['texto'], size: 10, style: style)
+      end
+
+      expect(layout.page[:texts].map { |text| text[:line_height].round(4) }).to eq([11.56, 11.9])
     end
   end
 

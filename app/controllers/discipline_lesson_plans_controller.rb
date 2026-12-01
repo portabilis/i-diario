@@ -1,5 +1,6 @@
 class DisciplineLessonPlansController < ApplicationController
   include GroupedDisciplines
+  include SendsPlutoReport
 
   has_scope :page, default: 1
   has_scope :per, default: 10
@@ -40,13 +41,16 @@ class DisciplineLessonPlansController < ApplicationController
 
   def print
     @discipline_lesson_plan = DisciplineLessonPlan.find(params[:id]).localized
-
-    discipline_lesson_plan_pdf = DisciplineLessonPlanPdf.build(
-      current_entity_configuration,
-      @discipline_lesson_plan,
-      current_teacher
+    @report_data = DisciplineLessonPlanPdfData.call(
+      entity_configuration: current_entity_configuration,
+      discipline_lesson_plan: @discipline_lesson_plan,
+      teacher: current_teacher
     )
-    send_pdf(t("routes.discipline_lesson_plan"), discipline_lesson_plan_pdf.render)
+
+    return if send_pluto_report(t('routes.discipline_lesson_plan'), layout: false, action: :print_report,
+                                                                    error_context: print_error_context)
+
+    redirect_to discipline_lesson_plans_path, alert: flash.now[:alert]
   end
 
   def new
@@ -209,6 +213,14 @@ class DisciplineLessonPlansController < ApplicationController
   end
 
   private
+
+  def print_error_context
+    {
+      discipline_lesson_plan_id: @discipline_lesson_plan.id,
+      lesson_plan_id: @discipline_lesson_plan.lesson_plan_id,
+      teacher_id: current_teacher&.id
+    }
+  end
 
   # As duas cópias do plano de ensino leem a unidade e as etapas pela turma; sem turma o fetcher
   # estoura NoMethodError. A recusa fica aqui porque todo caminho da cópia passa por este filtro.
@@ -386,7 +398,8 @@ current_school_year)
   end
 
   def require_allows_copy_experience_fields_in_lesson_plans
-    @allows_copy_experience_fields_in_lesson_plans ||= GeneralConfiguration.current.allows_copy_experience_fields_in_lesson_plans
+    @allows_copy_experience_fields_in_lesson_plans ||=
+      GeneralConfiguration.current.allows_copy_experience_fields_in_lesson_plans
   end
 
   def fetch_disciplines_by_classroom
