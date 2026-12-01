@@ -5,6 +5,7 @@ class DisciplineLessonPlansController < ApplicationController
   has_scope :per, default: 10
 
   before_action :require_current_classroom, only: [:index, :new, :edit, :create, :update]
+  before_action :require_current_unity, only: [:index, :show, :new, :edit, :create, :update]
   before_action :require_current_teacher
   before_action :require_allow_to_modify_prev_years, only: [:create, :update, :destroy, :clone]
   before_action :require_allows_copy_experience_fields_in_lesson_plans, only: [:new, :edit]
@@ -88,6 +89,13 @@ class DisciplineLessonPlansController < ApplicationController
     authorize @discipline_lesson_plan
 
     if @discipline_lesson_plan.save
+      ProductAnalytics.track(
+        'plano_de_aula_salvo',
+        acao: 'criado',
+        tipo: 'disciplina',
+        turma_id: @discipline_lesson_plan.lesson_plan.classroom_id,
+        disciplina_id: @discipline_lesson_plan.discipline_id
+      )
       respond_with @discipline_lesson_plan, location: discipline_lesson_plans_path
     else
       fetch_disciplines_by_classroom
@@ -130,6 +138,13 @@ class DisciplineLessonPlansController < ApplicationController
     authorize @discipline_lesson_plan
 
     if @discipline_lesson_plan.save
+      ProductAnalytics.track(
+        'plano_de_aula_salvo',
+        acao: 'atualizado',
+        tipo: 'disciplina',
+        turma_id: @discipline_lesson_plan.lesson_plan.classroom_id,
+        disciplina_id: @discipline_lesson_plan.discipline_id
+      )
       respond_with @discipline_lesson_plan, location: discipline_lesson_plans_path
     else
       fetch_disciplines_by_classroom
@@ -159,7 +174,14 @@ class DisciplineLessonPlansController < ApplicationController
       clone_params.merge(teacher: current_teacher, entity_id: current_entity.id)
     )
 
-    flash[:success] = t('.messages.copy_succeed') if @form.clone!
+    return unless @form.clone!
+
+    flash[:success] = t('.messages.copy_succeed')
+    ProductAnalytics.track(
+      'plano_de_aula_salvo',
+      acao: 'copiado',
+      tipo: 'disciplina'
+    )
   end
 
   def teaching_plan_contents

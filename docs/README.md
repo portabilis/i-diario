@@ -20,6 +20,12 @@ Detalha o processo de sincronização com o i-Educar:
 - Configuração e monitoramento
 - Tratamento de erros
 
+### [Eventos de uso](./eventos-de-uso.md)
+Como o servidor registra e envia os eventos de uso do produto:
+- Destinos (PostHog e Metrics), chaves de configuração e como ligar e desligar cada um
+- Eventos restritos a alguns destinos
+- Linha de log de cada entrega
+
 ### [Testes E2E com Playwright](./testes-e2e.md)
 Guia completo para os testes end-to-end:
 - Configuração de credenciais e ambiente

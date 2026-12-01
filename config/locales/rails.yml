@@ -4,6 +4,7 @@ pt-BR:
       error: "Ops! Ocorreu um erro. Tente recarregar a página e, se o problema persistir, entre em contato com a gestão da sua Escola ou a Secretaria de Educação do seu município para que o problema seja reportado ao Suporte."
       require_current_year: 'É necessário vincular um ano ao perfil atual para acessar esse cadastro'
       require_current_classroom: "É necessário vincular uma turma ao perfil atual para acessar esse cadastro"
+      require_current_unity: "É necessário vincular uma unidade ao perfil atual para acessar esse cadastro"
       require_current_teacher: "É necessário vincular um professor ao usuário atual para acessar esse cadastro"
       require_specific_teacher: "Este recurso foi desenvolvido apenas para professores de áreas especificas"
       require_current_teacher_discipline_classrooms: "É necessário ter turmas vinculadas ao professor atual para acessar esta funcionalidade"
@@ -15,6 +16,7 @@ pt-BR:
       check_user_has_name: 'Atualize os dados do seu perfil para continuar a utilizar o sistema.'
       expired_password: 'Sua senha expirou, altere-a para continuar usando o sistema. Sua senha deve conter uma combinação de letras maiúsculas e minúsculas, números e símbolos (!@#$%*).'
       weak_password: 'Sua senha deve conter uma combinação de letras maiúsculas e minúsculas, números e símbolos (!@#$%*)'
+      report_generation_failed: 'Não foi possível gerar o relatório no momento. Tente novamente em alguns instantes.'
     messages:
       extension_whitelist_error: Tipo de arquivo não suportado
       content_type_blacklist_error: Tipo de arquivo não suportado

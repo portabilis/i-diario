@@ -113,5 +113,15 @@ RSpec.describe Users::OmniauthCallbacksController, type: :controller do
       expect(controller.current_user).to be_present
       expect(controller.current_user.email).to eq(email)
     end
+
+    it 'tracks the login as SSO' do
+      allow(ProductAnalytics).to receive(:track)
+
+      get :passport
+
+      expect(ProductAnalytics).to have_received(:track).with(
+        'login_realizado', user: User.find_by(email: email), entity: entity, metodo: 'sso'
+      )
+    end
   end
 end

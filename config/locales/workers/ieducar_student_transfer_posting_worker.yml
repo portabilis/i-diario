@@ -3,4 +3,5 @@ pt-BR:
     callback_messages:
       success: 'Lançamentos do(a) aluno(a) %{name} foram enviados ao i-Educar com sucesso e já estão disponíveis no boletim.'
       partial_failure: 'Nem todos os lançamentos do(a) aluno(a) %{name} chegaram ao i-Educar. Verifique pendências no i-Diário e refaça a transferência.'
+      grouper_not_posted: 'Lançamentos do(a) aluno(a) %{name} foram enviados ao i-Educar, exceto os do componente agrupador da área do conhecimento, que o i-Educar não recebe. Não é preciso refazer a transferência: esses lançamentos continuam disponíveis no i-Diário.'
       exception_failure: 'Falha ao enviar os lançamentos do(a) aluno(a) %{name} ao i-Educar. Tente novamente em alguns minutos. Se persistir, contate o suporte.'

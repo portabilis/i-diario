@@ -1182,6 +1182,18 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
       expect(ReportGenerator).to have_received(:call).with(a_string_including('Perfil impresso'))
     end
 
+    it 'tracks the generated pdf as an emitted report' do
+      plan = create(:individualized_educational_plan)
+      allow(ReportGenerator).to receive(:call).and_return(double(body: '%PDF-fake'))
+      allow(ProductAnalytics).to receive(:track)
+
+      get :show, params: { locale: 'pt-BR', id: plan.id, format: :pdf }
+
+      expect(ProductAnalytics).to have_received(:track).with(
+        'relatorio_emitido', relatorio: 'planos-educacionais-individualizados', tela: 'individualized_educational_plans'
+      )
+    end
+
     it 'redirects with an alert when the external pdf service fails' do
       plan = create(:individualized_educational_plan)
       allow(ReportGenerator).to receive(:call).and_raise(RestClient::Exceptions::ReadTimeout)
@@ -1192,14 +1204,16 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
       expect(flash[:alert]).to be_present
     end
 
-    it 'redirects with an alert when the service returns a non-pdf body' do
+    it 'redirects with an alert when the service returns a non-pdf body, without tracking a report' do
       plan = create(:individualized_educational_plan)
       allow(ReportGenerator).to receive(:call).and_return(double(body: '<html>erro</html>'))
+      allow(ProductAnalytics).to receive(:track)
 
       get :show, params: { locale: 'pt-BR', id: plan.id, format: :pdf }
 
       expect(response).to redirect_to(individualized_educational_plans_path)
       expect(flash[:alert]).to be_present
+      expect(ProductAnalytics).not_to have_received(:track).with('relatorio_emitido', any_args)
     end
 
     it 'redirects to the root path when not authorized' do

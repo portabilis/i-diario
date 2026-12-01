@@ -12,6 +12,7 @@ class ObservationDiaryRecord < ApplicationRecord
   has_associated_audits
 
   before_destroy :valid_for_destruction?, prepend: true
+  before_destroy :destroy_discarded_notes
 
   attr_accessor :unity_id
 
@@ -76,5 +77,11 @@ class ObservationDiaryRecord < ApplicationRecord
       valid?
       !errors[:date].include?(I18n.t('errors.messages.not_allowed_to_post_in_date'))
     end
+  end
+
+  # Observações descartadas ficam fora do default_scope e do dependent: :destroy de notes; a
+  # exclusão de cada uma também apaga as linhas de aluno descartadas dela
+  def destroy_discarded_notes
+    notes.with_discarded.discarded.destroy_all
   end
 end

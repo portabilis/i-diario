@@ -117,6 +117,50 @@ RSpec.describe LearningObjectivesAndSkillsController, type: :controller do
     end
   end
 
+  describe '#create with a blank form' do
+    render_views
+
+    # O layout referencia os pacotes do webpack, que não são compilados no ambiente de teste.
+    before do
+      allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+      allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
+    end
+
+    # O `rescue_from Exception` do ApplicationController transforma exceção em
+    # redirect para a raiz em test: uma falha nesta montagem aparece aqui como 302,
+    # não como erro, e o motivo fica só no log
+    it 'rerenders the form with the validation messages' do
+      post :create, params: {
+        locale: 'pt-BR',
+        learning_objectives_and_skill: { code: '', step: '', grades: '', description: '' }
+      }
+
+      expect(response).to have_http_status(:ok)
+      expect(response).to render_template(:new)
+      expect(assigns(:learning_objectives_and_skill).errors[:step]).to be_present
+      expect(assigns(:learning_objectives_and_skill).errors[:code]).to be_present
+      expect(response.body).to include(I18n.t('errors.messages.blank'))
+    end
+  end
+
+  describe '#create with a form filled except the step' do
+    it 'rerenders the form with the step validation error' do
+      post :create, params: {
+        locale: 'pt-BR',
+        learning_objectives_and_skill: {
+          code: 'EF01HI01',
+          step: '',
+          grades: 'first_year',
+          description: 'Identificar aspectos do seu crescimento'
+        }
+      }
+
+      expect(response).to have_http_status(:ok)
+      expect(response).to render_template(:new)
+      expect(assigns(:learning_objectives_and_skill).errors[:step]).to be_present
+    end
+  end
+
   describe '#index rendering the discipline/field of experience column' do
     render_views
 

@@ -8,7 +8,7 @@
       <tr>
         <td><%= final_recovery_diary_record.recovery_diary_record.unity %></td>
         <td><%= final_recovery_diary_record.recovery_diary_record.classroom %></td>
-        <td><%= final_recovery_diary_record.recovery_diary_record.discipline %></td>
+        <td><%= final_recovery_diary_record.recovery_diary_record.discipline&.description %></td>
         <td><%= l(final_recovery_diary_record.recovery_diary_record.recorded_at) %></td>
         <td class="actions">
           <%= link_to t('views.index.edit'),

@@ -1,4 +1,5 @@
 const { test, expect } = require('@playwright/test');
+const { TEACHER_STATE, TEACHER_EMAIL, TEACHER_SKIP_MESSAGE } = require('./support/teacher');
 
 // Oráculo: a resposta ao envio do formulário de novo lançamento em lote e o que a tela mostra depois dele.
 // Com o defeito, o `create` desreferencia `@step.id` com a etapa nula
@@ -12,6 +13,9 @@ const { test, expect } = require('@playwright/test');
 // (app/assets/javascripts/views/conceptual_exams_in_batchs/new.js:5-10), que é como o formulário chega ao
 // envio vazio.
 
+test.skip(!TEACHER_EMAIL, TEACHER_SKIP_MESSAGE);
+test.use({ storageState: TEACHER_STATE });
+
 const NOVO = '/diario-de-avaliacoes-conceituais-em-lote/novo';
 const COLECAO = '/diario-de-avaliacoes-conceituais-em-lote';
 // O formulário de novo lançamento recebe só `class: 'smart-form'` de _form.html.erb, e o simple_form monta
@@ -23,19 +27,13 @@ const CRIAR = '#btn-save';
 const FLASH = '#flash-messages';
 const MENSAGEM = 'Selecione uma etapa do calendário letivo da turma informada.';
 
-// A tela do lançamento em lote não abre no app do E2E: `require_specific_teacher`
-// (app/controllers/conceptual_exams_in_batchs_controller.rb:343-352) devolve para a raiz porque todos os
-// vínculos de professor com turma da base de demonstração têm allow_absence_by_discipline zero, e antes dele
-// o `new` recusa a disciplina sem avaliação conceitual no exame da turma (linhas 43-60). Sem a tela não há
-// como reproduzir o defeito nem conferir o conserto por ela, e os cenários ficam pulados com o aviso que a
-// raiz mostrou: eles voltam a rodar sozinhos quando a base de demonstração permitir.
+// O lote só abre para o vínculo de professor com lançamento de faltas por componente, que o professor do
+// E2E ganha no `rake e2e:seed`; a disciplina do perfil precisa ter avaliação conceitual no exame da turma,
+// e o seed aponta o perfil para uma delas.
 async function abrirFormulario(page) {
   await page.goto(NOVO);
 
-  if (new URL(page.url()).pathname === '/') {
-    const aviso = (await page.locator(FLASH).innerText()).replace(/\s+/g, ' ').trim();
-    test.skip(true, `o perfil do E2E não abre o lançamento em lote: ${aviso}`);
-  }
+  expect(new URL(page.url()).pathname, 'o perfil do professor do E2E abre o lançamento em lote').toBe(NOVO);
 
   await expect(page.locator(FORM)).toBeVisible({ timeout: 15000 });
 }

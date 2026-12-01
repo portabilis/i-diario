@@ -18,23 +18,40 @@ antes de a turma do pedido ser carregada:
   alcança as turmas da unidade do papel atual e professor alcança as turmas de
   `teacher_discipline_classrooms`. Quem está fora do alcance volta para a tela inicial, com o
   flash "Você não tem mais vínculo com esta turma. Para corrigir algum lançamento, procure a
-  secretaria da escola." para o professor e com o flash padrão do Pundit ("Você não possui
-  permissão para realizar esta ação.") para o servidor.
+  secretaria da escola." para o professor (`pundit.classroom_reach.teacher_without_link`) e com o
+  flash padrão do Pundit ("Você não possui permissão para realizar esta ação.") para o servidor.
 
 O "Salvar" e o "Excluir" também recusam disciplina diferente da do perfil do usuário: o lote só
 monta conceitos da disciplina do perfil, então disciplina diferente no pedido não veio da tela, e
 o envio inteiro volta para a tela inicial com o flash padrão do Pundit, sem gravar nem apagar
 nada.
 
+Além da disciplina que chega no pedido, o lote grava sempre a disciplina do perfil, e a turma do
+pedido precisa ter o vínculo do professor nessa disciplina. A guarda tem duas partes:
+
+- o seletor de turma do formulário novo (`classrooms_by_current_profile`) lista só as turmas da
+  unidade em que o professor do perfil leciona a disciplina do perfil, no mesmo vínculo;
+- `authorize_profile_discipline_in_classroom` recusa, para usuário com papel de professor, a turma
+  em que esse vínculo não existe. Administrador e servidor ficam no alcance do `ClassroomReach`,
+  que é o caminho de quem lança em nome de outro com autorização da escola.
+
+Sem a guarda, o professor escolhe no lote uma turma em que leciona outra disciplina e o lote grava
+ou apaga conceito da disciplina do perfil nela: o conceito nunca vai para o i-Educar quando ninguém
+leciona essa disciplina na turma, ou sobrescreve o de outro professor quando alguém leciona.
+
 ## Pré-requisitos
 
 - Aplicação acessível na URL de `E2E_BASE_URL`, com o banco da base de demonstração
-- Sessão autenticada em `spec/e2e/.auth/user.json` (não recriar o login)
+- Sessão do professor em `spec/e2e/.auth/teacher.json`, gravada pelo projeto `setup` do Playwright
+  com `E2E_TEACHER_EMAIL` definida (não recriar o login)
 - Turma e disciplina correntes no perfil do usuário, com professor corrente, senão os
   `before_action` do controller devolvem para a tela inicial antes de qualquer ação
-- Um vínculo de professor com a turma do perfil em `teacher_discipline_classrooms`, e esse vínculo
-  precisa ter `allow_absence_by_discipline` maior que zero: sem ele, `require_specific_teacher`
-  fecha o controller inteiro e nenhuma rota do lote abre
+- O professor é semeado pelo `rake e2e:seed`: o vínculo dele com a turma em
+  `teacher_discipline_classrooms` tem `allow_absence_by_discipline` maior que zero, sem o que
+  `require_specific_teacher` fecha o controller inteiro e nenhuma rota do lote abre
+- Para o CT-04 e o CT-05, um professor cuja disciplina do perfil esteja em uma única turma da
+  unidade, e as outras turmas dele na unidade só por outra disciplina: o seed cria o vínculo em
+  uma turma só, então esses dois cenários seguem em `test.fixme`
 
 ## Cenários
 
@@ -46,24 +63,30 @@ nada.
   perfil
 - **Quando** o pedido chega com outra turma em `conceptual_exam[classroom_id]`, que o perfil não
   alcança
-- **Então** a resposta termina na tela inicial com o flash padrão do Pundit, e nenhum conceito é
-  apagado
+- **Então** a resposta termina na tela inicial com o flash de falta de vínculo, e nenhum conceito
+  é apagado
 
 Oráculo: o destino da resposta e o corpo da página inicial. Com o alcance por turma, a resposta é
 o redirecionamento para a raiz, que é como o `rescue_from Pundit::NotAuthorizedError` responde,
 com o flash no corpo da página; sem a guarda, o mesmo pedido termina na listagem com a mensagem
 de sucesso e com os conceitos da disciplina do perfil na etapa apagados.
+Para o professor, o `authorize_classroom_reach` levanta `TeacherWithoutLink`
+(`app/controllers/concerns/classroom_reach.rb:21`), e a mensagem é a do vínculo, não a do Pundit.
 
 **Detalhes Técnicos:**
 - Listagem: `/diario-de-avaliacoes-conceituais-em-lote`, com a tabela `#resources` e as linhas de
   `#resources-tbody`
-- Ação: o link `a.btn-danger[title="Excluir"]` da linha, que já carrega
-  `conceptual_exam[classroom_id]`, `conceptual_exam[step_id]`, `conceptual_exam[step_number]`,
-  `conceptual_exam[recorded_at]` e `conceptual_exam[discipline_id]` na query string
+- Ação: o link `a.btn-danger` da linha (o tooltip do Bootstrap troca o `title` por
+  `data-original-title`), que já carrega `conceptual_exam[classroom_id]`,
+  `conceptual_exam[step_id]`, `conceptual_exam[step_number]`, `conceptual_exam[recorded_at]` e
+  `conceptual_exam[discipline_id]` na query string
 - Pedido: troca de `conceptual_exam[classroom_id]` por uma turma fora do alcance e `fetch` com
   `method: 'DELETE'` de dentro da página, que herda o cookie da sessão e segue o redirecionamento
+- O `fetch` manda o `X-CSRF-Token` de `meta[name="csrf-token"]`: sem ele o
+  `protect_from_forgery with: :null_session` (`app/controllers/application_controller.rb:31`)
+  derruba a sessão e a resposta é a tela de login, não a raiz
 - Asserções: `redirected` verdadeiro, `new URL(resposta.url).pathname === '/'` e o corpo da
-  resposta contendo "Você não possui permissão para realizar esta ação."
+  resposta contendo "Você não tem mais vínculo com esta turma."
 
 #### CT-02: o envio com disciplina diferente da do perfil é recusado no "Salvar"
 
@@ -78,9 +101,14 @@ disciplina, a resposta é o redirecionamento para a raiz e o valor da disciplina
 continua o que estava; sem ela, o mesmo pedido volta para a listagem com a mensagem de sucesso e
 o valor da disciplina do pedido é gravado.
 
+Não automatizado: o lançamento em lote só monta a disciplina do perfil, e nenhuma tela nem
+endpoint do app lista as disciplinas da turma, então o spec não tem de onde tirar um id de
+disciplina que não seja o do perfil sem fixar id no arquivo. Fica coberto pelo spec de controller
+(`spec/controllers/conceptual_exams_in_batchs_controller_spec.rb`).
+
 **Detalhes Técnicos:**
-- Lançamento: o link `a.btn-success[title="Editar"]` da linha, que é um `POST` para a própria
-  listagem e renderiza `form.smart-form.conceptual_exam` com `#conceptual_exam_values_table`
+- Lançamento: o link `a.btn-success` da linha, que é um `POST` para a própria listagem e renderiza
+  `form.smart-form.conceptual_exam` com `#conceptual_exam_values_table`
 - Campos do envio: `conceptual_exam[classroom_id]`, `conceptual_exam[step_id]`,
   `conceptual_exam[recorded_at]` e `conceptual_exam_values_attributes[<n>][discipline_id]`, em um
   `PUT` para `/diario-de-avaliacoes-conceituais-em-lote/create_or_update_multiple`
@@ -108,62 +136,82 @@ professor perderia a tela.
 - Asserções: caminho final `/diario-de-avaliacoes-conceituais-em-lote` e o flash
   `#flash-messages .alert` com a mensagem de sucesso
 
-### Não verificável na base de demonstração
+### A disciplina do perfil no seletor de turma
 
-Os três cenários dependem de uma tela que a base de demonstração não abre para ninguém.
+#### CT-04: o seletor de turma não oferece a turma em que o professor leciona outra disciplina
 
-`require_specific_teacher` (`app/controllers/conceptual_exams_in_batchs_controller.rb`) roda em
-todas as ações do controller e devolve para a tela inicial quando
-`teacher_discipline_classrooms.allow_absence_by_discipline` do vínculo do professor corrente com a
-turma do perfil é zero. A base de demonstração não tem nenhum vínculo com essa permissão ligada:
+- **Dado que** o perfil do professor está na disciplina X, que ele leciona em uma única turma da
+  unidade, e as outras turmas dele na unidade só por outra disciplina
+- **Quando** ele abre o formulário do lançamento em lote
+- **Então** o seletor de turma oferece só a turma em que o vínculo dele é na disciplina X
 
-- `select count(*) from teacher_discipline_classrooms where allow_absence_by_discipline >= 1`
-  devolve `0` no banco do tenant da base de demonstração;
-- o vínculo do professor corrente com a turma do perfil tem `allow_absence_by_discipline = 0`, e o
-  perfil do ambiente é administrador;
-- na navegação, `/diario-de-avaliacoes-conceituais-em-lote` e
-  `/diario-de-avaliacoes-conceituais-em-lote/novo` respondem com a tela inicial e o flash "Este
-  recurso foi desenvolvido apenas para professores de áreas especificas".
+Oráculo: as opções que o seletor de turma do formulário novo recebe. O `Select2Input` do projeto
+não renderiza um `<select>`: ele escreve um campo oculto com as opções serializadas em
+`data-elements`, e é delas que sai a lista que a tela oferece. Com o defeito, a turma em que o
+professor só leciona outra disciplina está na lista, e o lançamento da disciplina X sai na turma
+errada. Com o conserto, a lista tem uma turma só.
 
-Como consequência, o `before_action` que autoriza a turma não chega a rodar nesse ambiente, e
-nenhum dos cenários distingue o comportamento com e sem a guarda. Criar o vínculo que falta é
-escrita na base de demonstração, e o fluxo do E2E não cria dado.
+**Detalhes Técnicos:**
+- Formulário: `/diario-de-avaliacoes-conceituais-em-lote/novo`, com
+  `form.smart-form.conceptual_exam`
+- Seletor: `#conceptual_exam_classroom_id`, um campo oculto do `Select2Input`
+  (`app/inputs/select2_input.rb`) com as opções em `data-elements`, no formato `{ id, name, text }`
+  e a opção em branco de id `empty` na frente
+- Asserção: a lista sem a opção `empty` tem uma turma
 
-O CT-01 tem uma segunda barreira, independente da primeira: o alcance por turma começa com
-`return if current_user.administrator?`, e a única sessão do ambiente é a do administrador. Trocar
-o perfil pela tela é escrita na base de demonstração e não devolve a sessão do arquivo de
-autenticação para o resto da suíte.
+#### CT-05: o envio para a turma em que o professor leciona outra disciplina é recusado
 
-O CT-02 tem o mesmo bloqueio da tela, mais um: o lançamento em lote só monta a disciplina do
-perfil, e nenhuma tela nem endpoint do app lista as disciplinas da turma, então o spec não tem de
-onde tirar um id de disciplina que não seja o do perfil sem fixar id no arquivo.
+- **Dado que** o professor abre a listagem do lote e recebe o "Excluir" de uma etapa da turma do
+  perfil
+- **Quando** o pedido chega com uma turma em que o vínculo dele é só em outra disciplina
+- **Então** a resposta termina na tela inicial com o flash padrão do Pundit, e nenhum conceito é
+  apagado
 
-O que fica coberto pelos specs de controller
-(`spec/controllers/conceptual_exams_in_batchs_controller_spec.rb`): professor sem vínculo com a
-turma recusado nas três ações, disciplina diferente da do perfil recusada no "Salvar" e no
-"Excluir", papel sem a permissão da tela recusado, e o professor vinculado gravando e excluindo
-pela disciplina do perfil.
+Oráculo: o destino da resposta e o corpo da página inicial, como no CT-01. É a metade do conserto
+que fica no servidor: o seletor já não oferece a turma, e o pedido de aba antiga ou montado à mão
+não pode gravar por ela.
+
+**Detalhes Técnicos:**
+- Pedido: o mesmo do CT-01, com a turma trocada por uma em que o vínculo do professor é só em outra
+  disciplina
+- Asserções: `redirected` verdadeiro, caminho final `/` e o corpo da resposta contendo "Você não
+  possui permissão para realizar esta ação."
+
+## Navegação desta fase
+
+Conferido na tela com a sessão do professor semeado, na turma "3° Ano 1 - M" (2026):
+
+- `/diario-de-avaliacoes-conceituais-em-lote` lista a etapa do perfil, e o "Excluir" da linha leva
+  `conceptual_exam[classroom_id]`, `conceptual_exam[discipline_id]`, `conceptual_exam[recorded_at]`,
+  `conceptual_exam[step_id]` e `conceptual_exam[step_number]` na query string, que é o pedido do CT-01 com outra
+  turma;
+- o "Editar" abre o formulário de valores da turma do perfil, com `form.smart-form.conceptual_exam`
+  e `#conceptual_exam_values_table`, que é o envio do CT-03.
 
 ## Autovalidação do roteiro
 
-- Critérios cobertos por cenário escrito: 3 de 3 (CT-01 para o alcance da turma, CT-02 para a
-  disciplina do perfil, CT-03 para a não regressão do caminho legítimo).
-- Cenários com rastreio a um critério: 3 de 3.
-- Cenários verificáveis na base de demonstração: 0 de 3. Os três tentaram a tela e travaram no
-  mesmo ponto, o `require_specific_teacher`, com o motivo acima.
-- Cenários não verificáveis: 3 de 3, declarados com o motivo.
+- Critérios cobertos por cenário escrito: 5 de 5 (CT-01 para o alcance da turma, CT-02 para a
+  disciplina do perfil no pedido, CT-03 para a não regressão do caminho legítimo, CT-04 para o
+  seletor de turma e CT-05 para a recusa da turma sem vínculo na disciplina do perfil).
+- Cenários com rastreio a um critério: 5 de 5.
+- Cenários navegados: 2 de 5, a listagem do lote e o formulário de valores, que são as telas dos
+  dois pedidos de escrita. Os pedidos do CT-01 e do CT-03 são exercitados pelos specs, contra o app
+  do run.
+- Cenários automatizados: CT-01 e CT-03. O CT-02, o CT-04 e o CT-05 ficam cobertos pelo spec de
+  controller.
+- Divergências contra o critério de aceite: nenhuma.
 
 | Achado | Decisão | Evidência |
 |---|---|---|
-| A listagem do lote não abre na base de demonstração | Os três cenários entram como não verificáveis na tela; o CT-03 fica no spec com `test.skip` que leva a mensagem observada, e volta a rodar quando a base tiver o vínculo | `select count(*) from teacher_discipline_classrooms where allow_absence_by_discipline >= 1` devolve `0`, e o vínculo do professor corrente com a turma do perfil tem o valor `0`; flash "Este recurso foi desenvolvido apenas para professores de áreas especificas" em `/diario-de-avaliacoes-conceituais-em-lote` |
-| O administrador passa pelo alcance por turma antes de qualquer consulta | O CT-01 sai da automação e fica coberto pelo spec de controller | `app/controllers/concerns/classroom_reach.rb:11` e `users.admin = true` no perfil do ambiente |
-| Nenhuma tela nem endpoint do app lista as disciplinas da turma | O CT-02 é declarado como não verificável, sem fixar id de disciplina no spec | rotas do app e o formulário de `edit_multiple`, que renderiza só a disciplina do perfil |
-| O "Excluir" da linha é destrutivo: apaga os conceitos da disciplina do perfil na etapa quando o pedido não é recusado antes | O cenário de exclusão fica de fora da automação, e nada é apagado na base | `app/services/conceptual_exams_in_batchs/destroy_multiple.rb` |
+| O alcance por turma começa com `return if current_user.administrator?`, e o administrador passa antes de qualquer consulta | O CT-01 roda com a sessão do professor semeado, que é quem chega ao `TeacherWithoutLink` | `app/controllers/concerns/classroom_reach.rb:19-25` e `spec/e2e/support/teacher.js` |
+| Nenhuma tela nem endpoint do app lista as disciplinas da turma | O CT-02 é declarado como não automatizado, sem fixar id de disciplina no spec, e fica no spec de controller | rotas do app e o formulário de `edit_multiple`, que renderiza só a disciplina do perfil |
+| O "Excluir" da linha é destrutivo: apaga os conceitos da disciplina do perfil na etapa quando o pedido não é recusado antes | O cenário de exclusão legítima fica fora da automação, e o CT-01 troca a turma do pedido, que é recusada antes de qualquer escrita | `app/services/conceptual_exams_in_batchs/destroy_multiple.rb` |
+| O professor semeado tem vínculo com uma única turma, nas duas disciplinas dela | O CT-04 e o CT-05 ficam em `test.fixme` até o seed criar uma segunda turma com vínculo só na outra disciplina; o spec de controller cobre os dois | `app/services/e2e_teacher_seeder.rb` (`seed_links`) |
 
 ## Fora de escopo (não automatizado)
 
 | Cenário | Motivo |
 |---|---|
-| Exclusão legítima pela etapa, com a mensagem de sucesso | O clique apaga conceito de aluno na base de demonstração, e a listagem não distingue a etapa com conceito da etapa sem conceito antes do clique |
-| Recusa do professor sem vínculo com a turma | Depende de um perfil de professor, e a única sessão do ambiente é a do administrador; coberto por spec de controller |
+| Exclusão legítima pela etapa, com a mensagem de sucesso | O clique apaga conceito de aluno no lançamento semeado, e a listagem não distingue a etapa com conceito da etapa sem conceito antes do clique |
+| Envio com disciplina diferente da do perfil pela tela | Depende de um id de disciplina que nenhuma tela do app oferece; coberto por spec de controller |
 | Recusa do papel sem a permissão da tela | Depende de um papel sem `conceptual_exams`, que a base de demonstração não tem; coberto por spec de controller |

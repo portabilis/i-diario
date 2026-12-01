@@ -46,9 +46,14 @@ RSpec.describe Api::V2::ContentRecordsController, type: :controller do
         locale: 'en'
       }
 
+      allow(ProductAnalytics).to receive(:track)
+
       expect {
         post :sync, params: params, xhr: true
       }.to change { ContentRecord.count }.to(0)
+
+      # A exclusão pela API não é um registro de conteúdo salvo
+      expect(ProductAnalytics).not_to have_received(:track)
     end
 
     it 'creates content' do
@@ -81,12 +86,39 @@ RSpec.describe Api::V2::ContentRecordsController, type: :controller do
       }
 
       content_record.contents << content_record.contents.first
+      allow(ProductAnalytics).to receive(:track)
 
       request.headers['CONTENT_TYPE'] = 'application/json'
       post :sync, params: params, xhr: true
 
       expect(content_record.reload.contents.pluck(:description)).
         to match_array [Content.first.description, content2[:description]]
+      expect(ProductAnalytics).to have_received(:track).with(
+        'registro_de_conteudo_salvo', hash_including(acao: 'atualizado', turma_id: content_record.classroom_id)
+      )
+    end
+
+    it 'tracks the synchronized content record as the user of the teacher' do
+      user = create(:user, teacher: teacher_discipline_classroom.teacher)
+      allow(ProductAnalytics).to receive(:track)
+
+      post :sync, params: {
+        record_date: '2017-02-28',
+        classroom_id: teacher_discipline_classroom.classroom_id,
+        teacher_id: teacher_discipline_classroom.teacher_id,
+        discipline_id: teacher_discipline_classroom.discipline_id,
+        contents: [{ description: 'conteúdo do app' }],
+        format: 'json',
+        locale: 'en'
+      }, xhr: true
+
+      classroom = teacher_discipline_classroom.classroom
+
+      expect(ProductAnalytics).to have_received(:track).with(
+        'registro_de_conteudo_salvo',
+        user: user, classroom: classroom, acao: 'criado', tipo: 'disciplina', turma_id: classroom.id,
+        disciplina_id: teacher_discipline_classroom.discipline_id, data_aula: Date.new(2017, 2, 28)
+      )
     end
   end
 end

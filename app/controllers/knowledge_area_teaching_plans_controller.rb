@@ -7,6 +7,7 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
   before_action :require_allow_to_modify_prev_years, only: [:create, :update, :destroy]
   before_action :yearly_term_type_id, only: [:show, :edit, :new]
   before_action :require_current_classroom, only: [:index, :new, :create, :edit, :update]
+  before_action :require_current_unity, only: [:index, :show, :new, :create, :edit, :update]
 
   def index
     normalize_filter_param
@@ -83,6 +84,12 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
     authorize @knowledge_area_teaching_plan
 
     if @knowledge_area_teaching_plan.save
+      ProductAnalytics.track(
+        'plano_de_ensino_salvo',
+        acao: 'criado',
+        tipo: 'area_conhecimento',
+        ano: @knowledge_area_teaching_plan.teaching_plan.year
+      )
       respond_with @knowledge_area_teaching_plan, location: knowledge_area_teaching_plans_path
     else
       yearly_term_type_id
@@ -126,6 +133,12 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
     authorize @knowledge_area_teaching_plan
 
     if @knowledge_area_teaching_plan.save
+      ProductAnalytics.track(
+        'plano_de_ensino_salvo',
+        acao: 'atualizado',
+        tipo: 'area_conhecimento',
+        ano: @knowledge_area_teaching_plan.teaching_plan.year
+      )
       respond_with @knowledge_area_teaching_plan, location: knowledge_area_teaching_plans_path
     else
       yearly_term_type_id
@@ -203,6 +216,14 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
     )
 
     flash[:success] = t('knowledge_area_teaching_plans.do_copy.copying')
+
+    # A cópia roda no worker enfileirado acima: o evento marca o pedido, e a cópia pode falhar depois
+    ProductAnalytics.track(
+      'plano_de_ensino_salvo',
+      acao: 'copiado',
+      tipo: 'area_conhecimento',
+      ano: form[:year].presence&.to_i
+    )
 
     redirect_to :knowledge_area_teaching_plans
   end

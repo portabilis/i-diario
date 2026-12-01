@@ -1,4 +1,6 @@
 class ComplementaryExamsController < ApplicationController
+  include GrouperAreaDisciplines
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -27,7 +29,7 @@ class ComplementaryExamsController < ApplicationController
     @complementary_exam = ComplementaryExam.new(
       unity: current_unity,
       classroom: current_user_classroom,
-      discipline: current_user_discipline
+      discipline: current_user_posting_discipline
     ).localized
 
     set_options_by_user
@@ -193,7 +195,12 @@ class ComplementaryExamsController < ApplicationController
   end
 
   def complementary_exam_settings
-    _complementary_exam_settings(current_user_classroom, current_user_discipline, @complementary_exam.try(:step), @complementary_exam.try(:id))
+    _complementary_exam_settings(
+      current_user_classroom,
+      @complementary_exam.try(:discipline),
+      @complementary_exam.try(:step),
+      @complementary_exam.try(:id)
+    )
   end
   helper_method :complementary_exam_settings
 
@@ -309,17 +316,20 @@ class ComplementaryExamsController < ApplicationController
   end
 
   def fetch_complementary_exams
-    apply_scopes(ComplementaryExam).includes(:complementary_exam_setting, :unity, :classroom, :discipline)
-                                            .by_unity_id(current_unity.id)
-                                            .by_classroom_id(@classrooms.map(&:id))
-                                            .by_discipline_id(@disciplines.map(&:id))
-                                            .ordered
+    complementary_exams = ComplementaryExam
+                          .includes(:complementary_exam_setting, :unity, :classroom, :discipline)
+                          .by_unity_id(current_unity.id)
+                          .by_classroom_id(@classrooms.map(&:id))
+                          .by_discipline_id(@disciplines.map(&:id))
+                          .ordered
+
+    apply_scopes(complementary_exams, filter_params_expanding_grouper)
   end
 
   def set_options_by_user
     if current_user.current_role_is_admin_or_employee?
       @classrooms ||= [current_user_classroom].compact
-      @disciplines ||= [current_user_discipline].compact
+      @disciplines ||= current_user_disciplines_expanding_grouper
     else
       fetch_linked_by_teacher
     end
@@ -336,7 +346,7 @@ class ComplementaryExamsController < ApplicationController
     return if current_user.current_role_is_admin_or_employee?
 
     classroom = @complementary_exam.classroom
-    @disciplines = @disciplines.by_classroom(classroom).not_descriptor
+    @disciplines = @disciplines.by_classroom(classroom).not_grouper
   end
 
   def set_filters

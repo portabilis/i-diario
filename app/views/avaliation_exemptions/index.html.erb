@@ -10,7 +10,7 @@
             </th>
             <th scope="col"><%= f.input :by_student_name, label: false, placeholder: t('.by_student_name') %></th>
             <th scope="col">
-              <%= f.input :by_discipline, label: false, as: :select2, elements: @disciplines, placeholder: t('.by_discipline') %>
+              <%= f.input :by_discipline, label: false, as: :select2, elements: DisciplineDecorator.data_for_select2(@disciplines), placeholder: t('.by_discipline') %>
             </th>
             <th scope="col"><%= f.input :by_avaliation_description, label: false, placeholder: t('.by_avaliation') %></th>
             <th scope="col"><%= f.input :by_created_at, as: :date, label: false, placeholder: t('.by_created_at') %></th>

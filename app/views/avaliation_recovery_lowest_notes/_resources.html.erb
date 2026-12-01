@@ -10,7 +10,7 @@
       <tr>
         <td><%= avaliation_recovery_lowest_note.recovery_diary_record.unity %></td>
         <td><%= avaliation_recovery_lowest_note.recovery_diary_record.classroom %></td>
-        <td><%= avaliation_recovery_lowest_note.recovery_diary_record.discipline %></td>
+        <td><%= avaliation_recovery_lowest_note.recovery_diary_record.discipline&.description %></td>
         <td><%= avaliation_recovery_lowest_note.step %></td>
         <td><%= l(avaliation_recovery_lowest_note.recovery_diary_record.recorded_at) %></td>
         <td class='actions'>

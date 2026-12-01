@@ -9,8 +9,7 @@ module ApplicationHelper
   end
 
   def last_system_notifications
-    has_notification = SystemNotificationTarget.where(user: current_user).exists?
-    @last_system_notifications ||= has_notification ? current_user.system_notifications.limit(10).ordered : []
+    @last_system_notifications ||= current_user.latest_system_notifications
   end
 
   def system_notification_path(notification)

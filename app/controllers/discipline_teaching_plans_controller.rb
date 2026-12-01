@@ -9,6 +9,7 @@ class DisciplineTeachingPlansController < ApplicationController
   before_action :require_allow_to_modify_prev_years, only: [:create, :update, :destroy]
   before_action :yearly_term_type_id, only: [:show, :edit, :new]
   before_action :require_current_classroom, only: [:index, :new, :create, :edit, :update]
+  before_action :require_current_unity, only: [:index, :show, :new, :create, :edit, :update]
   before_action :require_allows_copy_experience_fields_in_lesson_plans, only: [:new, :edit]
 
   def index
@@ -84,6 +85,12 @@ class DisciplineTeachingPlansController < ApplicationController
     authorize @discipline_teaching_plan
 
     if @discipline_teaching_plan.save
+      ProductAnalytics.track(
+        'plano_de_ensino_salvo',
+        acao: 'criado',
+        tipo: 'disciplina',
+        ano: @discipline_teaching_plan.teaching_plan.year
+      )
       respond_with @discipline_teaching_plan, location: discipline_teaching_plans_path
     else
       yearly_term_type_id
@@ -125,6 +132,12 @@ class DisciplineTeachingPlansController < ApplicationController
     authorize @discipline_teaching_plan
 
     if @discipline_teaching_plan.save
+      ProductAnalytics.track(
+        'plano_de_ensino_salvo',
+        acao: 'atualizado',
+        tipo: 'disciplina',
+        ano: @discipline_teaching_plan.teaching_plan.year
+      )
       respond_with @discipline_teaching_plan, location: discipline_teaching_plans_path
     else
       yearly_term_type_id
@@ -199,6 +212,14 @@ class DisciplineTeachingPlansController < ApplicationController
     )
 
     flash[:success] = t('discipline_teaching_plans.do_copy.copying')
+
+    # A cópia roda no worker enfileirado acima: o evento marca o pedido, e a cópia pode falhar depois
+    ProductAnalytics.track(
+      'plano_de_ensino_salvo',
+      acao: 'copiado',
+      tipo: 'disciplina',
+      ano: form[:year].presence&.to_i
+    )
 
     redirect_to :discipline_teaching_plans
   end

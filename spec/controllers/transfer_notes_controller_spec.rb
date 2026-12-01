@@ -1,4 +1,5 @@
 require 'rails_helper'
+require_relative 'support/teacher_profile_on_grouper'
 
 RSpec.describe TransferNotesController, type: :controller do
   let(:entity) { Entity.find_by(domain: 'test.host') }
@@ -85,7 +86,7 @@ RSpec.describe TransferNotesController, type: :controller do
       end
     end
 
-    def request_current_notes(teacher_record)
+    def request_current_notes(teacher_record, step_id = steps.last.id)
       allow(controller).to receive(:require_current_classroom).and_return(true)
       allow(controller).to receive(:require_current_teacher).and_return(true)
       allow(controller).to receive(:current_teacher).and_return(teacher_record)
@@ -96,7 +97,7 @@ RSpec.describe TransferNotesController, type: :controller do
         classroom_id: transfer_note.classroom_id,
         discipline_id: transfer_note.discipline_id,
         student_id: transfer_note.student_id,
-        step_id: steps.last.id,
+        step_id: step_id,
         recorded_at: Date.current,
         format: :json
       }
@@ -133,6 +134,24 @@ RSpec.describe TransferNotesController, type: :controller do
 
         expect(response).to redirect_to(root_path)
         expect(flash[:error]).to eq(I18n.t('pundit.default'))
+      end
+    end
+
+    # Só a checagem da janela de lançamento é substituída: a etapa do cenário tem a janela aberta
+    # na data do exemplo, então o stub é o que faz a validação da nota do dia reprovar
+    context 'when the avaliation date is outside the posting window of the step' do
+      it 'returns unprocessable entity with the validation message and writes nothing' do
+        sign_in(teacher_user(transfer_note.teacher))
+        allow_any_instance_of(PostingDateChecker).to receive(:check).and_return(false)
+
+        expect do
+          request_current_notes(transfer_note.teacher, steps.first.id)
+        end.not_to change(DailyNote, :count)
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(JSON.parse(response.body)['error']).to eq(
+          I18n.t('errors.messages.not_allowed_to_post_in_date')
+        )
       end
     end
   end
@@ -287,6 +306,72 @@ RSpec.describe TransferNotesController, type: :controller do
           transfer_note.classroom.calendar.classroom_steps.first.id
         )
       end
+    end
+  end
+
+  # Numa área do conhecimento que agrupa descritores, o professor tem o perfil na agrupadora e só
+  # lança a nota de transferência na disciplina real da área. A agrupadora continua valendo como a
+  # área inteira no filtro padrão.
+  describe 'when the teacher profile is on the grouper of a knowledge area that groups descriptors' do
+    include_context 'teacher profile on a knowledge area grouper'
+
+    def build_transfer_note(discipline, student)
+      create(
+        :transfer_note,
+        :with_teacher_discipline_classroom,
+        classroom: grouped_classroom,
+        discipline: discipline,
+        teacher: grouped_teacher,
+        student: student
+      )
+    end
+
+    let(:student) { create(:student) }
+    let!(:grouper_record) { build_transfer_note(grouper_discipline, student) }
+    let!(:real_record) { build_transfer_note(real_discipline, student) }
+
+    it 'lists the real disciplines of the area and leaves the discipline of the new record empty' do
+      get :new, params: { locale: 'pt-BR' }
+
+      expect(assigns(:transfer_note).discipline_id).to be_nil
+      expect(assigns(:disciplines)).to include(real_discipline)
+      expect(assigns(:disciplines)).not_to include(grouper_discipline, unlinked_real_discipline)
+    end
+
+    it 'lists the records of the whole area with the grouper as the default filter' do
+      get :index, params: { locale: 'pt-BR' }
+
+      expect(assigns(:transfer_notes)).to include(grouper_record, real_record)
+      expect(assigns(:filter).by_discipline_id).to eq(grouper_discipline.id)
+    end
+
+    it 'lists only the records of the discipline chosen in the filter' do
+      get :index, params: { locale: 'pt-BR', filter: { by_discipline_id: real_discipline.id } }
+
+      expect(assigns(:transfer_notes)).to contain_exactly(real_record)
+    end
+
+    it 'returns only the notes of the avaliations of the real discipline' do
+      real_avaliation = create(:avaliation, classroom: grouped_classroom, discipline: real_discipline,
+                                            teacher_id: grouped_teacher.id)
+      grouper_avaliation = create(:avaliation, classroom: grouped_classroom, discipline: grouper_discipline,
+                                               teacher_id: grouped_teacher.id)
+
+      get :current_notes, params: {
+        locale: 'pt-BR',
+        classroom_id: grouped_classroom.id,
+        discipline_id: real_discipline.id,
+        step_id: real_record.step_id,
+        student_id: student.id,
+        recorded_at: I18n.l(real_record.recorded_at),
+        format: :json
+      }
+
+      rows = JSON.parse(response.body)['transfer_notes']
+      avaliation_ids = rows.map { |row| row['avaliation']['id'] }
+
+      expect(avaliation_ids).to eq([real_avaliation.id])
+      expect(avaliation_ids).not_to include(grouper_avaliation.id)
     end
   end
 end

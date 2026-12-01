@@ -1,10 +1,13 @@
 class AvaliationsController < ApplicationController
+  include GrouperAreaDisciplines
+
   has_scope :page, default: 1, only: [:index]
   has_scope :per, default: 10, only: [:index]
 
   respond_to :html, :js, :json
 
   before_action :require_current_classroom
+  before_action :require_current_unity
   before_action :require_current_teacher, except: [:search]
   before_action :set_number_of_classes, only: [
     :new, :create, :edit, :update, :multiple_classrooms, :create_multiple_classrooms
@@ -35,7 +38,7 @@ class AvaliationsController < ApplicationController
     @avaliation = resource
     @avaliation.school_calendar = current_school_calendar
     @avaliation.classroom = current_user_classroom
-    @avaliation.discipline = current_user_discipline
+    @avaliation.discipline = current_user_posting_discipline
     @avaliation.test_date = Time.zone.today
     @avaliation.should_create_recovery = @allow_automatic_avaliation_recovery
 
@@ -62,7 +65,7 @@ class AvaliationsController < ApplicationController
   def set_avaliation_multiple_creator_by_user
     @avaliation_multiple_creator_form = AvaliationMultipleCreatorForm.new.localized
     @avaliation_multiple_creator_form.school_calendar_id = current_school_calendar.id
-    @avaliation_multiple_creator_form.discipline_id = current_user_discipline.id
+    @avaliation_multiple_creator_form.discipline_id = current_user_posting_discipline&.id
     @avaliation_multiple_creator_form.unity_id = current_unity.id
     @avaliation_multiple_creator_form.load_avaliations!(current_teacher.id, current_school_calendar.year)
 
@@ -88,6 +91,12 @@ class AvaliationsController < ApplicationController
     end
 
     if @avaliation_multiple_creator_form.save
+      ProductAnalytics.track(
+        'avaliacao_cadastrada',
+        acao: 'criado',
+        disciplina_id: params_avaliation_multiple['discipline_id'].presence&.to_i,
+        multiplas_turmas: true
+      )
       has_recovery_flag = @avaliation_multiple_creator_form.avaliations.any? { |a|
         a.include && a.persisted? && a.should_create_recovery
       }
@@ -112,6 +121,13 @@ class AvaliationsController < ApplicationController
 
     authorize resource
     if resource.save
+      ProductAnalytics.track(
+        'avaliacao_cadastrada',
+        acao: 'criado',
+        turma_id: resource.classroom_id,
+        disciplina_id: resource.discipline_id,
+        multiplas_turmas: false
+      )
       respond_to_save
     else
       @avaliation = resource
@@ -130,43 +146,48 @@ class AvaliationsController < ApplicationController
   end
 
   def edit
-    fetch_linked_by_teacher unless current_user.current_role_is_admin_or_employee?
-
     @avaliation = resource
-    @grades = @avaliation.grades
-
-    test_settings
-    fetch_disciplines_by_classroom
+    fetch_edit_form_options
 
     authorize @avaliation
   end
 
   def update
     @avaliation = resource
-    @avaliation.localized.assign_attributes(resource_params)
+
+    # grade_ids= numa avaliacao ja gravada regrava avaliations_grades na hora da atribuicao, antes
+    # do save: a lista vazia fica fora da atribuicao para a avaliacao nao perder as series gravadas.
+    avaliation_params = resource_params
+    grades_blank = avaliation_params[:grade_ids].empty?
+    avaliation_params = avaliation_params.except(:grade_ids) if grades_blank
+
+    @avaliation.localized.assign_attributes(avaliation_params)
     @avaliation.should_create_recovery = true if @force_recovery_creation
     @avaliation.teacher_id = current_teacher_id
     @avaliation.current_user = current_user
 
     authorize @avaliation
 
-    if resource.grade_ids.empty?
-      flash[:error] = 'Série não pode ficar em branco'
-      test_settings
+    if grades_blank
+      flash.now[:error] = 'Série não pode ficar em branco'
+      fetch_edit_form_options
 
       return render :edit
-    else
-      flash.clear
     end
 
     if resource.save
       create_recovery_if_needed
+      ProductAnalytics.track(
+        'avaliacao_cadastrada',
+        acao: 'atualizado',
+        turma_id: resource.classroom_id,
+        disciplina_id: resource.discipline_id,
+        multiplas_turmas: false
+      )
       respond_to_save
     else
       @avaliation.dismiss_description_length_error
-      fetch_linked_by_teacher unless current_user.current_role_is_admin_or_employee?
-      fetch_disciplines_by_classroom
-      test_settings
+      fetch_edit_form_options
 
       render :edit
     end
@@ -319,18 +340,19 @@ class AvaliationsController < ApplicationController
 
   def fetch_avaliations_by_user
     current_unity_id = current_unity.id if current_unity
-    @avaliations = apply_scopes(Avaliation
-      .includes(:classroom, :discipline, :test_setting_test, :school_calendar)
-      .by_unity_id(current_unity_id)
-      .teacher_avaliations(
-        current_teacher.id,
-        @classrooms.map(&:id),
-        @disciplines.map(&:id)
-      )
-      .order_by_classroom
-      .ordered
-      .distinct
-    )
+    avaliations = Avaliation
+                  .includes(:classroom, :discipline, :test_setting_test, :school_calendar)
+                  .by_unity_id(current_unity_id)
+                  .teacher_avaliations(
+                    current_teacher.id,
+                    @classrooms.map(&:id),
+                    @disciplines.map(&:id)
+                  )
+                  .order_by_classroom
+                  .ordered
+                  .distinct
+
+    @avaliations = apply_scopes(avaliations, filter_params_expanding_grouper)
 
     @steps = SchoolCalendarDecorator.current_steps_for_select2_by_classrooms(
       current_school_calendar,
@@ -346,7 +368,7 @@ class AvaliationsController < ApplicationController
                                                                           ScoreTypes::NUMERIC,
                                                                           ScoreTypes::NUMERIC_AND_CONCEPT
                                                                         ])
-    @disciplines = @fetch_linked_by_teacher[:disciplines].by_score_type(ScoreTypes::NUMERIC).not_descriptor
+    @disciplines = @fetch_linked_by_teacher[:disciplines].by_score_type(ScoreTypes::NUMERIC)
     @classroom_grades = @fetch_linked_by_teacher[:classroom_grades]
     @grades = @classroom_grades.map(&:grade).uniq
   end
@@ -396,12 +418,13 @@ class AvaliationsController < ApplicationController
     if current_user.current_role_is_admin_or_employee?
       return @disciplines ||= Discipline.by_unity_id(current_unity.id, current_school_year)
                                         .by_teacher_id(current_teacher.id, current_school_year)
+                                        .not_grouper
                                         .ordered
 
     end
 
     fetch_linked_by_teacher
-    @disciplines
+    @disciplines = @disciplines.not_grouper
   end
 
   def classrooms_for_multiple_classrooms
@@ -551,15 +574,23 @@ class AvaliationsController < ApplicationController
     end
   end
 
+  # Listas que o formulario de edicao desenha: o select de Serie parte de @grades e os campos de
+  # Turma e Disciplina usam as listas do professor, entao todo caminho que reabre o formulario
+  # (edit, serie em branco e falha do save) precisa monta-las antes do render.
+  def fetch_edit_form_options
+    fetch_linked_by_teacher unless current_user.current_role_is_admin_or_employee?
+    @grades = @avaliation.grades
+    fetch_disciplines_by_classroom
+    test_settings
+  end
+
   def fetch_disciplines_by_classroom
     return if current_user.current_role_is_admin_or_employee?
 
-    classrooms = [@avaliation.classroom] if @avaliation&.classroom
+    classroom_id = (@avaliation.classroom || current_user_classroom).id
 
-    classrooms ||= @avaliation_multiple_creator_form.avaliations.map(&:classroom)
-
-    @disciplines = @disciplines.by_classroom_id(classrooms.map(&:id)).not_descriptor
-    @grades = @classroom_grades.by_classroom_id(classrooms.map(&:id)).map(&:grade).uniq
+    @disciplines = @disciplines.by_classroom_id(classroom_id).not_grouper
+    @grades = @classroom_grades.by_classroom_id(classroom_id).map(&:grade).uniq
   end
 
   def grades
@@ -573,7 +604,7 @@ class AvaliationsController < ApplicationController
     return fetch_linked_by_teacher unless current_user.current_role_is_admin_or_employee?
 
     @classrooms = [current_user_classroom]
-    @disciplines = [current_user_discipline]
+    @disciplines = current_user_disciplines_expanding_grouper
   end
 
   def set_filters

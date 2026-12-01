@@ -3,7 +3,11 @@ class DailyFrequenciesController < ApplicationController
   include MissingAbsenceJustificationHandling
 
   before_action :require_current_classroom
+  before_action :require_current_unity
   before_action :require_teacher
+  before_action :require_current_school_calendar, only: [
+    :new, :form, :create, :edit_multiple, :create_or_update_multiple
+  ]
   before_action :set_number_of_classes, only: [:new, :form, :create, :edit_multiple]
   before_action :require_allow_to_modify_prev_years, only: [:create, :destroy_multiple]
   before_action :require_valid_daily_frequency_classroom
@@ -279,6 +283,14 @@ class DailyFrequenciesController < ApplicationController
 
     flash[:success] = t('.daily_frequency_success')
 
+    ProductAnalytics.track(
+      'frequencia_registrada',
+      turma_id: daily_frequency_record.classroom_id,
+      disciplina_id: daily_frequency_record.discipline_id,
+      tipo_frequencia: analytics_frequency_type(daily_frequency_record.discipline_id),
+      data_aula: daily_frequency_record.frequency_date
+    )
+
     warn_students_without_absence_justification(
       students_without_absence_justification,
       daily_frequency_record.classroom_id
@@ -539,6 +551,13 @@ class DailyFrequenciesController < ApplicationController
 
   def set_number_of_classes
     @number_of_classes = current_school_calendar.number_of_classes
+  end
+
+  def require_current_school_calendar
+    return if current_school_calendar
+
+    flash[:alert] = t('errors.daily_frequencies.require_school_calendar')
+    redirect_to root_path
   end
 
   def require_teacher

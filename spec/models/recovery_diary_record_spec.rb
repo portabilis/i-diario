@@ -47,4 +47,54 @@ RSpec.describe RecoveryDiaryRecord, type: :model do
       )
     end
   end
+
+  describe '#destroy' do
+    let(:persisted_record) do
+      create(:recovery_diary_record, :with_teacher_discipline_classroom, :with_students)
+    end
+
+    context 'when a student row is discarded' do
+      before do
+        persisted_record.students.first.update_column(:discarded_at, Time.current)
+        persisted_record.reload
+      end
+
+      it 'destroys the recovery' do
+        persisted_record.destroy
+
+        expect(RecoveryDiaryRecord.exists?(persisted_record.id)).to be(false)
+      end
+
+      it 'destroys the discarded student rows too' do
+        persisted_record.destroy
+
+        expect(
+          RecoveryDiaryRecordStudent.with_discarded.where(recovery_diary_record_id: persisted_record.id)
+        ).to be_empty
+      end
+    end
+
+    context 'when the student of the discarded row is discarded too' do
+      before do
+        discarded_row = persisted_record.students.first
+        discarded_row.update_column(:discarded_at, Time.current)
+        discarded_row.student.update_column(:discarded_at, Time.current)
+        persisted_record.reload
+      end
+
+      it 'destroys the recovery' do
+        persisted_record.destroy
+
+        expect(RecoveryDiaryRecord.exists?(persisted_record.id)).to be(false)
+      end
+
+      it 'destroys the discarded student rows too' do
+        persisted_record.destroy
+
+        expect(
+          RecoveryDiaryRecordStudent.with_discarded.where(recovery_diary_record_id: persisted_record.id)
+        ).to be_empty
+      end
+    end
+  end
 end

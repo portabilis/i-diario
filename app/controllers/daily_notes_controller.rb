@@ -1,10 +1,12 @@
 class DailyNotesController < ApplicationController
   include ClassroomReach
+  include GrouperAreaDisciplines
 
   has_scope :page, default: 1
   has_scope :per, default: 10
 
   before_action :require_current_classroom
+  before_action :require_current_unity
   before_action :require_teacher
   before_action :require_allow_to_modify_prev_years, only: [:create, :update, :destroy]
 
@@ -20,6 +22,7 @@ class DailyNotesController < ApplicationController
     @daily_note = DailyNote.new
 
     set_options_by_user
+    filter_form_disciplines
 
     authorize @daily_note
   end
@@ -37,6 +40,7 @@ class DailyNotesController < ApplicationController
       redirect_to edit_daily_note_path(@daily_note)
     else
       set_options_by_user
+      filter_form_disciplines
       render :new
     end
   end
@@ -71,6 +75,13 @@ class DailyNotesController < ApplicationController
     begin
       if @daily_note.save
         create_recovery_if_needed
+        ProductAnalytics.track(
+          'notas_lancadas',
+          tipo: 'numerica',
+          acao: 'atualizado',
+          turma_id: @daily_note.classroom_id,
+          disciplina_id: @daily_note.discipline_id
+        )
         respond_with @daily_note, location: daily_notes_path
       else
         reload_students_list
@@ -316,22 +327,30 @@ class DailyNotesController < ApplicationController
     return fetch_linked_by_teacher unless @admin_or_teacher
 
     @classrooms ||= [current_user_classroom]
-    @disciplines ||= [current_user_discipline]
+    @disciplines ||= current_user_disciplines_expanding_grouper
+  end
+
+  # O formulário lança a nota na disciplina real da área; a agrupadora só vale nas listagens
+  def filter_form_disciplines
+    return if @admin_or_teacher || @disciplines.nil?
+
+    @disciplines = @disciplines.not_grouper
   end
 
   def fetch_daily_notes_and_avaliations
-    @daily_notes = apply_scopes(DailyNote
-      .eager_load(avaliation: :classroom)
-      .by_unity_id(current_unity)
-      .teacher_avaliations(
-        current_teacher.id,
-        @classrooms.map(&:id),
-        @disciplines.map(&:id)
-      )
-      .order_by_classroom
-      .order_by_avaliation_test_date_desc
-      .distinct
-    )
+    daily_notes = DailyNote
+                  .eager_load(avaliation: :classroom)
+                  .by_unity_id(current_unity)
+                  .teacher_avaliations(
+                    current_teacher.id,
+                    @classrooms.map(&:id),
+                    @disciplines.map(&:id)
+                  )
+                  .order_by_classroom
+                  .order_by_avaliation_test_date_desc
+                  .distinct
+
+    @daily_notes = apply_scopes(daily_notes, filter_params_expanding_grouper)
 
     @avaliations = Avaliation.by_classroom_id(@classrooms.map(&:id)).by_discipline_id(@disciplines.map(&:id))
     @steps = SchoolCalendarDecorator.current_steps_for_select2_by_classrooms(
