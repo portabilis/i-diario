@@ -66,7 +66,7 @@ RSpec.describe DisciplineLessonPlansController, type: :controller do
       expect(DisciplineLessonPlanPdfData).to have_received(:call).with(
         hash_including(discipline_lesson_plan: discipline_lesson_plan, teacher: current_teacher)
       )
-      expect(ReportGenerator).to have_received(:call).with(anything, driver: :pluto, as: :json)
+      expect(ReportGenerator).to have_received(:call).with(anything, driver: :pluto)
       expect(response).to have_http_status(:found)
       expect(response.location).to match(%r{/relatorios/planos-de-aula-por-disciplina-\h+\.pdf\z})
 

@@ -40,13 +40,13 @@ RSpec.describe SendsPlutoReport, type: :model do
       allow(ReportGenerator).to receive(:call).and_return(service_response)
     end
 
-    it 'sends the rendered report as JSON to the pluto driver and publishes the PDF' do
+    it 'sends the rendered report to the pluto driver and publishes the PDF' do
       result = report_controller.send_pluto_report('relatorio', layout: 'report_landscape',
                                                                 error_context: error_context)
 
       expect(result).to eq(true)
       expect(ReportGenerator).to have_received(:call)
-        .with('<html>report report_landscape</html>', driver: :pluto, as: :json)
+        .with('<html>report report_landscape</html>', driver: :pluto)
       expect(report_controller.sent).to eq(['relatorio', '%PDF-1.4 fake'])
       expect(Honeybadger).to_not have_received(:notify)
     end
@@ -56,7 +56,7 @@ RSpec.describe SendsPlutoReport, type: :model do
                                                        error_context: error_context)
 
       expect(ReportGenerator).to have_received(:call)
-        .with('<html>content_record_report false</html>', driver: :pluto, as: :json)
+        .with('<html>content_record_report false</html>', driver: :pluto)
     end
   end
 
@@ -66,18 +66,22 @@ RSpec.describe SendsPlutoReport, type: :model do
       allow(RestClient::Request).to receive(:execute).and_return(service_response)
     end
 
-    it 'posts the rendered report as uncompressed JSON for the pluto driver and publishes the PDF' do
+    it 'posts the rendered report as compressed JSON for the pluto driver and publishes the PDF' do
+      payload = nil
+      allow(RestClient::Request).to receive(:execute) do |request|
+        payload = request[:payload]
+        service_response
+      end
+
       result = report_controller.send_pluto_report('relatorio', layout: 'report_landscape',
                                                                 error_context: error_context)
 
       expect(result).to eq(true)
       expect(RestClient::Request).to have_received(:execute).with(
-        hash_including(
-          method: :post,
-          payload: { html: '<html>report report_landscape</html>', driver: :pluto }.to_json,
-          headers: hash_including(content_type: :json)
-        )
+        hash_including(method: :post, headers: hash_including(content_type: :json, 'Content-Encoding' => 'gzip'))
       )
+      expect(JSON.parse(ActiveSupport::Gzip.decompress(payload)))
+        .to eq('html' => '<html>report report_landscape</html>', 'driver' => 'pluto')
       expect(report_controller.sent).to eq(['relatorio', '%PDF-1.4 fake'])
     end
   end

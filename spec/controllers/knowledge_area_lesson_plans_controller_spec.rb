@@ -35,7 +35,7 @@ RSpec.describe KnowledgeAreaLessonPlansController, type: :controller do
       expect(KnowledgeAreaLessonPlanPdfData).to have_received(:call).with(
         hash_including(knowledge_area_lesson_plan: knowledge_area_lesson_plan, teacher: current_teacher)
       )
-      expect(ReportGenerator).to have_received(:call).with(anything, driver: :pluto, as: :json)
+      expect(ReportGenerator).to have_received(:call).with(anything, driver: :pluto)
       expect(response).to have_http_status(:found)
       expect(response.location).to match(%r{/relatorios/planos-de-aula-por-areas-de-conhecimento-\h+\.pdf\z})
 
