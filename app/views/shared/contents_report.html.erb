@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+  <head>
+    <title>i-Diário</title>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    <style>
+      /* Cada página é uma folha A4 inteira sem margem: o serviço de dados já entrega a posição de
+         cada elemento em pontos a partir do canto da folha, com a margem de 5mm do relatório
+         impresso incluída. A altura da folha é fixa porque a paginação vem pronta: cada bloco já
+         termina dentro da página em que foi posicionado. */
+      @page {
+        size: A4 portrait;
+        margin: 0;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        background: #FFFFFF;
+        color: #000000;
+        font-family: Arial, sans-serif;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .page {
+        position: relative;
+        width: 595.28pt;
+        height: 841.89pt;
+        overflow: hidden;
+        page-break-after: always;
+        break-after: page;
+      }
+
+      .page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+
+      /* Só o fundo das células; as bordas saem na grade em SVG de cada página. */
+      .rect {
+        position: absolute;
+      }
+
+      /* A grade é desenhada uma vez por página, com linhas de 1px sobre a grade de pixels que o
+         serviço de dados calcula; a ponta quadrada fecha os cantos entre linhas. */
+      .grid {
+        position: absolute;
+        left: 0;
+        top: 0;
+      }
+
+      /* As linhas já vêm quebradas: o texto não quebra de novo nem junta espaços. */
+      .text {
+        position: absolute;
+        white-space: pre;
+        font-kerning: none;
+        font-feature-settings: "kern" 0;
+      }
+
+      .text.bold {
+        font-weight: bold;
+      }
+
+      /* O brasão é declarado uma vez e referenciado em cada página: com uma imagem por página o
+         motor embute uma cópia do arquivo em cada uma. */
+      .logo {
+        position: absolute;
+        background-size: 100% 100%;
+        background-repeat: no-repeat;
+      }
+    </style>
+    <% if @report_data[:logo_src] %>
+      <style>
+        .logo { background-image: url("<%= @report_data[:logo_src] %>"); }
+      </style>
+    <% end %>
+  </head>
+  <body>
+    <% @report_data[:pages].each do |page| %>
+      <div class="page">
+        <% page[:rects].each do |rect| %>
+          <%= content_tag(:div, nil, class: 'rect',
+                style: Kernel.format('left:%.3fpt;top:%.3fpt;width:%.3fpt;height:%.3fpt;background-color:%s;',
+                                     rect[:x], rect[:y], rect[:width], rect[:height], rect[:background])) %>
+        <% end %>
+        <svg class="grid" width="595.28pt" height="841.89pt" viewBox="0 0 595.28 841.89" aria-hidden="true">
+          <path d="<%= page[:lines].map { |x1, y1, x2, y2| "M#{x1} #{y1}L#{x2} #{y2}" }.join %>" stroke="#000000"
+                stroke-width="<%= PositionedLayout::PixelGrid::LINE_WIDTH %>" stroke-linecap="square"
+                fill="none"/>
+        </svg>
+        <% page[:images].each do |image| %>
+          <%= content_tag(:div, nil, class: 'logo',
+                style: Kernel.format('left:%.3fpt;top:%.3fpt;width:%.3fpt;height:%.3fpt;',
+                                     image[:x], image[:y], image[:width], image[:height])) %>
+        <% end %>
+        <% page[:texts].each do |text| %>
+          <% lines = text[:lines].map { |chunks| contents_report_line(chunks) } %>
+          <%= content_tag(:div, safe_join(lines, "\n"), class: ['text', ('bold' if text[:bold])],
+                style: Kernel.format('left:%.3fpt;top:%.3fpt;width:%.3fpt;font-size:%gpt;line-height:%.3fpt;text-align:%s;',
+                              text[:x], text[:y], text[:width], text[:size], text[:line_height], text[:align])) %>
+        <% end %>
+      </div>
+    <% end %>
+  </body>
+</html>

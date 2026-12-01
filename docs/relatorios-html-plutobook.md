@@ -48,6 +48,18 @@ response = ReportGenerator.call(html_content, driver: :pluto)
 
 O `ReportGenerator` comprime o corpo com gzip automaticamente acima de `GZIP_THRESHOLD_BYTES` (1 MB). Abaixo do limiar o corpo vai form-encoded, a não ser que a chamada passe `as: :json`: a borda do serviço recusa com 403 alguns corpos form-encoded de relatórios extensos, e o mesmo conteúdo em JSON é aceito. Os registros de Frequência e de Avaliações usam essa opção.
 
+Relatório emitido por formulário usa o concern `SendsPlutoReport`, que faz a chamada acima em JSON, publica o PDF numa URL própria com `send_pdf` e trata a falha do serviço: notifica o Honeybadger com o contexto recebido, põe o aviso `errors.general.report_generation_failed` no flash e devolve `false` para o controller voltar ao formulário. Resposta 200 sem a assinatura de PDF (o serviço pode responder com uma mensagem de erro em texto) segue o mesmo caminho, em vez de ser publicada como arquivo.
+
+```ruby
+include SendsPlutoReport
+
+render_form unless send_pluto_report(
+  t('routes.exam_record_report'),
+  layout: 'report_landscape',
+  error_context: { classroom_id: resource_params[:classroom_id] }
+)
+```
+
 ## Layout `report_pluto`
 
 Use `app/views/layouts/report_pluto.html.erb`. Ele resolve cabeçalho, numeração de página e margens; o relatório entrega só o conteúdo.
@@ -104,6 +116,10 @@ Todas observadas nos relatórios daqui, não deduzidas.
 **Fundo de célula apaga borda compartilhada.** O pluto pinta o fundo da célula por cima da borda que ela divide com a vizinha: numa faixa com cor de fundo somem as linhas da grade. A cor de fundo vai na linha (`tr`), nunca na célula (inclusive a célula de título), com `border-collapse: collapse` e borda de 0,5pt. O pluto grava a borda como área preenchida, não como traço de linha: no modelo separado (`border-collapse: separate`) ou abaixo de 0,5pt a linha existe no arquivo, mas sai cinza no visualizador de PDF em 100%. Por isso a grade se confere no próprio visualizador, em 100% e numa faixa com fundo; imagem em alta resolução esconde o problema.
 
 **Texto que ocupa a célula quase inteira quebra diferente do Prawn.** A célula de tabela do Prawn soma 1pt de tolerância à largura útil antes de quebrar o texto (`FPTolerance` do prawn-table) e aplica o ajuste de espaço entre pares de letras da Helvetica. O pluto desenha a borda do lado de dentro da célula e aplica o ajuste da Liberation Sans, que é menor: o par T-A aproxima 74 milésimos do corpo da fonte no pluto e 120 no Prawn. Um nome que no Prawn cabe numa linha quebra no pluto, e a linha da tabela fica mais alta que a do relatório migrado. Na migração de relatório com texto quebrando em célula, calibre o espaçamento lateral para igualar o início do texto e essa largura útil, medindo as bordas nos dois PDFs: no Prawn a borda é um traço centrado na posição da coluna, no pluto uma área preenchida.
+
+**Largura declarada numa parte das células alarga a coluna.** O prawn-table só fixa a coluna quando o cabeçalho e as células das linhas têm `width`.
+Declarada só nas linhas, ou só no cabeçalho, a largura vira a mínima da coluna e a sobra da página é repartida entre as colunas.
+Num relatório de conteúdos curtos, as colunas de data saem bem mais largas que o valor do código, e quem reproduz a tabela em HTML precisa da mesma conta, conferida nas posições do PDF gerado pelo Prawn.
 
 **A altura da linha igual não garante o texto na mesma altura.** A fonte embutida pelo pluto (Liberation Sans) tem ascendente maior que a Helvetica do Prawn, e coloca a linha de base mais abaixo dentro da mesma caixa de texto. Com padding simétrico a grade fecha na mesma altura e o texto sai deslocado dentro da célula. Confira as duas medidas separadas: a posição das bordas (renderize a página em alta resolução e procure as linhas escuras) e a posição da linha de base (`pdftotext -bbox`; `yMax` é a linha de base mais o descendente, quase igual nas duas fontes). Numa página com cabeçalho e grade, um cabeçalho mais curto e um texto mais baixo se cancelam e a primeira página parece certa; a página seguinte, que começa pela grade, mostra o desvio.
 
