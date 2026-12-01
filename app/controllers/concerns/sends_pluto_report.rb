@@ -23,12 +23,11 @@ module SendsPlutoReport
 
   # Devolve true quando o PDF foi enviado e false quando o serviço falhou.
   #
-  # O corpo vai em JSON mesmo abaixo do limiar de compressão: a borda do serviço recusa com 403
-  # alguns corpos form-encoded de relatórios extensos. O PDF é publicado em uma URL própria em vez
-  # de devolvido no corpo do POST: ao salvar um PDF exibido na aba, o navegador refaz a requisição
-  # da mesma URL como GET, o que devolveria o formulário em HTML no lugar do arquivo.
+  # O PDF é publicado em uma URL própria em vez de devolvido no corpo do POST: ao salvar um PDF
+  # exibido na aba, o navegador refaz a requisição da mesma URL como GET, o que devolveria o
+  # formulário em HTML no lugar do arquivo.
   def send_pluto_report(route_name, layout:, error_context:, action: :report)
-    response = ReportGenerator.call(render_to_string(action: action, layout: layout), driver: :pluto, as: :json)
+    response = ReportGenerator.call(render_to_string(action: action, layout: layout), driver: :pluto)
     ensure_pdf_response!(response)
     send_pdf(route_name, response.body)
     true
