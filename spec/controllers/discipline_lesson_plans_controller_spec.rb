@@ -55,5 +55,45 @@ RSpec.describe DisciplineLessonPlansController, type: :controller do
         expect(assigns(:discipline_lesson_plans)).to be_a(ActiveRecord::Relation)
       end
     end
+
+    context 'when the profile has no unity' do
+      before do
+        allow(controller).to receive(:current_unity).and_return(nil)
+
+        get :index, params: { locale: 'pt-BR' }
+      end
+
+      it 'redirects to the root path asking for a unity' do
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
+      end
+    end
+  end
+
+  describe 'GET #show' do
+    let(:discipline_lesson_plan) { create(:discipline_lesson_plan, :with_teacher_discipline_classroom) }
+
+    context 'when the profile has unity' do
+      before do
+        get :show, params: { locale: 'pt-BR', id: discipline_lesson_plan.id }
+      end
+
+      it 'renders the lesson plan' do
+        expect(response).to have_http_status(:ok)
+      end
+    end
+
+    context 'when the profile has no unity' do
+      before do
+        allow(controller).to receive(:current_unity).and_return(nil)
+
+        get :show, params: { locale: 'pt-BR', id: discipline_lesson_plan.id }
+      end
+
+      it 'redirects to the root path asking for a unity' do
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
+      end
+    end
   end
 end

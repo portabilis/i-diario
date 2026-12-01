@@ -191,6 +191,31 @@ RSpec.describe DisciplineTeachingPlansController, type: :controller do
     end
   end
 
+  describe 'GET discipline_teaching_plans#show' do
+    context 'when the profile has unity' do
+      before do
+        get :show, params: { locale: 'pt-BR', id: current_teacher_discipline_teaching_plan.id }
+      end
+
+      it 'renders the plan' do
+        expect(response).to have_http_status(:ok)
+      end
+    end
+
+    context 'when the profile has no unity' do
+      before do
+        allow(controller).to receive(:current_unity).and_return(nil)
+
+        get :show, params: { locale: 'pt-BR', id: current_teacher_discipline_teaching_plan.id }
+      end
+
+      it 'redirects to the root path asking for a unity' do
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
+      end
+    end
+  end
+
   describe 'POST discipline_teaching_plans#create' do
     context 'without success' do
       it 'fails to create and renders the new template' do
