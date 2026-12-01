@@ -71,9 +71,9 @@ Critérios do defeito e cobertura:
 | A busca não responde erro de servidor com a data ainda na máscara | CT-01 |
 | Data que não se converte em data também é tratada, e não estoura | CT-02 |
 | Data válida continua devolvendo a lista de alunos | CT-03 |
-| A lista só carrega quando a data é válida, pela tela | CT-01, coberto pelo guarda da tela em `spec/javascript/complementary_exams_form.test.js` |
+| A lista só carrega quando a data é válida, pela tela | O guarda da tela é `isValidDate`, coberto por `spec/javascript/complementary_exams_form.test.js`; a busca pela tela é a lacuna declarada abaixo |
 
-Contadores: 4 critérios, 3 cenários, 0 cenários sem critério, 0 cenários não verificados, 0 lacunas de tela.
+Contadores: 4 critérios, 3 cenários, 0 cenários sem critério, 1 critério coberto só por teste de unidade (Jest), 0 cenários não verificados, 1 lacuna de tela declarada.
 
 | Achado | Decisão | Evidência |
 | --- | --- | --- |
