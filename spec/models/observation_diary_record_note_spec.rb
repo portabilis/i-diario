@@ -23,4 +23,22 @@ RSpec.describe ObservationDiaryRecordNote do
     it { expect(subject).to validate_presence_of(:observation_diary_record) }
     it { expect(subject).to validate_presence_of(:description) }
   end
+
+  describe '#destroy' do
+    it 'destroys the discarded note students along with the note' do
+      note = observation_diary_record.notes.first
+      kept_note_student = create(:observation_diary_record_note_student, observation_diary_record_note: note)
+      discarded_note_student = create(:observation_diary_record_note_student, observation_diary_record_note: note)
+      discarded_note_student.discard
+
+      expect(note.destroy).to be_truthy
+
+      expect(
+        ObservationDiaryRecordNoteStudent.with_discarded.where(
+          id: [kept_note_student.id, discarded_note_student.id]
+        )
+      ).to be_empty
+      expect(ObservationDiaryRecordNote.with_discarded.exists?(note.id)).to be false
+    end
+  end
 end

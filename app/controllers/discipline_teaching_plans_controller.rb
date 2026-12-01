@@ -9,7 +9,7 @@ class DisciplineTeachingPlansController < ApplicationController
   before_action :require_allow_to_modify_prev_years, only: [:create, :update, :destroy]
   before_action :yearly_term_type_id, only: [:show, :edit, :new]
   before_action :require_current_classroom, only: [:index, :new, :create, :edit, :update]
-  before_action :require_current_unity, only: [:index, :new, :create, :edit, :update]
+  before_action :require_current_unity, only: [:index, :show, :new, :create, :edit, :update]
   before_action :require_allows_copy_experience_fields_in_lesson_plans, only: [:new, :edit]
 
   def index

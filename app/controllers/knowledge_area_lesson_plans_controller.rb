@@ -3,6 +3,7 @@ class KnowledgeAreaLessonPlansController < ApplicationController
   has_scope :per, default: 10
 
   before_action :require_current_classroom, only: [:index, :new, :edit, :create, :update]
+  before_action :require_current_unity, only: [:index, :show, :new, :edit, :create, :update]
   before_action :require_current_teacher
   before_action :require_allow_to_modify_prev_years, only: [:create, :update, :destroy, :clone]
   before_action :require_teaching_plan_classroom, only: [:teaching_plan_contents, :teaching_plan_objectives]
