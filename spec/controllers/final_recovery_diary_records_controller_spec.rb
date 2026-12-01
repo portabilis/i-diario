@@ -182,10 +182,14 @@ RSpec.describe FinalRecoveryDiaryRecordsController, type: :controller do
         allow(grouped_user).to receive(:current_role_is_admin_or_employee?).and_return(true)
         allow(controller).to receive(:fetch_final_recoveries_by_classroom).and_return([])
         allow(controller).to receive(:fetch_student_in_final_recovery) { |student_id| Student.find(student_id) }
+        allow_any_instance_of(ActionView::Base).to receive(:javascript_pack_tag).and_return('')
+        allow_any_instance_of(ActionView::Base).to receive(:stylesheet_pack_tag).and_return('')
       end
 
       it 'keeps the discipline field locked on the discipline of the record' do
         get :edit, params: { locale: 'pt-BR', id: grouper_record.id }
+
+        expect(response).to have_http_status(:ok)
 
         input = Nokogiri::HTML(response.body).at_css(
           'input[name="final_recovery_diary_record[recovery_diary_record_attributes][discipline_id]"]'
