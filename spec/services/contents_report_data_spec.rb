@@ -127,8 +127,8 @@ RSpec.describe ContentsReportData, type: :service do
         end
       end
 
-      # Larguras do relatório impresso, que tem a faixa "Identificação" na mesma tabela.
-      def prawn_column_widths
+      # Tabela do relatório impresso, que tem a faixa "Identificação" na mesma tabela, na linha 0.
+      def prawn_table
         document = Prawn::Document.new(page_size: 'A4', margin: described_class::MARGIN)
         header = lambda do |text, colspan = 1|
           document.make_cell(content: text, size: 8, font_style: :bold, padding: [2, 2, 4, 4], colspan: colspan)
@@ -147,14 +147,23 @@ RSpec.describe ContentsReportData, type: :service do
            [header.call('Professor', 2), header.call('Data inicial'), header.call('Data final')],
            [value.call('Professora Exemplo', 2), value.call('01/02/2017'), value.call('28/02/2017')]],
           width: document.bounds.width
-        ).column_widths
+        )
       end
 
       it 'keeps the columns within the width of the table, as in the printed report' do
-        widths = prawn_column_widths
+        widths = prawn_table.column_widths
 
         expect(widths.sum).to be_within(0.001).of(described_class::BOUNDS_WIDTH)
         expect(text_named('Data final')[:x]).to be_within(0.001).of(described_class::MARGIN + 4 + widths.first(3).sum)
+      end
+
+      it 'gives each row of the blocks the height of the printed report, without the band' do
+        heights = prawn_table.row_heights.drop(1)
+
+        expect(text_named('Áreas de conhecimento')[:y] - text_named('Unidade')[:y])
+          .to be_within(0.001).of(heights[0] + heights[1])
+        expect(text_named('Professor')[:y] - text_named('Áreas de conhecimento')[:y])
+          .to be_within(0.001).of(heights[2] + heights[3])
       end
     end
   end
