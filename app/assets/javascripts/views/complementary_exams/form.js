@@ -82,7 +82,7 @@ $(function () {
     var classroom_id = $classroom.val();
     var recorded_at = $recorded_at.val();
 
-    if (!_.isEmpty(discipline_id) && !_.isEmpty(classroom_id) && !_.isEmpty(recorded_at)) {
+    if (!_.isEmpty(discipline_id) && !_.isEmpty(classroom_id) && isValidDate(recorded_at)) {
       $.ajax({
         url: Routes.fetch_students_complementary_exams_pt_br_path({
           classroom_id: classroom_id,
