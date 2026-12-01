@@ -4,7 +4,7 @@
 
 A busca de alunos da avaliação complementar (`/diario-de-avaliacoes-complementares/fetch_students`, `ComplementaryExamsController#fetch_students`) recebe a data do lançamento no formato da tela (`dd/mm/aaaa`).
 O campo de data do formulário (`/diario-de-avaliacoes-complementares/novo`, `app/views/complementary_exams/_form.html.erb`) é mascarado com `99/99/9999` (`app/assets/javascripts/masks.js`), e o valor sem data escolhida é `__/__/____`.
-Esse valor não é vazio e não se converte em data: o `params[:date].to_date` do controller levantava `Date::Error` e a busca respondia 500 (fault do Honeybadger com a requisição `date=__/__/____&classroom_id=1551&discipline_id=93`).
+Esse valor não é vazio e não se converte em data: o `params[:date].to_date` do controller levantava `Date::Error` e a busca respondia 500.
 
 O conserto tem dois lados:
 
