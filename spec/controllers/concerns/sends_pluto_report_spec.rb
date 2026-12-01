@@ -60,6 +60,28 @@ RSpec.describe SendsPlutoReport, type: :model do
     end
   end
 
+  # Sem stub no service, a chamada passa pela assinatura real dele até a borda HTTP.
+  context 'when the request reaches the report service' do
+    before do
+      allow(RestClient::Request).to receive(:execute).and_return(service_response)
+    end
+
+    it 'posts the rendered report as uncompressed JSON for the pluto driver and publishes the PDF' do
+      result = report_controller.send_pluto_report('relatorio', layout: 'report_landscape',
+                                                                error_context: error_context)
+
+      expect(result).to eq(true)
+      expect(RestClient::Request).to have_received(:execute).with(
+        hash_including(
+          method: :post,
+          payload: { html: '<html>report report_landscape</html>', driver: :pluto }.to_json,
+          headers: hash_including(content_type: :json)
+        )
+      )
+      expect(report_controller.sent).to eq(['relatorio', '%PDF-1.4 fake'])
+    end
+  end
+
   context 'when the report service answers success with an error message instead of a PDF' do
     let(:service_response) do
       instance_double(RestClient::Response, body: 'Internal server error.', code: 200,

@@ -4,6 +4,9 @@ module PositionedLayout
   # quebradas, que a view só desenha. Guarda as páginas na ordem em que são abertas; quem usa decide
   # quando abrir página e em que altura cada linha começa, medida a partir da margem superior.
   class CellLayout
+    # Desenhar exige uma página aberta: a primeira só existe depois de new_page.
+    class NoPageError < StandardError; end
+
     # Proporções da Helvetica (AFM) usadas pelo Prawn. Nesta versão do Prawn o descendente é
     # positivo: a altura da linha é ascendente + descendente + entrelinha. O itálico tem a
     # entrelinha da regular, e o negrito-itálico a do negrito.
@@ -69,13 +72,13 @@ module PositionedLayout
 
     def add_rect(x:, y:, width:, height:, background: nil, borders: 'LRTB')
       rect = { x: page_x(x), y: page_y(y), width: width, height: height, background: background, borders: borders }
-      @page[:rects] << rect
+      current_page[:rects] << rect
       rect
     end
 
     # O texto é posicionado pela linha de base do Prawn; a view desenha caixas de linha, então o
     # topo da primeira caixa é a linha de base menos a distância até ela na fonte embutida.
-    def add_text(x:, baseline:, width:, lines:, size:, style: :normal, align: :left, leading: 0, page: @page)
+    def add_text(x:, baseline:, width:, lines:, size:, style: :normal, align: :left, leading: 0, page: current_page)
       css_line_height = line_height(size, style) + leading
       baseline_in_box = ((css_line_height - ((EMBEDDED_ASCENT + EMBEDDED_DESCENT) * size)) / 2) +
                         (EMBEDDED_ASCENT * size)
@@ -91,7 +94,7 @@ module PositionedLayout
     end
 
     def add_image(x:, y:, width:, height:)
-      @page[:images] << { x: page_x(x), y: page_y(y), width: width, height: height }
+      current_page[:images] << { x: page_x(x), y: page_y(y), width: width, height: height }
     end
 
     # Tabulação, retorno de carro e demais caracteres de controle não têm largura na Helvetica do
@@ -141,6 +144,10 @@ module PositionedLayout
     def max_lines(height, size, style)
       gap = LINE_GAP.fetch(style) * size
       ((height + TEXT_BOX_TOLERANCE + gap) / line_height(size, style)).floor
+    end
+
+    def current_page
+      @page || raise(NoPageError, 'call new_page before drawing')
     end
 
     def page_x(x)
