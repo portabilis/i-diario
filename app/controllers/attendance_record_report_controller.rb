@@ -43,8 +43,7 @@ class AttendanceRecordReportController < ApplicationController
 
       response = ReportGenerator.call(
         render_to_string(action: :report, layout: 'report_landscape'),
-        driver: :pluto,
-        as: :json
+        driver: :pluto
       )
 
       # O PDF é publicado em uma URL própria em vez de devolvido no corpo do POST: ao salvar
