@@ -1,5 +1,6 @@
 class DisciplineLessonPlanReportController < ApplicationController
   include DateValidation
+  include SendsPlutoReport
 
   DISCIPLINE_LESSON_PLAN_REPORT = "1"
   DISCIPLINE_CONTENT_RECORD = "2"
@@ -24,19 +25,21 @@ class DisciplineLessonPlanReportController < ApplicationController
     @discipline_lesson_plan_report_form.report_type = DISCIPLINE_LESSON_PLAN_REPORT
 
     if @discipline_lesson_plan_report_form.valid?
-      lesson_plan_report = DisciplineLessonPlanReport.build(current_entity_configuration,
-                                                            @discipline_lesson_plan_report_form.date_start,
-                                                            @discipline_lesson_plan_report_form.date_end,
-                                                            @discipline_lesson_plan_report_form.discipline_lesson_plan,
-                                                            current_teacher)
-      send_pdf(t("routes.lesson_plan_record"), lesson_plan_report.render)
-    else
-      @discipline_lesson_plan_report_form
-      set_options_by_user
-      clear_invalid_dates
+      @report_data = DisciplineLessonPlanReportData.call(
+        entity_configuration: current_entity_configuration,
+        date_start: @discipline_lesson_plan_report_form.date_start,
+        date_end: @discipline_lesson_plan_report_form.date_end,
+        discipline_lesson_plans: @discipline_lesson_plan_report_form.discipline_lesson_plan,
+        teacher: current_teacher
+      )
 
-      render :form
+      return if send_pluto_report(t('routes.lesson_plan_record'), layout: false, error_context: report_error_context)
     end
+
+    set_options_by_user
+    clear_invalid_dates
+
+    render :form
   end
 
   def content_record_report
@@ -45,19 +48,25 @@ class DisciplineLessonPlanReportController < ApplicationController
     @discipline_lesson_plan_report_form.report_type = DISCIPLINE_CONTENT_RECORD
 
     if @discipline_lesson_plan_report_form.valid?
-      lesson_plan_report = DisciplineContentRecordReport.build(current_entity_configuration,
-                                                               @discipline_lesson_plan_report_form.date_start,
-                                                               @discipline_lesson_plan_report_form.date_end,
-                                                               @discipline_lesson_plan_report_form.discipline_content_record,
-                                                               current_teacher)
-      send_pdf(t("routes.discipline_content_record"), lesson_plan_report.render)
-    else
-      @discipline_lesson_plan_report_form
-      set_options_by_user
-      clear_invalid_dates
+      @report_data = DisciplineContentRecordReportData.call(
+        entity_configuration: current_entity_configuration,
+        date_start: @discipline_lesson_plan_report_form.date_start,
+        date_end: @discipline_lesson_plan_report_form.date_end,
+        discipline_content_records: @discipline_lesson_plan_report_form.discipline_content_record,
+        teacher: current_teacher
+      )
 
-      render :form
+      return if send_pluto_report(
+        t('routes.discipline_content_record'),
+        layout: false,
+        error_context: report_error_context
+      )
     end
+
+    set_options_by_user
+    clear_invalid_dates
+
+    render :form
   end
 
   private
@@ -71,6 +80,10 @@ class DisciplineLessonPlanReportController < ApplicationController
       :date_end,
       :author
     )
+  end
+
+  def report_error_context
+    resource_params.slice(:unity_id, :classroom_id, :discipline_id, :date_start, :date_end).to_h
   end
 
   def clear_invalid_dates

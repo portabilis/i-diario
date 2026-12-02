@@ -246,7 +246,7 @@ RSpec.describe ExamRecordReportController, type: :controller do
 
         post_report(teacher_discipline)
 
-        expect(ReportGenerator).to have_received(:call).with(anything, driver: :pluto, as: :json)
+        expect(ReportGenerator).to have_received(:call).with(anything, driver: :pluto)
         # O arquivo precisa ficar acessível por GET: o navegador refaz a requisição ao salvar.
         expect(response).to have_http_status(:found)
         expect(response.location).to match(%r{/relatorios/registro-de-avaliacao-numerica-\h+\.pdf\z})

@@ -1,5 +1,6 @@
 class AttendanceRecordReportController < ApplicationController
   include DateValidation
+  include SendsPlutoReport
 
   before_action :require_current_classroom
   before_action :require_current_unity
@@ -41,43 +42,19 @@ class AttendanceRecordReportController < ApplicationController
         classroom_id: resource_params[:classroom_id]
       )
 
-      response = ReportGenerator.call(
-        render_to_string(action: :report, layout: 'report_landscape'),
-        driver: :pluto,
-        as: :json
+      return if send_pluto_report(
+        t('routes.attendance_record'),
+        layout: 'report_landscape',
+        error_context: {
+          classroom_id: resource_params[:classroom_id],
+          discipline_id: resource_params[:discipline_id],
+          start_at: resource_params[:start_at],
+          end_at: resource_params[:end_at]
+        }
       )
-
-      # O PDF é publicado em uma URL própria em vez de devolvido no corpo do POST: ao salvar
-      # um PDF exibido na aba, o navegador refaz a requisição da mesma URL como GET, o que
-      # aqui devolveria o formulário em HTML no lugar do arquivo.
-      send_pdf(t('routes.attendance_record'), response.body)
-    else
-      @attendance_record_report_form.school_calendar_year = current_school_year
-
-      set_options_by_user
-      fetch_collections
-      clear_invalid_dates
-      render :form
     end
-  rescue RestClient::Exception, RestClient::Exceptions::Timeout, Errno::ECONNREFUSED, SocketError => e
-    Honeybadger.notify(
-      e,
-      context: {
-        classroom_id: resource_params[:classroom_id],
-        discipline_id: resource_params[:discipline_id],
-        start_at: resource_params[:start_at],
-        end_at: resource_params[:end_at]
-      }
-    )
 
-    flash.now[:alert] = t('errors.general.report_generation_failed')
-
-    @attendance_record_report_form.school_calendar_year = current_school_year
-
-    set_options_by_user
-    fetch_collections
-    clear_invalid_dates
-    render :form
+    render_form
   end
 
   def period
@@ -101,6 +78,15 @@ class AttendanceRecordReportController < ApplicationController
   end
 
   private
+
+  def render_form
+    @attendance_record_report_form.school_calendar_year = current_school_year
+
+    set_options_by_user
+    fetch_collections
+    clear_invalid_dates
+    render :form
+  end
 
   def fetch_collections
     @number_of_classes = current_school_calendar.number_of_classes

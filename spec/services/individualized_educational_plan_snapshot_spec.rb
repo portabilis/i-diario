@@ -194,14 +194,14 @@ RSpec.describe IndividualizedEducationalPlanSnapshot, type: :service do
       ])
     end
 
-    # O id gravado é o da OPÇÃO, não o da linha de junção. As junções descartáveis abaixo afastam
-    # as duas sequences: com os ids coincidindo por acaso, o exemplo não distinguiria os dois.
+    # O id gravado é o da OPÇÃO, não o da linha de junção. A junção recebe um id diferente do da
+    # opção: as sequences das duas tabelas avançam com os outros exemplos, e com os ids coincidindo
+    # por acaso o exemplo não distinguiria os dois.
     it 'records the option id and not the id of the join row' do
       plan = create(:individualized_educational_plan)
-      shared = create(:iep_option, :communication_profile)
-      create_list(:iep_selected_option, 3, iep_option: shared)
       option = create(:iep_option, :communication_profile, description: 'Verbal')
-      join_row = create(:iep_selected_option, iep: plan, iep_option: option)
+      join_row = create(:iep_selected_option, id: IepSelectedOption.maximum(:id).to_i + option.id + 1, iep: plan,
+                                              iep_option: option)
 
       expect(join_row.id).not_to eq(option.id)
 
