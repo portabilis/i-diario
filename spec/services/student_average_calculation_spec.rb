@@ -162,6 +162,21 @@ RSpec.describe StudentAverageCalculator, type: :service do
         expect(calculate).to eq(7.0)
       end
 
+      # A recuperação sai da consulta com o vínculo com a avaliação, mas o vínculo pode ser apagado
+      # antes da leitura, quando a exclusão acontece no meio de um cálculo longo como o do relatório
+      # de registro de avaliações, que calcula a média de cada aluno da turma.
+      it 'ignores a recovery whose link to the avaliation no longer exists' do
+        avaliation = create_note(9.0)
+        recovery_diary_record_id = create_recovery(avaliation, 5.0).recovery_diary_record_id
+        AvaliationRecoveryDiaryRecord.where(recovery_diary_record_id: recovery_diary_record_id).delete_all
+
+        allow_any_instance_of(StudentNotesQuery)
+          .to receive(:recovery_diary_records)
+          .and_return(RecoveryDiaryRecord.where(id: recovery_diary_record_id))
+
+        expect(calculate).to eq(9.0)
+      end
+
       it 'keeps the greater of the note and the recovery score of the same avaliation' do
         avaliation = create_note(4.0)
         create_recovery(avaliation, 7.0)
@@ -279,6 +294,18 @@ RSpec.describe StudentAverageCalculator, type: :service do
         create_note(1.0, avaliation: exempted)
 
         expect(calculate).to eq(8.5)
+      end
+
+      it 'ignores a recovery whose link to the avaliation no longer exists' do
+        avaliation = create_note(9.0, avaliation: create_avaliation(weight: 10))
+        recovery_diary_record_id = create_recovery(avaliation, 5.0).recovery_diary_record_id
+        AvaliationRecoveryDiaryRecord.where(recovery_diary_record_id: recovery_diary_record_id).delete_all
+
+        allow_any_instance_of(StudentNotesQuery)
+          .to receive(:recovery_diary_records)
+          .and_return(RecoveryDiaryRecord.where(id: recovery_diary_record_id))
+
+        expect(calculate).to eq(9.0)
       end
     end
 

@@ -661,7 +661,7 @@ class ExamRecordReportData
   def exam_header_content(record)
     if recovery_record(record)
       {
-        title: "Rec. #{record.avaliation_recovery_diary_record.avaliation}",
+        title: "Rec. #{record.avaliation_recovery_diary_record&.avaliation}",
         details: [record.recorded_at.strftime('%d/%m')]
       }
     elsif complementary_exam_record(record)

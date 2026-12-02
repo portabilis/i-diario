@@ -1,4 +1,5 @@
 class ComplementaryExamsController < ApplicationController
+  include DateValidation
   include GrouperAreaDisciplines
 
   has_scope :page, default: 1
@@ -133,9 +134,14 @@ class ComplementaryExamsController < ApplicationController
   def fetch_students
     return if params[:classroom_id].blank? || params[:discipline_id].blank? || params[:date].blank?
 
+    date = parse_date(params[:date])
+
+    # Sem data não há como montar a lista. Responde erro para a tela avisar o usuário, em
+    # vez de devolver corpo vazio, que ela interpretaria como turma sem alunos.
+    return render json: { students: [] }, status: :unprocessable_entity if date.blank?
+
     classroom = Classroom.find(params[:classroom_id])
     discipline = Discipline.find(params[:discipline_id])
-    date = params[:date].to_date
     step = StepsFetcher.new(classroom).step_by_date(date)
     with_recovery_note_in_step = ActiveRecord::Type::Boolean.new.cast(params[:with_recovery_note_in_step])
 

@@ -10,12 +10,13 @@ const fs = require('fs');
 const path = require('path');
 const { loadVendorEnvironment } = require('./support/vendor_environment');
 
-const SCRIPT_PATH = path.resolve(
-  __dirname,
-  '../../app/assets/javascripts/views/complementary_exams/form.js'
-);
+const ASSETS_PATH = path.resolve(__dirname, '../../app/assets/javascripts');
+const SCRIPT_PATH = path.join(ASSETS_PATH, 'views/complementary_exams/form.js');
+const DATE_SCRIPT_PATH = path.join(ASSETS_PATH, 'date.js');
 
 const scriptSource = fs.readFileSync(SCRIPT_PATH, 'utf-8');
+// isValidDate é global de date.js, carregado pelo manifesto antes das views
+const dateScriptSource = fs.readFileSync(DATE_SCRIPT_PATH, 'utf-8');
 
 function formHtml() {
   return `
@@ -49,7 +50,8 @@ function stubGlobals() {
   };
   window.Routes = {
     settings_complementary_exams_pt_br_path: () => '/complementary_exams/settings',
-    complementary_exam_setting_pt_br_path: (params) => `/complementary_exam_settings/${params.id}`
+    complementary_exam_setting_pt_br_path: (params) => `/complementary_exam_settings/${params.id}`,
+    fetch_students_complementary_exams_pt_br_path: () => '/complementary_exams/fetch_students'
   };
 }
 
@@ -90,6 +92,7 @@ beforeEach(async () => {
   stubGlobals();
   stubPlugins();
   stubGetJSON();
+  window.eval(dateScriptSource);
   window.eval(scriptSource);
   await flush();
 });
@@ -121,5 +124,29 @@ describe('settings fetch', () => {
     stale.respond(settingsResponse('10'));
 
     expect($('#complementary_exam_complementary_exam_setting_id').val()).toBe('20');
+  });
+});
+
+describe('students fetch', () => {
+  function chooseExamWithoutFetchingSettings() {
+    $('#complementary_exam_discipline_id').val('100');
+    $('#complementary_exam_complementary_exam_setting_id').val('1');
+    window.jQuery.ajax = jest.fn();
+  }
+
+  it('does not fetch the students while the date is the empty input mask', () => {
+    chooseExamWithoutFetchingSettings();
+
+    $('#complementary_exam_recorded_at').val('__/__/____').trigger('change');
+
+    expect(window.jQuery.ajax).not.toHaveBeenCalled();
+  });
+
+  it('fetches the students when the date is filled in', () => {
+    chooseExamWithoutFetchingSettings();
+
+    $('#complementary_exam_recorded_at').val('01/08/2026').trigger('change');
+
+    expect(window.jQuery.ajax).toHaveBeenCalledTimes(1);
   });
 });
