@@ -15,6 +15,7 @@ class ObservationDiaryRecordNote < ApplicationRecord
   has_many :students, through: :note_students
 
   before_destroy :destroy_discarded_note_students
+  before_validation :remove_null_bytes_from_description
 
   default_scope -> { kept }
 
@@ -28,6 +29,13 @@ class ObservationDiaryRecordNote < ApplicationRecord
   end
 
   private
+
+  # O PostgreSQL não grava o caractere nulo em coluna de texto e o adaptador o recusa antes de
+  # enviar a consulta; ele chega invisível em texto colado de outra origem e não tem significado
+  # no conteúdo, mas some da observação que o professor reenviaria
+  def remove_null_bytes_from_description
+    self.description = description.delete("\u0000") if description
+  end
 
   # O default_scope esconde as linhas descartadas e o dependent: :destroy de note_students não as
   # alcança; sem apagá-las a chave estrangeira recusa a exclusão da observação
