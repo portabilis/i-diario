@@ -105,9 +105,9 @@ RSpec.describe ExamRecordReportData, type: :service do
     create(:school_term_recovery_diary_record, recovery_diary_record: recovery_diary_record, step: step)
   end
 
-  def build_data(daily_notes:, info_students:, complementary_exams: [], school_term_recoveries: [],
-                 recovery_lowest_notes: false, lowest_notes: {})
-    described_class.call(
+  def report_data_params(daily_notes:, info_students:, complementary_exams: [], school_term_recoveries: [],
+                         recovery_lowest_notes: false, lowest_notes: {})
+    {
       entity_configuration: entity_configuration,
       teacher: teacher,
       year: year,
@@ -119,7 +119,11 @@ RSpec.describe ExamRecordReportData, type: :service do
       school_term_recoveries: school_term_recoveries,
       recovery_lowest_notes: recovery_lowest_notes,
       lowest_notes: lowest_notes
-    )
+    }
+  end
+
+  def build_data(**options)
+    described_class.call(report_data_params(**options))
   end
 
   describe 'header' do
@@ -399,6 +403,39 @@ RSpec.describe ExamRecordReportData, type: :service do
       rows = build_data(daily_notes: [daily_note], info_students: [enrolled_student, late_student])[:pages].first[:rows]
 
       expect(rows.second[:scores]).to eq(['5,0', StudentSituationMarkers::NOT_ENROLLED])
+    end
+  end
+
+  describe 'avaliation recovery column header' do
+    # O vínculo entre a recuperação e a avaliação é lido na montagem do cabeçalho, depois de a
+    # coluna já ter entrado na lista de colunas.
+    it 'keeps the column without the avaliation description when the link no longer exists' do
+      report_data = described_class.new(report_data_params(daily_notes: [], info_students: []))
+      recovery_diary_record = RecoveryDiaryRecord.new(recorded_at: Date.new(2026, 3, 10))
+
+      exam_header = report_data.send(:exam_header_content, recovery_diary_record)
+
+      expect(exam_header[:title]).to eq('Rec. ')
+      expect(exam_header[:details]).to eq(['10/03'])
+    end
+  end
+
+  describe 'avaliation recovery column score' do
+    # O índice de notas da recuperação é montado depois das colunas, a partir das linhas de
+    # RecoveryDiaryRecordStudent: apagado o vínculo, não sobra linha para a coluna, que sai sem nota
+    # em vez de cair no fallback do diário de avaliação.
+    it 'leaves the recovery column without score when the link no longer exists' do
+      report_data = described_class.new(report_data_params(daily_notes: [], info_students: []))
+      report_data.send(:collect_exams)
+      report_data.send(:build_indexes)
+      allow(report_data).to receive(:student_enrolled_on_date?).and_return(true)
+
+      recovery_diary_record = RecoveryDiaryRecord.new(id: 1, recorded_at: Date.new(2026, 3, 10))
+      daily_note_student = DailyNoteStudent.new(note: 7.0)
+
+      score = report_data.send(:set_student_score, recovery_diary_record, Student.new, daily_note_student, nil)
+
+      expect(score).to be_nil
     end
   end
 
