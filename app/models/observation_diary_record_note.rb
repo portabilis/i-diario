@@ -30,9 +30,9 @@ class ObservationDiaryRecordNote < ApplicationRecord
 
   private
 
-  # O PostgreSQL não grava o caractere nulo em coluna de texto e o adaptador o recusa antes de
-  # enviar a consulta; ele chega invisível em texto colado de outra origem e não tem significado
-  # no conteúdo, mas some da observação que o professor reenviaria
+  # O PostgreSQL não grava o caractere nulo em coluna de texto e o adaptador recusa o valor antes
+  # de enviar a consulta; ele chega invisível em texto colado de outra origem e não tem significado
+  # no conteúdo, então removê-lo preserva o que o professor digitou
   def remove_null_bytes_from_description
     self.description = description.delete("\u0000") if description
   end
