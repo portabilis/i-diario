@@ -4,6 +4,10 @@ require 'rails_helper'
 # Login e recuperação de senha pela conta informada (evita bloquear a escola inteira, que
 # costuma acessar por trás de um único IP); a recuperação de senha tem ainda um limite folgado por IP.
 RSpec.describe 'rack-attack throttling', type: :request do
+  # O contador do throttle é por janela do relógio (epoch / period): sem congelar o tempo, a virada
+  # do minuto no meio das tentativas zera a contagem e o limite não é atingido.
+  around { |example| Timecop.freeze { example.run } }
+
   before do
     @original_store = Rack::Attack.cache.store
     # O cache de teste é :null_store; usa memória para os contadores do throttle valerem.
