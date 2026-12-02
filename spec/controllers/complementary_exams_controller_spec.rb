@@ -187,6 +187,23 @@ RSpec.describe ComplementaryExamsController, type: :controller do
           expect(students.map { |student_row| student_row['inactive_on_date'] }).to eq([true, false])
         end
       end
+
+      # O campo de data é mascarado: sem data escolhida ele vale "__/__/____", que não é vazio e não
+      # converte para data.
+      context 'when the date is still the empty input mask' do
+        it 'responds unprocessable entity with no students' do
+          get :fetch_students, params: {
+            locale: 'pt-BR',
+            classroom_id: classroom.id,
+            discipline_id: discipline.id,
+            date: '__/__/____',
+            format: :json
+          }
+
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(JSON.parse(response.body)['students']).to eq([])
+        end
+      end
     end
 
     context 'when saving' do
