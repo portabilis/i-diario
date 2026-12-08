@@ -9,7 +9,9 @@ run-name: ${{ inputs.motivo && format('Tests avulso - {0}', inputs.motivo) || ''
 #     gh workflow run tests.yml --ref <branch> -f motivo='<por quê>'
 #   Outro workflow pode chamar este por `workflow_call`, passando o commit a testar. Cada execução
 #   ocupa os runners self-hosted que a `main` também usa, por isso a run de pull request é pulada.
-# - repositório público e forks: a suíte roda no `ubuntu-latest` do GitHub, também em pull request.
+# - repositório público e forks: a suíte roda no `ubuntu-24.04` do GitHub, também em pull request.
+#   A imagem é fixada porque o Ruby 2.7 e as extensões nativas das gems antigas (pg_query) não
+#   acompanham o `ubuntu-latest`, que muda de versão do Ubuntu e do GCC com o tempo.
 #
 # O RSpec roda em quatro jobs paralelos, cada um com seu Postgres e seu Redis, ao lado do Jest.
 # O job `result` junta todos na conclusão da run e, fora da run chamada por `workflow_call` e da
@@ -54,8 +56,10 @@ jobs:
     name: RSpec (${{ matrix.group }}/${{ strategy.job-total }})
 
     if: ${{ github.event_name != 'pull_request' || github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis' }}
-    runs-on: ${{ (github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis') && 'ubuntu-latest' || fromJSON('["self-hosted", "linux"]') }}
-    timeout-minutes: 35
+    runs-on: ${{ (github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis') && 'ubuntu-24.04' || fromJSON('["self-hosted", "linux"]') }}
+    # Cada grupo roda cerca de um quarto da suíte, e nos runners compartilhados um grupo sem falha
+    # pode passar de 35 minutos: o limite cobre esse caso sem esconder falha de teste.
+    timeout-minutes: 60
 
     # Um grupo que falha não cancela os outros: a run mostra todas as falhas de uma vez, e
     # "Re-run failed jobs" repete só o grupo que falhou.
@@ -208,7 +212,7 @@ jobs:
     name: JavaScript
 
     if: ${{ github.event_name != 'pull_request' || github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis' }}
-    runs-on: ${{ (github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis') && 'ubuntu-latest' || fromJSON('["self-hosted", "linux"]') }}
+    runs-on: ${{ (github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis') && 'ubuntu-24.04' || fromJSON('["self-hosted", "linux"]') }}
     timeout-minutes: 10
 
     steps:
