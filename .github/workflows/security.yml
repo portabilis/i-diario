@@ -16,7 +16,9 @@ jobs:
   brakeman:
     name: Brakeman (análise estática)
 
-    runs-on: [self-hosted, linux]
+    # Mesma escolha de máquina do tests.yml: runners self-hosted nos repositórios da organização e
+    # a imagem do GitHub no repositório público e em forks, que não têm esses runners.
+    runs-on: ${{ (github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis') && 'ubuntu-24.04' || fromJSON('["self-hosted", "linux"]') }}
     timeout-minutes: 20
 
     steps:
@@ -45,7 +47,7 @@ jobs:
   bundler-audit:
     name: Bundler Audit (dependências)
 
-    runs-on: [self-hosted, linux]
+    runs-on: ${{ (github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis') && 'ubuntu-24.04' || fromJSON('["self-hosted", "linux"]') }}
     timeout-minutes: 20
 
     steps:
