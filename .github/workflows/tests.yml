@@ -114,6 +114,12 @@ jobs:
               target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
             })
 
+      # O upload do brasão e os specs dele processam a imagem com o ImageMagick, pelo MiniMagick.
+      # O runner self-hosted traz o binário; a imagem do GitHub, não.
+      - name: Install ImageMagick
+        if: ${{ runner.environment == 'github-hosted' }}
+        run: sudo apt-get update && sudo apt-get install -y imagemagick
+
       - name: Setup Ruby and install gems
         uses: ruby/setup-ruby@v1
         with:
