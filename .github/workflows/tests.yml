@@ -3,18 +3,23 @@ name: Tests
 # Execução avulsa carrega o motivo no nome; nos demais eventos o GitHub aplica o nome padrão.
 run-name: ${{ inputs.motivo && format('Tests avulso - {0}', inputs.motivo) || '' }}
 
-# A suíte roda no push para `main` e, em qualquer outra branch, só por disparo manual:
-#   gh workflow run tests.yml --ref <branch> -f motivo='<por quê>'
-# A `staging` roda uma vez por dia útil pelo staging-diaria.yml, que chama este workflow por
-# `workflow_call`. Cada execução ocupa os runners self-hosted que a `main` também usa.
+# O mesmo arquivo serve a dois cenários, escolhidos pelo repositório em que a run acontece:
+# - repositório da organização com runners self-hosted (todos, menos o público portabilis/i-diario):
+#   a suíte roda no push para `main` e, em qualquer outra branch, só por disparo manual
+#     gh workflow run tests.yml --ref <branch> -f motivo='<por quê>'
+#   Outro workflow pode chamar este por `workflow_call`, passando o commit a testar. Cada execução
+#   ocupa os runners self-hosted que a `main` também usa, por isso a run de pull request é pulada.
+# - repositório público e forks: a suíte roda no `ubuntu-latest` do GitHub, também em pull request.
 #
 # O RSpec roda em quatro jobs paralelos, cada um com seu Postgres e seu Redis, ao lado do Jest.
-# O job `result` junta todos na conclusão da run e, fora da run chamada por `workflow_call`, no
-# status de commit `rspec`.
+# O job `result` junta todos na conclusão da run e, fora da run chamada por `workflow_call` e da
+# run de pull request, no status de commit `rspec`.
 on:
   push:
     branches:
       - main
+
+  pull_request:
 
   # `motivo` é obrigatório: a execução avulsa disputa os runners com a `main`, e o valor aparece
   # no nome da run na aba Actions.
@@ -48,7 +53,8 @@ jobs:
   rspec:
     name: RSpec (${{ matrix.group }}/${{ strategy.job-total }})
 
-    runs-on: [self-hosted, linux]
+    if: ${{ github.event_name != 'pull_request' || github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis' }}
+    runs-on: ${{ (github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis') && 'ubuntu-latest' || fromJSON('["self-hosted", "linux"]') }}
     timeout-minutes: 35
 
     # Um grupo que falha não cancela os outros: a run mostra todas as falhas de uma vez, e
@@ -91,9 +97,10 @@ jobs:
 
       # O `context` é o mesmo do job `result`: contexto igual atualiza o status, contexto
       # diferente criaria um segundo e deixaria este pendente. Todo grupo publica, porque o
-      # primeiro a sair da fila varia.
+      # primeiro a sair da fila varia. Em pull request não publica: o token de PR vinda de fork
+      # é só de leitura, e a PR já mostra os jobs como checks.
       - name: Publish pending status
-        if: ${{ !inputs.ref }}
+        if: ${{ !inputs.ref && github.event_name != 'pull_request' }}
         uses: actions/github-script@v9
         with:
           script: |
@@ -194,7 +201,8 @@ jobs:
   javascript:
     name: JavaScript
 
-    runs-on: [self-hosted, linux]
+    if: ${{ github.event_name != 'pull_request' || github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis' }}
+    runs-on: ${{ (github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis') && 'ubuntu-latest' || fromJSON('["self-hosted", "linux"]') }}
     timeout-minutes: 10
 
     steps:
@@ -214,13 +222,13 @@ jobs:
       - name: Tests
         run: npm test
 
-  # Fecha o status de commit `rspec` (fora da run chamada por `workflow_call`) e define a conclusão
-  # da run. `always()` faz o job rodar também quando um grupo falha ou a run é cancelada: sem ele o
-  # status pendente nunca seria fechado. `cancelled` (concurrency ou timeout) conta como falha, para
-  # o resultado não dizer que passou o que não terminou.
+  # Fecha o status de commit `rspec` (fora da run chamada por `workflow_call` e da run de pull
+  # request) e define a conclusão da run. `always()` faz o job rodar também quando um grupo falha ou
+  # a run é cancelada: sem ele o status pendente nunca seria fechado. `cancelled` (concurrency ou
+  # timeout) conta como falha, para o resultado não dizer que passou o que não terminou.
   result:
     name: Result
-    if: always()
+    if: ${{ always() && (github.event_name != 'pull_request' || github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis') }}
     needs: [rspec, javascript]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -231,13 +239,14 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           TESTED_REF: ${{ inputs.ref }}
+          PUBLISH_STATUS: ${{ github.event_name != 'pull_request' }}
         with:
           script: |
             const needs = JSON.parse(process.env.NEEDS);
             const failed = Object.entries(needs)
               .filter(([, job]) => job.result !== 'success')
               .map(([name, job]) => `${name}: ${job.result}`);
-            if (!process.env.TESTED_REF) {
+            if (!process.env.TESTED_REF && process.env.PUBLISH_STATUS === 'true') {
               await github.rest.repos.createCommitStatus({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
