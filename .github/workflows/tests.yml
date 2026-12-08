@@ -7,6 +7,7 @@ run-name: ${{ inputs.motivo && format('Tests avulso - {0}', inputs.motivo) || ''
 # - repositório da organização com runners self-hosted (todos, menos o público portabilis/i-diario):
 #   a suíte roda no push para `main` e, em qualquer outra branch, só por disparo manual
 #     gh workflow run tests.yml --ref <branch> -f motivo='<por quê>'
+#   e, com `-f maquina=github-hosted`, na mesma máquina do repositório público.
 #   Outro workflow pode chamar este por `workflow_call`, passando o commit a testar. Cada execução
 #   ocupa os runners self-hosted que a `main` também usa, por isso a run de pull request é pulada.
 # - repositório público e forks: a suíte roda no `ubuntu-24.04` do GitHub, também em pull request.
@@ -30,6 +31,15 @@ on:
       motivo:
         description: 'Por que esta execução avulsa é necessária'
         required: true
+      # Com `github-hosted`, a execução avulsa roda na mesma máquina do GitHub que o repositório
+      # público usa, sem ocupar os runners self-hosted. Fora do `workflow_dispatch` o valor é nulo.
+      maquina:
+        description: 'Máquina da execução avulsa'
+        type: choice
+        default: self-hosted
+        options:
+          - self-hosted
+          - github-hosted
 
   # `ref` é o commit testado. A run chamada fica no contexto do chamador (um `schedule` roda na
   # branch padrão), então `github.sha` não é o commit testado e o status `rspec` não é publicado:
@@ -56,7 +66,7 @@ jobs:
     name: RSpec (${{ matrix.group }}/${{ strategy.job-total }})
 
     if: ${{ github.event_name != 'pull_request' || github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis' }}
-    runs-on: ${{ (github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis') && 'ubuntu-24.04' || fromJSON('["self-hosted", "linux"]') }}
+    runs-on: ${{ (github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis' || inputs.maquina == 'github-hosted') && 'ubuntu-24.04' || fromJSON('["self-hosted", "linux"]') }}
     # Cada grupo roda cerca de um quarto da suíte, e nos runners compartilhados um grupo sem falha
     # pode passar de 35 minutos: o limite cobre esse caso sem esconder falha de teste.
     timeout-minutes: 60
@@ -212,7 +222,7 @@ jobs:
     name: JavaScript
 
     if: ${{ github.event_name != 'pull_request' || github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis' }}
-    runs-on: ${{ (github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis') && 'ubuntu-24.04' || fromJSON('["self-hosted", "linux"]') }}
+    runs-on: ${{ (github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis' || inputs.maquina == 'github-hosted') && 'ubuntu-24.04' || fromJSON('["self-hosted", "linux"]') }}
     timeout-minutes: 10
 
     steps:
