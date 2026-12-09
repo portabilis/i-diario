@@ -1,4 +1,6 @@
 class DescriptiveExamsController < ApplicationController
+  include GrouperAreaDisciplines
+
   before_action :require_current_classroom
   before_action :require_teacher
   before_action :require_allow_to_modify_prev_years, only: :update
@@ -10,13 +12,10 @@ class DescriptiveExamsController < ApplicationController
     )
 
     select_options_by_user
+    fetch_disciplines_by_classroom
     assign_discipline_to_description_exam
     validate_opinion_type
-
-    unless current_user.current_role_is_admin_or_employee?
-      classroom_id = @descriptive_exam.classroom_id
-      @disciplines = @disciplines.by_classroom_id(classroom_id).not_descriptor
-    end
+    return if performed?
 
     authorize @descriptive_exam
   end
@@ -35,10 +34,11 @@ class DescriptiveExamsController < ApplicationController
       redirect_to edit_descriptive_exam_path(@descriptive_exam)
     else
       select_options_by_user(@descriptive_exam.classroom_id)
+      fetch_disciplines_by_classroom
       assign_discipline_to_description_exam
       validate_opinion_type
 
-      render :new
+      render :new unless performed?
     end
   end
 
@@ -59,6 +59,14 @@ class DescriptiveExamsController < ApplicationController
     authorize @descriptive_exam
 
     if @descriptive_exam.save
+      ProductAnalytics.track(
+        'notas_lancadas',
+        tipo: 'descritiva',
+        acao: 'atualizado',
+        turma_id: @descriptive_exam.classroom_id,
+        disciplina_id: @descriptive_exam.discipline_id,
+        etapa: @descriptive_exam.step_number
+      )
       respond_with @descriptive_exam, location: new_descriptive_exam_path
     else
       fetch_students
@@ -66,7 +74,7 @@ class DescriptiveExamsController < ApplicationController
       assign_discipline_to_description_exam
       validate_opinion_type
 
-      render :edit
+      render :edit unless performed?
     end
   end
 
@@ -296,11 +304,18 @@ class DescriptiveExamsController < ApplicationController
     end
   end
 
+  # O formulário lança o parecer na disciplina real da área; a agrupadora só vale nas listagens
+  def fetch_disciplines_by_classroom
+    return if current_user.current_role_is_admin_or_employee?
+
+    @disciplines = @disciplines.by_classroom_id(@descriptive_exam.classroom_id).not_grouper
+  end
+
   def assign_discipline_to_description_exam
     return if @exam_rules.blank?
 
     if [OpinionTypes::BY_YEAR, OpinionTypes::BY_STEP].exclude?(@exam_rules.first.opinion_type)
-      @descriptive_exam.discipline_id = current_user_discipline.id
+      @descriptive_exam.discipline_id ||= current_user_posting_discipline&.id
     end
   end
 
@@ -334,7 +349,7 @@ class DescriptiveExamsController < ApplicationController
     end
 
     if @opinion_types.blank?
-      redirect_with_message(t('descriptive_exams.new.exam_rule_not_allow_descriptive_exam')) && return
+      return redirect_with_message(t('descriptive_exams.new.exam_rule_not_allow_descriptive_exam'))
     end
 
     @opinion_type = params.dig('descriptive_exam', 'opinion_type')

@@ -1,13 +1,17 @@
 class KnowledgeAreaLessonPlansController < ApplicationController
+  include SendsPlutoReport
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
   before_action :require_current_classroom, only: [:index, :new, :edit, :create, :update]
+  before_action :require_current_unity, only: [:index, :show, :new, :edit, :create, :update]
   before_action :require_current_teacher
   before_action :require_allow_to_modify_prev_years, only: [:create, :update, :destroy, :clone]
+  before_action :require_teaching_plan_classroom, only: [:teaching_plan_contents, :teaching_plan_objectives]
 
   def index
-    params[:filter] ||= {}
+    normalize_filter_param
     author_type = PlansAuthors::MY_PLANS if params[:filter].empty?
     author_type ||= (params[:filter] || []).delete(:by_author)
 
@@ -38,13 +42,16 @@ class KnowledgeAreaLessonPlansController < ApplicationController
 
   def print
     @knowledge_area_lesson_plan = KnowledgeAreaLessonPlan.find(params[:id]).localized
-
-    knowledge_area_lesson_plan_pdf = KnowledgeAreaLessonPlanPdf.build(
-      current_entity_configuration,
-      @knowledge_area_lesson_plan,
-      current_teacher
+    @report_data = KnowledgeAreaLessonPlanPdfData.call(
+      entity_configuration: current_entity_configuration,
+      knowledge_area_lesson_plan: @knowledge_area_lesson_plan,
+      teacher: current_teacher
     )
-    send_pdf(t('routes.knowledge_area_lesson_plans'), knowledge_area_lesson_plan_pdf.render)
+
+    return if send_pluto_report(t('routes.knowledge_area_lesson_plans'), layout: false, action: :print_report,
+                                                                         error_context: print_error_context)
+
+    redirect_to knowledge_area_lesson_plans_path, alert: flash.now[:alert]
   end
 
   def new
@@ -89,6 +96,12 @@ class KnowledgeAreaLessonPlansController < ApplicationController
     authorize @knowledge_area_lesson_plan
 
     if @knowledge_area_lesson_plan.save
+      ProductAnalytics.track(
+        'plano_de_aula_salvo',
+        acao: 'criado',
+        tipo: 'area_conhecimento',
+        turma_id: @knowledge_area_lesson_plan.lesson_plan.classroom_id
+      )
       respond_with @knowledge_area_lesson_plan, location: knowledge_area_lesson_plans_path
     else
       fetch_unities
@@ -136,6 +149,12 @@ class KnowledgeAreaLessonPlansController < ApplicationController
     authorize @knowledge_area_lesson_plan
 
     if @knowledge_area_lesson_plan.save
+      ProductAnalytics.track(
+        'plano_de_aula_salvo',
+        acao: 'atualizado',
+        tipo: 'area_conhecimento',
+        turma_id: @knowledge_area_lesson_plan.lesson_plan.classroom_id
+      )
       respond_with @knowledge_area_lesson_plan, location: knowledge_area_lesson_plans_path
     else
       set_options_by_user
@@ -168,18 +187,17 @@ class KnowledgeAreaLessonPlansController < ApplicationController
       clone_params.merge(teacher: current_teacher, entity_id: current_entity.id)
     )
 
-    flash[:success] = t('.messages.copy_succeed') if @form.clone!
-  end
+    return unless @form.clone!
 
-  def valid_params
-    return if params[:classroom_id].blank?
-
-    @classroom = Classroom.find_by(id: params[:classroom_id])
+    flash[:success] = t('.messages.copy_succeed')
+    ProductAnalytics.track(
+      'plano_de_aula_salvo',
+      acao: 'copiado',
+      tipo: 'area_conhecimento'
+    )
   end
 
   def teaching_plan_contents
-    valid_params
-
     @teaching_plan_contents = KnowledgeAreaTeachingPlanContentsFetcher.new(
       current_teacher,
       @classroom,
@@ -192,8 +210,6 @@ class KnowledgeAreaLessonPlansController < ApplicationController
   end
 
   def teaching_plan_objectives
-    valid_params
-
     @teaching_plan_objectives = KnowledgeAreaTeachingPlanObjectivesFetcher.new(
       current_teacher,
       @classroom,
@@ -207,9 +223,28 @@ class KnowledgeAreaLessonPlansController < ApplicationController
 
   private
 
+  def print_error_context
+    {
+      knowledge_area_lesson_plan_id: @knowledge_area_lesson_plan.id,
+      lesson_plan_id: @knowledge_area_lesson_plan.lesson_plan_id,
+      teacher_id: current_teacher&.id
+    }
+  end
+
+  # As duas cópias do plano de ensino leem a unidade e as etapas pela turma; sem turma o fetcher
+  # estoura NoMethodError. A recusa fica aqui porque todo caminho da cópia passa por este filtro.
+  def require_teaching_plan_classroom
+    @classroom = Classroom.find_by(id: params[:classroom_id]) if params[:classroom_id].present?
+    return if @classroom
+
+    render json: { error: t('knowledge_area_lesson_plans.teaching_plan_copy.require_classroom') },
+           status: :unprocessable_entity
+  end
+
   def fetch_linked_by_teacher
     @fetch_linked_by_teacher ||= TeacherClassroomAndDisciplineFetcher.fetch!(
-      current_teacher.id, current_unity, current_school_year)
+      current_teacher.id, current_unity, current_school_year
+    )
     @classrooms = @fetch_linked_by_teacher[:classrooms]
   end
 
@@ -286,13 +321,10 @@ class KnowledgeAreaLessonPlansController < ApplicationController
   end
 
   def clone_params
-    params.require(:knowledge_area_lesson_plan_cloner_form).permit(:knowledge_area_lesson_plan_id,
-                                                                   knowledge_area_lesson_plan_item_cloner_form_attributes: [
-                                                                     :uuid,
-                                                                     :classroom_id,
-                                                                     :start_at,
-                                                                     :end_at
-                                                                   ])
+    params.require(:knowledge_area_lesson_plan_cloner_form).permit(
+      :knowledge_area_lesson_plan_id,
+      knowledge_area_lesson_plan_item_cloner_form_attributes: [:uuid, :classroom_id, :start_at, :end_at]
+    )
   end
 
   def contents
@@ -301,10 +333,10 @@ class KnowledgeAreaLessonPlansController < ApplicationController
     return @contents if @knowledge_area_lesson_plan.lesson_plan.content_ids.blank?
 
     @contents = if @ordered_content_ids.present?
-                  Content.find_and_order_by_id_sequence(@ordered_content_ids)
-                else
-                  @knowledge_area_lesson_plan.lesson_plan.contents_ordered
-                end
+      Content.find_and_order_by_id_sequence(@ordered_content_ids)
+    else
+      @knowledge_area_lesson_plan.lesson_plan.contents_ordered
+    end
 
     @contents = @contents.each { |content| content.is_editable = true }.uniq
   end
@@ -316,10 +348,10 @@ class KnowledgeAreaLessonPlansController < ApplicationController
     return @objectives if @knowledge_area_lesson_plan.lesson_plan.objective_ids.blank?
 
     @objectives = if @ordered_objective_ids.present?
-                    Objective.find_and_order_by_id_sequence(@ordered_objective_ids)
-                  else
-                    @knowledge_area_lesson_plan.lesson_plan.objectives_ordered
-                  end
+      Objective.find_and_order_by_id_sequence(@ordered_objective_ids)
+    else
+      @knowledge_area_lesson_plan.lesson_plan.objectives_ordered
+    end
 
     @objectives = @objectives.each { |objective| objective.is_editable = true }.uniq
   end
@@ -337,10 +369,10 @@ class KnowledgeAreaLessonPlansController < ApplicationController
     knowledge_areas = KnowledgeArea.by_teacher(current_teacher).ordered
 
     knowledge_areas = if current_user.current_role_is_admin_or_employee?
-                        knowledge_areas.by_classroom_id(current_user_classroom.id)
-                      else
-                        knowledge_areas.by_classroom_id(@classrooms.map(&:id))
-                      end
+      knowledge_areas.by_classroom_id(current_user_classroom.id)
+    else
+      knowledge_areas.by_classroom_id(@classrooms.map(&:id))
+    end
     knowledge_areas
   end
 
@@ -349,11 +381,12 @@ class KnowledgeAreaLessonPlansController < ApplicationController
                                     .by_classroom_id(@classrooms.map(&:id))
                                     .ordered
 
-    @knowledge_area_lesson_plans = apply_scopes(KnowledgeAreaLessonPlan
-      .includes(:knowledge_areas, lesson_plan: [:classroom, :lesson_plan_attachments, :teacher])
-      .by_classroom_id(@classrooms.map(&:id))
-      .order_by_classrooms
-      .ordered
+    @knowledge_area_lesson_plans = apply_scopes(
+      KnowledgeAreaLessonPlan
+        .includes(:knowledge_areas, lesson_plan: [:classroom, :lesson_plan_attachments, :teacher])
+        .by_classroom_id(@classrooms.map(&:id))
+        .order_by_classrooms
+        .ordered
     ).select(
       KnowledgeAreaLessonPlan.arel_table[Arel.sql('*')],
       LessonPlan.arel_table[:start_at],

@@ -1,4 +1,5 @@
 require 'rails_helper'
+require_relative 'support/teacher_profile_on_grouper'
 
 RSpec.describe DescriptiveExamsController, type: :controller do
   let(:entity) { Entity.find_by(domain: 'test.host') }
@@ -99,6 +100,43 @@ RSpec.describe DescriptiveExamsController, type: :controller do
       it "redirects to root path with an alert message" do
         expect(response).to redirect_to(root_path)
       end
+    end
+  end
+
+  describe 'GET #new when the classroom exam rule does not allow descriptive exam' do
+    let(:teacher_user) { create(:user, :with_user_role_teacher) }
+    let(:exam_rule_no_descriptive) { create(:exam_rule, opinion_type: OpinionTypes::DONT_USE) }
+    let(:classroom_no_descriptive) do
+      create(
+        :classroom,
+        unity: unity,
+        exam_rule: exam_rule_no_descriptive
+      )
+    end
+    let!(:classrooms_grade_no_descriptive) do
+      create(:classrooms_grade, classroom: classroom_no_descriptive, exam_rule: exam_rule_no_descriptive)
+    end
+
+    before do
+      sign_in(teacher_user)
+      allow(controller).to receive(:current_user_classroom).and_return(classroom_no_descriptive)
+      allow(controller).to receive(:current_unity).and_return(unity)
+      allow(controller).to receive(:current_school_year).and_return(classroom_no_descriptive.year)
+    end
+
+    it 'redirects to root with the exam rule alert when authorization is denied' do
+      allow(controller).to receive(:authorize).and_raise(Pundit::NotAuthorizedError)
+
+      expect { get :new, params: { locale: 'pt-BR' } }.not_to raise_error
+
+      expect(response).to redirect_to(root_path)
+      expect(flash[:alert]).to eq(I18n.t('descriptive_exams.new.exam_rule_not_allow_descriptive_exam'))
+    end
+
+    it 'does not authorize after redirecting' do
+      get :new, params: { locale: 'pt-BR' }
+
+      expect(controller).not_to have_received(:authorize)
     end
   end
 
@@ -213,6 +251,45 @@ RSpec.describe DescriptiveExamsController, type: :controller do
       end
     end
 
+    context 'when the classroom exam rule does not allow descriptive exam' do
+      let(:teacher_user) { create(:user, :with_user_role_teacher) }
+      let(:exam_rule_no_descriptive) { create(:exam_rule, opinion_type: OpinionTypes::DONT_USE) }
+      let(:classroom_no_descriptive) do
+        create(
+          :classroom,
+          unity: unity,
+          exam_rule: exam_rule_no_descriptive
+        )
+      end
+      let!(:classrooms_grade_no_descriptive) do
+        create(:classrooms_grade, classroom: classroom_no_descriptive, exam_rule: exam_rule_no_descriptive)
+      end
+      let(:params_without_step) do
+        {
+          locale: 'pt-BR',
+          descriptive_exam: {
+            classroom_id: classroom_no_descriptive.id,
+            opinion_type: OpinionTypes::BY_STEP,
+            step_id: ''
+          }
+        }
+      end
+
+      before do
+        sign_in(teacher_user)
+        allow(controller).to receive(:current_user_classroom).and_return(classroom_no_descriptive)
+        allow(controller).to receive(:current_unity).and_return(unity)
+        allow(controller).to receive(:current_school_year).and_return(classroom_no_descriptive.year)
+      end
+
+      it 'redirects to root without rendering the new template' do
+        expect { post :create, params: params_without_step }.not_to raise_error
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('descriptive_exams.new.exam_rule_not_allow_descriptive_exam'))
+      end
+    end
+
     context "with invalid params" do
       let(:invalid_params) do
         {
@@ -268,12 +345,74 @@ RSpec.describe DescriptiveExamsController, type: :controller do
         put :update, params: { id: descriptive_exam.id, descriptive_exam: { recorded_at: Date.current }, locale: 'pt-BR' }
         expect(response).to redirect_to(new_descriptive_exam_path)
       end
+
+      it 'tracks the saved descriptive exam' do
+        allow(ProductAnalytics).to receive(:track)
+
+        put :update, params: { id: descriptive_exam.id, descriptive_exam: { recorded_at: Date.current }, locale: 'pt-BR' }
+
+        expect(ProductAnalytics).to have_received(:track).with(
+          'notas_lancadas',
+          tipo: 'descritiva', acao: 'atualizado', turma_id: classroom.id, disciplina_id: discipline.id,
+          etapa: descriptive_exam.reload.step_number
+        )
+      end
     end
 
     context "with invalid params" do
       it "re-renders the edit template" do
         put :update, params: { id: descriptive_exam.id, descriptive_exam: { discipline_id: nil }, locale: 'pt-BR' }
         expect(response).to render_template(:edit)
+      end
+
+      it 'does not track the descriptive exam that was not saved' do
+        allow(ProductAnalytics).to receive(:track)
+
+        put :update, params: { id: descriptive_exam.id, descriptive_exam: { discipline_id: nil }, locale: 'pt-BR' }
+
+        expect(ProductAnalytics).not_to have_received(:track).with('notas_lancadas', any_args)
+      end
+    end
+
+    context 'when the classroom exam rule does not allow descriptive exam' do
+      let(:teacher_user) { create(:user, :with_user_role_teacher) }
+      let(:exam_rule_no_descriptive) { create(:exam_rule, opinion_type: OpinionTypes::DONT_USE) }
+      let(:classroom_no_descriptive) do
+        create(
+          :classroom,
+          unity: unity,
+          exam_rule: exam_rule_no_descriptive
+        )
+      end
+      let!(:classrooms_grade_no_descriptive) do
+        create(:classrooms_grade, classroom: classroom_no_descriptive, exam_rule: exam_rule_no_descriptive)
+      end
+      let!(:descriptive_exam_no_descriptive) do
+        create(
+          :descriptive_exam,
+          :with_teacher_discipline_classroom,
+          discipline_id: discipline.id,
+          classroom: classroom_no_descriptive
+        )
+      end
+      let(:invalid_params) do
+        {
+          id: descriptive_exam_no_descriptive.id,
+          descriptive_exam: { discipline_id: nil },
+          locale: 'pt-BR'
+        }
+      end
+
+      before do
+        sign_in(teacher_user)
+        allow(controller).to receive(:current_user_classroom).and_return(classroom_no_descriptive)
+      end
+
+      it 'redirects to root without rendering the edit template' do
+        expect { put :update, params: invalid_params }.not_to raise_error
+
+        expect(response).to redirect_to(root_path)
+        expect(flash[:alert]).to eq(I18n.t('descriptive_exams.new.exam_rule_not_allow_descriptive_exam'))
       end
     end
   end
@@ -354,4 +493,29 @@ RSpec.describe DescriptiveExamsController, type: :controller do
     end
   end
 
+  # Numa área do conhecimento que agrupa descritores, o professor tem o perfil na agrupadora e só
+  # lança o parecer na disciplina real da área: a agrupadora some do formulário e não vem escolhida.
+  describe 'when the teacher profile is on the grouper of a knowledge area that groups descriptors' do
+    include_context 'teacher profile on a knowledge area grouper'
+
+    let(:exam_rule) { create(:exam_rule, opinion_type: OpinionTypes::BY_STEP_AND_DISCIPLINE) }
+    let(:grouped_classroom) do
+      create(:classroom, :score_type_numeric_and_concept, :with_classroom_semester_steps, exam_rule: exam_rule)
+    end
+
+    describe '#new' do
+      it 'lists the real disciplines of the area and not the grouper' do
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(assigns(:disciplines)).to include(real_discipline)
+        expect(assigns(:disciplines)).not_to include(grouper_discipline)
+      end
+
+      it 'leaves the discipline of the new descriptive exam empty' do
+        get :new, params: { locale: 'pt-BR' }
+
+        expect(assigns(:descriptive_exam).discipline_id).to be_nil
+      end
+    end
+  end
 end

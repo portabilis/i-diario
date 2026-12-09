@@ -52,7 +52,7 @@ test.describe('Login', () => {
       await signIn(page);
       await expect(page.locator('#left-panel')).toBeVisible({ timeout: 15000 });
 
-      await expect(page.locator('#left-panel a[href="/user_students"]')).toBeVisible();
+      await expect(page.locator('#left-panel a[href="/calendarios-letivo"]')).toBeVisible();
       // "Sair" fica num dropdown fechado do cabeçalho — presente no DOM, não visível
       await expect(page.locator('#header a[href="/usuarios/sair"]')).toHaveCount(1);
     });
@@ -60,7 +60,7 @@ test.describe('Login', () => {
 
   test.describe('CT-04: rota interna exige autenticação', () => {
     test('redireciona para o login ao acessar rota interna sem sessão', async ({ page }) => {
-      await page.goto('/ocorrencias-disciplinares');
+      await page.goto('/calendarios-letivo');
 
       await expect(page).toHaveURL(/\/usuarios\/logar/);
       await expect(credentials(page)).toBeVisible();

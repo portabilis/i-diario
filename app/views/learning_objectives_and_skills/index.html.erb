@@ -1,7 +1,12 @@
+<% content_for :js do %>
+  <%= javascript_include_tag 'views/learning_objectives_and_skills/bncc_step_fields' %>
+  <%= javascript_include_tag 'views/learning_objectives_and_skills/index' %>
+<% end %>
+
 <div class="widget-body no-padding">
   <div class="table-responsive">
-  <%= simple_form_for :filter, {url: learning_objectives_and_skills_path, method: :get,
-                                html: {class: 'filterable_search_form'}} do |f| %>
+  <%= simple_form_for @filter, as: :filter, url: learning_objectives_and_skills_path, method: :get,
+                                html: {class: 'filterable_search_form'} do |f| %>
     <table class="table table-bordered table-only-inner-bordered table-striped table-condensed table-hover"
            id="resources">
       <thead>
@@ -16,6 +21,16 @@
               <%= f.input :by_grade, as: :select2, label: false, placeholder: "Filtrar série",
                 elements: @grades.to_json %>
             </th>
+          <th scope="col">
+            <div class="discipline-filter">
+              <%= f.input :by_discipline, as: :select2, label: false, placeholder: "Filtrar componente curricular",
+                elements: BnccDisciplines.to_select.to_json %>
+            </div>
+            <div class="field-of-experience-filter">
+              <%= f.input :by_field_of_experience, as: :select2, label: false, placeholder: "Filtrar campo de experiência",
+                elements: BnccExperienceFields.to_select.to_json %>
+            </div>
+          </th>
           <th scope="col" class="actions text-center">
             <% if policy(LearningObjectivesAndSkill).import? %>
               <%= link_to t('.import_html'), import_learning_objectives_and_skills_path, class: "btn btn-info" %>
@@ -27,6 +42,10 @@
           <th scope="col"><%= LearningObjectivesAndSkill.human_attribute_name :description %></th>
           <th scope="col"><%= LearningObjectivesAndSkill.human_attribute_name :step %></th>
           <th scope="col"><%= LearningObjectivesAndSkill.human_attribute_name :grades %></th>
+          <th scope="col">
+            <%= LearningObjectivesAndSkill.human_attribute_name :discipline %> /
+            <%= LearningObjectivesAndSkill.human_attribute_name :field_of_experience %>
+          </th>
           <th scope="col" class="actions" style="width: 160px;">
             <% if policy(LearningObjectivesAndSkill).new? %>
                 <%= link_to t('.new_html'), new_learning_objectives_and_skill_path, class: "btn btn-primary" %>
@@ -37,7 +56,7 @@
 
       <%= render 'resources' %>
       <tfoot id="paginator" class="remote">
-        <td colspan="5">
+        <td colspan="6">
           <div id="page_entries_info" class="pull-left hidden-xs">
             <%= page_entries_info @learning_objectives_and_skills %>
           </div>

@@ -117,6 +117,21 @@ RSpec.describe IndividualizedEducationalPlans::VersionsController, type: :contro
       expect(ReportGenerator).to have_received(:call).with(a_string_including('Aluno Congelado'))
     end
 
+    it 'tracks the version pdf as an emitted report of the plan' do
+      plan = accessible_plan
+      version = create(:iep_version, iep: plan, active: true, content: {})
+      allow(ReportGenerator).to receive(:call).and_return(double(body: '%PDF-fake'))
+      allow(ProductAnalytics).to receive(:track)
+
+      get :show, params: {
+        locale: 'pt-BR', individualized_educational_plan_id: plan.id, id: version.id, format: :pdf
+      }
+
+      expect(ProductAnalytics).to have_received(:track).with(
+        'relatorio_emitido', relatorio: 'planos-educacionais-individualizados', tela: 'versions'
+      )
+    end
+
     it 'redirects with an alert when the pdf service fails' do
       plan = accessible_plan
       version = create(:iep_version, iep: plan, active: true, content: {})

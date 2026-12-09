@@ -4,7 +4,7 @@ require 'rails_helper'
 
 RSpec.describe DailyNotesController, 'unique constraint handling' do
   let(:controller) { DailyNotesController.new }
-  let(:daily_note) { instance_double(DailyNote, id: 1) }
+  let(:daily_note) { instance_double(DailyNote, id: 1, classroom_id: 2, discipline_id: 3) }
   let(:flash) { ActionDispatch::Flash::FlashHash.new }
 
   before do
@@ -12,6 +12,8 @@ RSpec.describe DailyNotesController, 'unique constraint handling' do
       ActionController::Parameters.new(id: 1, daily_note: { students_attributes: {} })
     )
     allow(controller).to receive(:authorize)
+    # O double da nota não responde por classroom_id: o alcance da turma tem request próprio
+    allow(controller).to receive(:authorize_classroom_reach)
     allow(controller).to receive(:destroy_students_not_found)
     allow(controller).to receive(:check_duplicate_enrolled_students)
     allow(controller).to receive(:reload_students_list)

@@ -64,4 +64,48 @@ RSpec.describe ObservationDiaryRecord do
       expect(observation_diary_record.errors[:date]).to include('já está em uso')
     end
   end
+
+  describe '#destroy' do
+    it 'destroys the discarded note students of a kept note' do
+      note = subject.notes.first
+      create(:observation_diary_record_note_student, observation_diary_record_note: note)
+      discarded_note_student = create(:observation_diary_record_note_student, observation_diary_record_note: note)
+      discarded_note_student.discard
+
+      expect(subject.destroy).to be_truthy
+
+      expect(ObservationDiaryRecord.with_discarded.exists?(subject.id)).to be false
+      expect(
+        ObservationDiaryRecordNoteStudent.with_discarded.where(observation_diary_record_note_id: note.id)
+      ).to be_empty
+    end
+
+    it 'destroys the notes discarded with their students' do
+      note = subject.notes.last
+      note_student = create(:observation_diary_record_note_student, observation_diary_record_note: note)
+      note_student.discard
+      note.discard
+
+      expect(subject.destroy).to be_truthy
+
+      expect(ObservationDiaryRecord.with_discarded.exists?(subject.id)).to be false
+      expect(
+        ObservationDiaryRecordNote.with_discarded.where(observation_diary_record_id: subject.id)
+      ).to be_empty
+    end
+
+    it 'keeps the discarded children when the date does not allow the destruction' do
+      note = subject.notes.last
+      note_student = create(:observation_diary_record_note_student, observation_diary_record_note: note)
+      note_student.discard
+      note.discard
+      allow(subject).to receive(:valid_for_destruction?).and_return(false)
+
+      expect(subject.destroy).to be false
+
+      expect(ObservationDiaryRecord.with_discarded.exists?(subject.id)).to be true
+      expect(ObservationDiaryRecordNote.with_discarded.exists?(note.id)).to be true
+      expect(ObservationDiaryRecordNoteStudent.with_discarded.exists?(note_student.id)).to be true
+    end
+  end
 end

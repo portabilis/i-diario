@@ -32,10 +32,10 @@
         <div class="col col-sm-4 hidden" data-descriptive-exam-discipline-container>
           <% if current_user.current_role_is_admin_or_employee? %>
             <%= f.input :discipline_id, as: :select2_discipline, user: current_user,
-                  classroom_id: @descriptive_exam.classroom_id %>
+                  classroom_id: @descriptive_exam.classroom_id, without_grouper: true %>
           <% else %>
-            <%= f.input :discipline_id, as: :select2, elements: @disciplines, user: current_user,
-                        classroom_id: @descriptive_exam.classroom_id %>
+            <%= f.input :discipline_id, as: :select2, elements: DisciplineDecorator.data_for_select2(@disciplines),
+                        user: current_user, classroom_id: @descriptive_exam.classroom_id %>
           <% end %>
         </div>
         <div class="col col-sm-4 hidden" data-descriptive-exam-step-container>

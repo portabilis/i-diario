@@ -1,3 +1,8 @@
+# Id da opção em branco que os select2 recebem por padrão. Escolher essa opção equivale a não filtrar:
+# o filtro genérico das listagens (ApplicationController.apply_filter_scopes), o Filterable e o
+# LessonsBoardsFilterResolver descartam este valor. Os pontos do back que inserem a opção usam esta
+# constante; os handlers JS do select2 (select2.js, select2_remote.js) e as views JS que montam a
+# lista de opções repetem o mesmo literal.
 class Select2Input < SimpleForm::Inputs::StringInput
   EMPTY_ELEMENT_ID = 'empty'.freeze
 

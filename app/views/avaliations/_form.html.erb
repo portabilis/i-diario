@@ -13,6 +13,13 @@
     </div>
   <% end %>
 
+  <% if @avaliation.saved_description_over_limit_warning? %>
+    <div class="alert alert-warning fade in">
+      <i class="fa-fw fa fa-warning"></i>
+      <%= t('.description_over_limit_warning', count: Avaliation::DESCRIPTION_MAX_LENGTH) %>
+    </div>
+  <% end %>
+
   <fieldset>
       <div class="row">
         <div class="col col-sm-4">
@@ -42,10 +49,12 @@
       <div class="col col-sm-4">
         <% if current_user.current_role_is_admin_or_employee? %>
           <%= f.association :discipline, as: :select2_discipline, user: current_user, record: f.object,
-                            classroom_id: @avaliation.classroom_id %>
+                            classroom_id: @avaliation.classroom_id, without_grouper: true %>
         <% else %>
-          <%= f.association :discipline, as: :select2, elements: @disciplines, user: current_user, record: f.object,
-                             classroom_id: @avaliation.classroom_id, readonly: action_name.eql?('edit')%>
+          <%= f.association :discipline, as: :select2,
+                            elements: DisciplineDecorator.data_for_select2(@disciplines, f.object.discipline),
+                            user: current_user, record: f.object,
+                            classroom_id: @avaliation.classroom_id, readonly: action_name.eql?('edit')%>
         <% end %>
       </div>
     </div>
@@ -56,7 +65,13 @@
       </div>
 
       <div class="col col-sm-4">
-        <%= f.input :description, required: true %>
+        <%= f.input :description, required: true,
+                    hint: t('.description_hint', count: Avaliation::DESCRIPTION_MAX_LENGTH),
+                    input_html: { data: {
+                      character_limit: Avaliation::DESCRIPTION_MAX_LENGTH,
+                      character_limit_allow_saved_value: @avaliation.persisted? &&
+                        !@avaliation.description_length_enforced?
+                    } } %>
       </div>
 
       <div class="col col-sm-4">

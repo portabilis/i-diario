@@ -1,5 +1,6 @@
 class DisciplineTeachingPlansController < ApplicationController
   include GroupedDisciplines
+  include SendsPlutoReport
 
   has_scope :page, default: 1
   has_scope :per, default: 10
@@ -9,10 +10,11 @@ class DisciplineTeachingPlansController < ApplicationController
   before_action :require_allow_to_modify_prev_years, only: [:create, :update, :destroy]
   before_action :yearly_term_type_id, only: [:show, :edit, :new]
   before_action :require_current_classroom, only: [:index, :new, :create, :edit, :update]
+  before_action :require_current_unity, only: [:index, :show, :new, :create, :edit, :update]
   before_action :require_allows_copy_experience_fields_in_lesson_plans, only: [:new, :edit]
 
   def index
-    params[:filter] ||= {}
+    normalize_filter_param
     author_type = PlansAuthors::MY_PLANS if params[:filter].blank?
     author_type ||= (params[:filter] || []).delete(:by_author)
 
@@ -39,13 +41,7 @@ class DisciplineTeachingPlansController < ApplicationController
     set_options_by_user
 
     respond_with @discipline_teaching_plans do |format|
-      format.pdf do
-        discipline_teaching_plan_pdf = DisciplineTeachingPlanPdf.build(
-          current_entity_configuration,
-          @discipline_teaching_plan
-        )
-        send_pdf(t("routes.discipline_teaching_plans"), discipline_teaching_plan_pdf.render)
-      end
+      format.pdf { send_teaching_plan_pdf }
     end
   end
 
@@ -84,6 +80,12 @@ class DisciplineTeachingPlansController < ApplicationController
     authorize @discipline_teaching_plan
 
     if @discipline_teaching_plan.save
+      ProductAnalytics.track(
+        'plano_de_ensino_salvo',
+        acao: 'criado',
+        tipo: 'disciplina',
+        ano: @discipline_teaching_plan.teaching_plan.year
+      )
       respond_with @discipline_teaching_plan, location: discipline_teaching_plans_path
     else
       yearly_term_type_id
@@ -116,15 +118,21 @@ class DisciplineTeachingPlansController < ApplicationController
       resource_params[:teaching_plan_attributes][:methodology], tags: ['b', 'br', 'i', 'u', 'p']
     )
     @discipline_teaching_plan.teaching_plan.evaluation = ActionController::Base.helpers.sanitize(
-      resource_params[:teaching_plan_attributes][:evaluation], tags: ['b',  'br', 'i', 'u', 'p' ]
+      resource_params[:teaching_plan_attributes][:evaluation], tags: ['b',  'br', 'i', 'u', 'p']
     )
     @discipline_teaching_plan.teaching_plan.references = ActionController::Base.helpers.sanitize(
-      resource_params[:teaching_plan_attributes][:references], tags: ['b',  'br', 'i', 'u', 'p' ]
+      resource_params[:teaching_plan_attributes][:references], tags: ['b',  'br', 'i', 'u', 'p']
     )
 
     authorize @discipline_teaching_plan
 
     if @discipline_teaching_plan.save
+      ProductAnalytics.track(
+        'plano_de_ensino_salvo',
+        acao: 'atualizado',
+        tipo: 'disciplina',
+        ano: @discipline_teaching_plan.teaching_plan.year
+      )
       respond_with @discipline_teaching_plan, location: discipline_teaching_plans_path
     else
       yearly_term_type_id
@@ -200,10 +208,39 @@ class DisciplineTeachingPlansController < ApplicationController
 
     flash[:success] = t('discipline_teaching_plans.do_copy.copying')
 
+    # A cópia roda no worker enfileirado acima: o evento marca o pedido, e a cópia pode falhar depois
+    ProductAnalytics.track(
+      'plano_de_ensino_salvo',
+      acao: 'copiado',
+      tipo: 'disciplina',
+      ano: form[:year].presence&.to_i
+    )
+
     redirect_to :discipline_teaching_plans
   end
 
   private
+
+  # A impressão é pedida como .pdf, mas o relatório é montado a partir da view HTML.
+  def send_teaching_plan_pdf
+    self.formats = [:html]
+    @report_data = DisciplineTeachingPlanPdfData.call(
+      entity_configuration: current_entity_configuration,
+      discipline_teaching_plan: @discipline_teaching_plan
+    )
+
+    return if send_pluto_report(t('routes.discipline_teaching_plans'), layout: false, action: :print_report,
+                                                                       error_context: print_error_context)
+
+    redirect_to discipline_teaching_plans_path, alert: flash.now[:alert]
+  end
+
+  def print_error_context
+    {
+      discipline_teaching_plan_id: @discipline_teaching_plan.id,
+      teaching_plan_id: @discipline_teaching_plan.teaching_plan_id
+    }
+  end
 
   def filter_by_grade_discipline(plans)
     plans.by_grade(@grades.map(&:id)).by_discipline(@disciplines.map(&:id))
@@ -291,10 +328,10 @@ class DisciplineTeachingPlansController < ApplicationController
     return @contents if @discipline_teaching_plan.teaching_plan.content_ids.blank?
 
     @contents = if @ordered_content_ids.present?
-                  Content.find_and_order_by_id_sequence(@ordered_content_ids)
-                else
-                  @discipline_teaching_plan.teaching_plan.contents_ordered
-                end
+      Content.find_and_order_by_id_sequence(@ordered_content_ids)
+    else
+      @discipline_teaching_plan.teaching_plan.contents_ordered
+    end
 
     @contents = @contents.each { |content| content.is_editable = true }.uniq
   end
@@ -306,10 +343,10 @@ class DisciplineTeachingPlansController < ApplicationController
     return @objectives if @discipline_teaching_plan.teaching_plan.objective_ids.blank?
 
     @objectives = if @ordered_objective_ids.present?
-                    Objective.find_and_order_by_id_sequence(@ordered_objective_ids)
-                  else
-                    @discipline_teaching_plan.teaching_plan.objectives_ordered
-                  end
+      Objective.find_and_order_by_id_sequence(@ordered_objective_ids)
+    else
+      @discipline_teaching_plan.teaching_plan.objectives_ordered
+    end
 
     @objectives = @objectives.each { |objective| objective.is_editable = true }.uniq
   end
@@ -332,7 +369,8 @@ class DisciplineTeachingPlansController < ApplicationController
   end
 
   def require_allows_copy_experience_fields_in_lesson_plans
-    @allows_copy_experience_fields_in_lesson_plans ||= GeneralConfiguration.current.allows_copy_experience_fields_in_lesson_plans
+    @allows_copy_experience_fields_in_lesson_plans ||=
+      GeneralConfiguration.current.allows_copy_experience_fields_in_lesson_plans
   end
 
   def current_grade
@@ -361,8 +399,7 @@ class DisciplineTeachingPlansController < ApplicationController
 
     apply_scopes(DisciplineTeachingPlan
       .includes(:discipline, teaching_plan:
-        [:unity, :grade, :teaching_plan_attachments, :teacher, :school_term_type, :school_term_type_step]
-      )
+        [:unity, :grade, :teaching_plan_attachments, :teacher, :school_term_type, :school_term_type_step])
       .by_discipline(disciplines)
       .by_unity(current_unity)
       .by_year(current_school_year)

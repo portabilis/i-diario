@@ -1,4 +1,6 @@
 class ConceptualExamsInBatchsController < ApplicationController
+  include ClassroomReach
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -7,11 +9,15 @@ class ConceptualExamsInBatchsController < ApplicationController
   before_action :adjusted_period
   before_action :require_allow_to_modify_prev_years, only: %i[create update destroy_multiple]
   before_action :require_specific_teacher
+  before_action :authorize_classroom_change, only: %i[create create_or_update_multiple destroy_multiple]
   before_action :set_classroom_and_step, only: %i[create create_or_update_multiple]
+  before_action :require_valid_recorded_at, only: :create
 
   def index
-    step_id = (params[:filter] || []).delete(:by_step)
-    status = (params[:filter] || []).delete(:by_status)
+    normalize_filter_param
+
+    step_id = params[:filter].delete(:by_step)
+    status = params[:filter].delete(:by_status)
 
     @conceptual_exams = ConceptualExam.joins(:classroom)
                                       .by_unity(current_unity)
@@ -52,17 +58,12 @@ class ConceptualExamsInBatchsController < ApplicationController
 
     return if performed?
 
-    @conceptual_exam = ConceptualExam.new(
-      unity_id: current_unity.id,
-      classroom_id: current_user_classroom.id,
-      recorded_at: Date.current
-    ).localized
-
+    @conceptual_exam = build_conceptual_exam
     authorize @conceptual_exam
   end
 
   def create
-    date_on_step = @steps_fetcher.step_belongs_to_date?(@step.id, resource_params[:recorded_at])
+    date_on_step = @classroom_steps_fetcher.step_belongs_to_date?(@step.id, resource_params[:recorded_at])
     is_school_day = @step.try(:school_calendar)
                          .school_day?(
                            resource_params[:recorded_at].to_date,
@@ -71,11 +72,7 @@ class ConceptualExamsInBatchsController < ApplicationController
                            resource_params[:discipline_id]
                          )
 
-    unless date_on_step && is_school_day
-      flash[:error] = I18n.t('errors.messages.not_school_term_day')
-
-      return redirect_to new_conceptual_exams_in_batch_path
-    end
+    return render_form_with_error(I18n.t('errors.messages.not_school_term_day')) unless date_on_step && is_school_day
 
     @recorded_at = resource_params[:recorded_at]
     @conceptual_exams = []
@@ -119,6 +116,8 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def create_or_update_multiple
+    authorize_current_discipline(values_discipline_ids)
+
     conceptual_exams_creator = ConceptualExamsInBatchs::CreateOrUpdateMultiple.new(
       resource_params,
       current_teacher,
@@ -128,6 +127,12 @@ class ConceptualExamsInBatchsController < ApplicationController
 
     if conceptual_exams_creator.call!
       flash[:success] = t('conceptual_exams_in_batchs.messages.create_success')
+      ProductAnalytics.track(
+        'notas_lancadas',
+        tipo: 'conceitual_em_lote',
+        turma_id: @classroom.id,
+        etapa: @step&.step_number
+      )
 
       redirect_to conceptual_exams_in_batchs_path
     else
@@ -138,9 +143,15 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def destroy_multiple
+    authorize_current_discipline([params.require(:conceptual_exam)[:discipline_id]])
+
     conceptual_exams_destroyer = ConceptualExamsInBatchs::DestroyMultiple.new(params)
 
-    if conceptual_exams_destroyer.call!
+    destroyed = conceptual_exams_destroyer.call!
+
+    if destroyed && conceptual_exams_destroyer.nothing_destroyed?
+      flash[:warning] = t('conceptual_exams_in_batchs.messages.destroy_nothing')
+    elsif destroyed
       flash[:success] = t('conceptual_exams_in_batchs.messages.destroy_success')
     else
       flash[:error] = t('conceptual_exams_in_batchs.messages.destroy_error')
@@ -160,7 +171,7 @@ class ConceptualExamsInBatchsController < ApplicationController
   def steps_to_select2(classroom_id)
     steps_to_select2 = []
     classroom = Classroom.find(classroom_id)
-    steps = steps_fetcher(classroom).steps
+    steps = classroom_steps_fetcher(classroom).steps
 
     steps.each do |step|
       steps_to_select2 << OpenStruct.new(
@@ -226,14 +237,24 @@ class ConceptualExamsInBatchsController < ApplicationController
     @student_enrollments.find { |item| item[:student_id] == student_id }
   end
 
-  def steps_fetcher(classroom)
-    @steps_fetcher ||= StepsFetcher.new(classroom)
+  # Nome próprio porque o ApplicationController#steps_fetcher, sem argumento e memoizado em
+  # @steps_fetcher, é chamado pela checagem de anos letivos encerrados
+  def classroom_steps_fetcher(classroom)
+    StepsFetcher.new(classroom)
   end
 
   def student_enrollments(start_at, end_at, classroom)
-    step_student_enrollments = "#{start_at}_#{end_at}_student_enrollments_#{classroom}"
+    cache_key = [
+      'conceptual_exams_in_batch_student_enrollments',
+      current_entity.id,
+      classroom.id,
+      current_user_discipline&.id,
+      @period,
+      start_at,
+      end_at
+    ]
 
-    Rails.cache.fetch(step_student_enrollments, expires_in: 10.minutes) do
+    Rails.cache.fetch(cache_key, expires_in: 10.minutes) do
       StudentEnrollmentsList.new(
         classroom: classroom,
         discipline: current_user_discipline,
@@ -265,12 +286,17 @@ class ConceptualExamsInBatchsController < ApplicationController
   helper_method :old_values
 
   def steps_current_classroom
-    steps_fetcher(current_user_classroom).steps
+    classroom_steps_fetcher(@classroom || current_user_classroom).steps
   end
   helper_method :steps_current_classroom
 
+  # O lote grava a disciplina do perfil: só entram as turmas em que o professor a leciona.
+  # Os dois escopos fazem o mesmo joins, que o Rails junta: professor e disciplina valem para o
+  # mesmo vínculo, não para vínculos diferentes da mesma turma
   def classrooms_by_current_profile
-    Classroom.by_unity_and_teacher(current_unity, current_teacher_id).by_year(current_school_year)
+    Classroom.by_unity_and_teacher(current_unity, current_teacher_id)
+             .by_teacher_discipline(current_user_discipline&.id)
+             .by_year(current_school_year)
   end
   helper_method :classrooms_by_current_profile
 
@@ -294,8 +320,8 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def conceptual_exams_status(conceptual_exams)
-    steps = steps_fetcher(current_user_classroom).steps
-    cache_key = "#{steps.size}-steps-#{current_user_classroom.id}-#{current_teacher.id}"
+    steps = classroom_steps_fetcher(current_user_classroom).steps
+    cache_key = base_service.status_cache_key(current_user_classroom, current_teacher.id, steps.size)
 
     Rails.cache.fetch(cache_key, expires_in: 30.minutes) do
       status = {}
@@ -343,7 +369,10 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def require_specific_teacher
-    return unless current_teacher_discipline_classroom.allow_absence_by_discipline.zero?
+    # Administrador pode ter a turma no perfil sem vínculo de professor com ela, e o vínculo
+    # sincronizado aceita NULL em allow_absence_by_discipline: os dois casos contam como 0
+    allow_absence_by_discipline = current_teacher_discipline_classroom.try(:allow_absence_by_discipline)
+    return unless allow_absence_by_discipline.to_i.zero?
 
     flash[:alert] = t('errors.general.require_specific_teacher')
 
@@ -351,7 +380,7 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def current_teacher_discipline_classroom
-    cache_key = "#{current_user_classroom.id}_#{current_teacher.id}"
+    cache_key = "teacher_discipline_classroom_#{current_entity.id}_#{current_user_classroom.id}_#{current_teacher.id}"
 
     Rails.cache.fetch(cache_key, expires_in: 30.minutes) do
       TeacherDisciplineClassroom.by_classroom(current_user_classroom)
@@ -365,8 +394,91 @@ class ConceptualExamsInBatchsController < ApplicationController
   end
 
   def set_classroom_and_step
-    @classroom = Classroom.find(resource_params[:classroom_id])
-    @steps_fetcher = steps_fetcher(@classroom)
-    @step = @steps_fetcher.step_by_id(resource_params[:step_id])
+    @classroom = Classroom.find_by(id: resource_params[:classroom_id])
+
+    return render_form_with_error(t('conceptual_exams_in_batchs.messages.classroom_not_found')) if @classroom.blank?
+
+    @classroom_steps_fetcher = classroom_steps_fetcher(@classroom)
+    @step = @classroom_steps_fetcher.step_by_id(resource_params[:step_id])
+
+    # step_by_id devolve nil quando a turma está sem calendário escolar ou quando o id
+    # enviado não pertence às etapas do calendário da turma
+    return if @step.present?
+
+    render_form_with_error(t('conceptual_exams_in_batchs.messages.step_not_found'))
+  end
+
+  # A data chega de um campo de texto livre: vazia ou impossível, ela vira nil no cast e
+  # levanta Date::Error na busca da etapa por data e no SchoolDayChecker
+  def require_valid_recorded_at
+    return if parsed_recorded_at.present?
+
+    render_form_with_error(I18n.t('errors.messages.not_school_term_day'))
+  end
+
+  def parsed_recorded_at
+    resource_params[:recorded_at].to_s.to_date
+  rescue ArgumentError
+    nil
+  end
+
+  # A turma do perfil é o valor inicial da tela nova; depois de um envio recusado, o
+  # formulário volta com a turma, a etapa e a data que vieram nos parâmetros
+  def build_conceptual_exam(classroom_id: current_user_classroom.id, recorded_at: Date.current, step_id: nil)
+    ConceptualExam.new(
+      unity_id: current_unity.id,
+      classroom_id: classroom_id,
+      recorded_at: recorded_at,
+      step_id: step_id
+    ).localized
+  end
+
+  def render_form_with_error(message)
+    flash.now[:error] = message
+    @conceptual_exam = build_conceptual_exam(
+      classroom_id: @classroom&.id,
+      recorded_at: resource_params[:recorded_at],
+      step_id: resource_params[:step_id]
+    )
+
+    render :new
+  end
+
+  # A feature autoriza a tela e o alcance autoriza a turma que chega no pedido. A turma é a
+  # escalar permitida: uma lista no valor cru passaria no exists? com uma turma alcançável e
+  # chegaria inteira ao where da exclusão
+  def authorize_classroom_change
+    authorize ConceptualExam, :update?
+    authorize_classroom_reach(resource_params[:classroom_id])
+    authorize_profile_discipline_in_classroom(resource_params[:classroom_id])
+  end
+
+  # Para o professor, alcançar a turma não basta: o vínculo com ela precisa ser na disciplina do
+  # perfil, que é a que o lote grava. Administrador e servidor ficam no alcance do ClassroomReach
+  def authorize_profile_discipline_in_classroom(classroom_id)
+    return unless current_user.teacher?
+
+    teacher_relation = TeacherRelationFetcher.new(
+      teacher_id: current_teacher_id,
+      classroom: classroom_id,
+      discipline_id: current_user_discipline&.id
+    )
+    return if teacher_relation.exists_classroom_and_discipline_in_relation?
+
+    raise Pundit::NotAuthorizedError
+  end
+
+  # O lote só monta conceitos da disciplina do perfil: outra disciplina no pedido não veio da tela
+  def authorize_current_discipline(discipline_ids)
+    return if discipline_ids.all? { |discipline_id| discipline_id.to_i == current_user_discipline&.id }
+
+    raise Pundit::NotAuthorizedError
+  end
+
+  def values_discipline_ids
+    values_attributes = resource_params[:conceptual_exam_values_attributes]
+    return [] if values_attributes.blank?
+
+    values_attributes.to_h.values.map { |value_attributes| value_attributes[:discipline_id] }
   end
 end

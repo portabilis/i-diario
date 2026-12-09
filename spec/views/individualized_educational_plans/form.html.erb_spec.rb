@@ -35,7 +35,7 @@ RSpec.describe 'individualized_educational_plans/_form', type: :view do
     plan = create(:individualized_educational_plan)
     review = create(:iep_review_date, iep: plan)
     create(:iep_curricular_planning, iep: plan, iep_review_date: review, long_term_goal: 'Meta')
-    create(:iep_periodic_evaluation, iep: plan, iep_review_date: review, acquired_skills: 'Habilidades')
+    create(:iep_periodic_evaluation, iep: plan, iep_review_date: review, period_report: 'Parecer')
     assign_form_options(plan.reload)
 
     expect { render partial: 'individualized_educational_plans/form' }.not_to raise_error
@@ -269,6 +269,122 @@ RSpec.describe 'individualized_educational_plans/_form', type: :view do
 
       # A flag congelada como indisponível → o aviso é renderizado sem display:none pelo servidor.
       expect(rendered).not_to match(/iep-guardians-warning"[^>]*display: none/)
+    end
+  end
+
+  describe 'skills of sections 4 and 5' do
+    let(:plan) { create(:individualized_educational_plan) }
+    let(:review) { create(:iep_review_date, iep: plan) }
+    let(:planning) do
+      create(:iep_curricular_planning, iep: plan, iep_review_date: review, stage_objectives: 'Objetivos')
+    end
+
+    before do
+      create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Planejada', position: 1)
+    end
+
+    it 'renders the planned skills list in section 4 with the add field, pencil and trash' do
+      assign_form_options(plan.reload)
+
+      render partial: 'individualized_educational_plans/form'
+
+      section4 = Nokogiri::HTML.fragment(rendered).at_css('#pei-step-4')
+      item = section4.at_css('.iep-skill-list li.iep-skill-item')
+      expect(item.at_css('.iep-skill-text').text).to eq('Planejada')
+      expect(item.at_css("input[name$='[iep_planned_skills_attributes][0][description]']")['value']).to eq('Planejada')
+      expect(item.at_css('.iep-skill-edit')).to be_present
+      expect(item.at_css('.remove_fields')).to be_present
+      expect(section4.at_css('.iep-skill-add')['name']).to be_nil
+      expect(section4.at_css('.iep-skill-template .iep-skill-add-line')).to be_present
+    end
+
+    it 'renders the mirrored section 5 line with the skills table, the status radios and the planning reference' do
+      IndividualizedEducationalPlanEvaluationMirror.apply(plan.reload)
+      assign_form_options(plan)
+
+      render partial: 'individualized_educational_plans/form'
+
+      section5 = Nokogiri::HTML.fragment(rendered).at_css('#pei-step-5')
+      panel = section5.at_css('.iep-component-panel')
+      expect(panel.at_css('legend .remove_fields')).to be_nil
+      row = panel.at_css('tr.iep-skill-item')
+      expect(row.at_css('.iep-skill-text').text).to eq('Planejada')
+      expect(row.css("input[name$='[status]']").map { |field| [field['type'], field['value']] })
+        .to eq([['hidden', '']] + IepSkillStatuses.list.map { |status| ['radio', status] })
+      expect(row.at_css('.iep-skill-badge-pending')).to be_present
+      # Habilidade ainda planejada: a lixeira dispensa (hidden) em vez de apagar (cocoon).
+      expect(row.at_css('.iep-skill-dismiss')).to be_present
+      expect(row.at_css("input.iep-skill-dismissed[name$='[dismissed]']")['value']).to eq('0')
+      expect(row.at_css('.remove_fields')).to be_nil
+      reference = panel.at_css('.iep-planning-reference')
+      expect(reference.text).to include('Objetivos')
+      expect(reference.at_css('textarea')).to be_nil
+      # Um recolhível por campo, fechado por padrão, com a seta para a direita; só o campo preenchido sai.
+      expect(reference.css('.iep-planning-field-toggle').map { |toggle| toggle.text.strip })
+        .to eq(['Objetivos da etapa'])
+      expect(reference.at_css('.iep-planning-field-toggle .fa')['class']).to include('fa-caret-right')
+      expect(reference.at_css('.iep-planning-field-body')['class'].split).not_to include('in')
+      # Chave negativa da linha espelhada: o sinal vira letra, senão o id colide com o da linha de id 1.
+      expect(reference.at_css('.iep-planning-field-toggle')['data-target']).to eq('#iep-planning-reference-n1-stage-objectives')
+      expect(reference.at_css('#iep-planning-reference-n1-stage-objectives').text).to include('Objetivos')
+    end
+
+    # Para o professor, a linha espelhada de outro componente sai sem nenhum input de habilidade:
+    # um hidden ou um rádio habilitado mudaria a assinatura da linha, o rascunho enviaria a linha
+    # nova alheia e o escopo do professor responderia 403.
+    it 'renders the mirrored line of another teacher component without any skill input' do
+      other_teacher_scope = instance_double(IndividualizedEducationalPlanTeacherComponentPermission,
+                                            owns_line?: false)
+      IndividualizedEducationalPlanEvaluationMirror.apply(plan.reload)
+      assign_form_options(plan)
+      assign(:editable_component_scope, other_teacher_scope)
+
+      render partial: 'individualized_educational_plans/form'
+
+      panel = Nokogiri::HTML.fragment(rendered).at_css('#pei-step-5 .iep-component-panel')
+      expect(panel.css('.iep-skill-list input, .iep-skill-list .remove_fields')).to be_empty
+      expect(panel.css('.iep-skill-add-line')).to be_empty
+      expect(panel.at_css('tr.iep-skill-item .iep-skill-text').text).to eq('Planejada')
+      expect(panel.css('textarea').map { |field| field['readonly'] }).to all(be_present)
+    end
+
+    # A associação vem na ordem do banco e, na seção 5, a linha espelhada chega depois das gravadas:
+    # as duas seções ordenam as linhas (e as pills) pelo nome do componente, como o PDF.
+    it 'orders the component lines of sections 4 and 5 alphabetically, mirrored lines included' do
+      sciences = create(:discipline, description: 'Ciências')
+      arts = create(:discipline, description: 'Artes')
+      create(:iep_curricular_planning, iep: plan, iep_review_date: review, discipline: sciences, long_term_goal: 'Meta')
+      planning.update!(discipline: arts)
+      create(:iep_periodic_evaluation, iep: plan, iep_review_date: review, discipline: sciences, period_report: 'Parecer')
+      IndividualizedEducationalPlanEvaluationMirror.apply(plan.reload)
+      assign_form_options(plan)
+
+      render partial: 'individualized_educational_plans/form'
+
+      document = Nokogiri::HTML.fragment(rendered)
+      %w[pei-step-4 pei-step-5].each do |step|
+        pills = document.css("##{step} .iep-component-pills a").map { |pill| pill.text.strip }
+        titles = document.css("##{step} .iep-component-panel .iep-component-title").map { |title| title.text.strip }
+        expect(pills).to eq(%w[Artes Ciências])
+        expect(titles).to eq(%w[Artes Ciências])
+      end
+    end
+
+    it 'renders the skills read only, without inputs, in the view only mode' do
+      evaluation = create(:iep_periodic_evaluation, iep: plan, iep_review_date: review, discipline: planning.discipline)
+      create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation, description: 'Avaliada',
+                                    status: IepSkillStatuses::NOT_ACQUIRED)
+      assign_form_options(plan.reload)
+
+      render partial: 'individualized_educational_plans/form', locals: { view_only: true }
+
+      document = Nokogiri::HTML.fragment(rendered)
+      expect(document.css('#pei-step-4 .iep-skill-list input, #pei-step-5 .iep-skill-list input')).to be_empty
+      expect(document.css('#pei-step-4 .iep-skill-list .remove_fields')).to be_empty
+      expect(document.css('#pei-step-5 .iep-skill-list .remove_fields')).to be_empty
+      row = document.at_css('#pei-step-5 tr.iep-skill-item')
+      expect(row.at_css('.iep-skill-text').text).to eq('Avaliada')
+      expect(row.css('td')[3].at_css('.fa-check')).to be_present
     end
   end
 end

@@ -133,7 +133,7 @@ docker-compose exec puma bundle exec rake -T
 - `/app/assets/` - Frontend assets (JS, CSS, images)
 
 ### Key Technologies
-- **Ruby 2.6.6** with **Rails 5.0.7.2**
+- **Ruby 2.7.8** with **Rails 5.0.7.2**
 - **PostgreSQL 16** with structure.sql (not schema.rb)
 - **Sidekiq** for background processing
 - **Redis 7** for caching and job queues
@@ -143,16 +143,16 @@ docker-compose exec puma bundle exec rake -T
 - **jQuery** and **Backbone.js** (legacy frontend)
 - **Docker Compose** for development environment
 
-### Restrições da stack (Ruby 2.6.6 / Rails 5.0.7.2)
+### Restrições da stack (Ruby 2.7.8 / Rails 5.0.7.2)
 
 A stack é antiga: sintaxe e API modernas de Ruby/Rails **não rodam aqui**. Antes de usar um recurso recente, conferir a versão em que ele entrou.
 
-**Ruby 2.6 não tem:**
-- `filter_map`, `tally`, parâmetros numerados (`_1`, `_2`), pattern matching (`case/in`), argument forwarding (`...`) — todos Ruby 2.7
+**Ruby 2.7 não tem:**
 - Endless method (`def valor = 42`) — Ruby 3.0
 - Shorthand de hash (`{ classroom:, teacher: }`) — Ruby 3.1
 - `Data.define` — Ruby 3.2
-- Disponíveis e válidos: `&.`, `then`/`yield_self`, `Array#difference`/`#union`, `Hash#transform_keys`
+- Pattern matching (`case/in`) existe no 2.7, mas é experimental e emite aviso: não usar
+- Disponíveis e válidos: `&.`, `then`/`yield_self`, `Array#difference`/`#union`, `Hash#transform_keys`, `filter_map`, `tally`, parâmetros numerados (`_1`, `_2`), argument forwarding (`...`)
 
 **Rails 5.0 não tem:**
 - `insert_all` / `upsert_all` / `pick` — Rails 6.0
@@ -161,7 +161,7 @@ A stack é antiga: sintaxe e API modernas de Ruby/Rails **não rodam aqui**. Ant
 - **Autoloader clássico, não Zeitwerk:** o nome do arquivo precisa casar com a constante, e `require` de código de `app/` quebra o reload — usar só o autoload
 - Migration nova nasce com `ActiveRecord::Migration[5.0]`
 
-**Rubocop** (`.rubocop.yml`): `TargetRubyVersion: 2.6`, aspas simples (`Style/StringLiterals`), linha de até 120 caracteres, `Metrics/BlockLength` máx. 25. Escrever já nesse estilo evita uma rodada de correção do linter.
+**Rubocop** (`.rubocop.yml`): `TargetRubyVersion: 2.7`, aspas simples (`Style/StringLiterals`), linha de até 120 caracteres, `Metrics/BlockLength` máx. 25. Escrever já nesse estilo evita uma rodada de correção do linter.
 
 ### Important Patterns
 1. Service objects in `/app/services/` handle complex business operations
@@ -178,7 +178,7 @@ A stack é antiga: sintaxe e API modernas de Ruby/Rails **não rodam aqui**. Ant
 - A ordem de sincronização é dirigida por dependências declaradas em `config/synchronization_configs.yml` — entidade nova entra lá com as dependências corretas, não como chamada solta no worker
 - Tabela gravada por synchronizer pertence ao i-Educar: edição manual nela é sobrescrita no próximo sync. Synchronizer que passa a gravar uma tabela editável pela tela precisa dizer no PR o que passa a ser sobrescrito
 - Worker de sincronização tem retry automático (`sidekiq_options retry: 3`) — a operação precisa ser idempotente, senão o retry duplica registro
-- O worker é único por argumentos (`unique: :until_and_while_executing`, `on_conflict: { server: :reject }`): uma segunda sincronização enfileirada para a mesma entidade enquanto outra roda é **rejeitada em silêncio**, sem erro e sem registro. "Disparei e não rodou" costuma ser isso, não falha do sync
+- O worker é único por argumentos (`lock: :until_and_while_executing`, `on_conflict: { client: :log, server: :log }`; a trava é ligada em `config/initializers/sidekiq_unique_jobs.rb`, e a v7 da gem ignora `unique:` sem erro): um job com os mesmos argumentos de outro que espera na fila, ou que já está executando, é descartado com uma linha de log, sem dead set e sem notificação de falha. Não usar a estratégia `reject` no servidor: no Sidekiq 6.5 a gem empilha o job sem `notify_failure: false`, o death handler dela apaga o digest do job rejeitado, e esse digest é a trava `:RUN` do job que está executando. "Disparei e não rodou" costuma ser isso, não falha do sync. A trava expira 7 dias depois do enfileiramento (somado ao tempo até o horário do job agendado), pelo `lock_ttl` do mesmo initializer: o job `until_and_while_executing` que espera mais que isso volta ao fim da fila pelo `SidekiqUniqueJobsLocklessJobRequeuer`, e o `until_executing` roda sem a trava de fila
 - Validação que falha durante o sync pula o registro e segue: a tela fica sem o dado e nada estoura. Não confiar em ausência de erro como prova de que sincronizou
 
 ### Permissões (Features, Roles e Pundit) (High)
@@ -280,7 +280,7 @@ Regras explícitas que os agentes de code review devem aplicar. Mudanças que vi
 - Estilo próprio do relatório vai em `content_for :head`, que o layout injeta depois do CSS base
 - O pluto não encolhe a página para caber; elemento mais largo que a área útil (190mm) vaza para fora do papel — os layouts legados declaram `width: 210mm`, que é a folha inteira
 - O pluto não converte JPEG CMYK: o brasão chega a ele como PNG sRGB pela versão `pdf` do `EntityLogoUploader`, mas brasão gravado antes dessa versão existir sai com os bytes originais até passar pelo `rake entity_logo:optimize`
-- O gzip do corpo é automático no `ReportGenerator` acima de 1 MB — é o que evita 413/502 em relatório grande; header e corpo comprimido são obrigatórios juntos (um sem o outro devolve 400)
+- O `ReportGenerator` envia o corpo sempre em JSON comprimido com gzip: o HTML de relatório encolhe cerca de dez vezes, o que encurta o envio e mantém corpo grande abaixo do limite que devolve 413/502; header e corpo comprimido são obrigatórios juntos (um sem o outro devolve 400)
 - Migração de layout deve ser validada com PDF gerado de dados reais, não só com o HTML — e conferindo a **segunda** página, não só a primeira: cabeçalho, folgas e quebra se comportam diferente a partir dela
 
 ### Database Notes

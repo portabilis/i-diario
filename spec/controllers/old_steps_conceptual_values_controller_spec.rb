@@ -181,7 +181,7 @@ RSpec.describe OldStepsConceptualValuesController, type: :controller do
         request_old_steps
 
         expect(response).to redirect_to(root_path)
-        expect(flash[:error]).to eq(I18n.t('pundit.default'))
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
       end
     end
 
@@ -195,7 +195,7 @@ RSpec.describe OldStepsConceptualValuesController, type: :controller do
         request_old_steps
 
         expect(response).to redirect_to(root_path)
-        expect(flash[:error]).to eq(I18n.t('pundit.default'))
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
       end
     end
 
@@ -209,7 +209,7 @@ RSpec.describe OldStepsConceptualValuesController, type: :controller do
         request_old_steps
 
         expect(response).to redirect_to(root_path)
-        expect(flash[:error]).to eq(I18n.t('pundit.default'))
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
       end
     end
 
@@ -223,7 +223,7 @@ RSpec.describe OldStepsConceptualValuesController, type: :controller do
         request_old_steps
 
         expect(response).to redirect_to(root_path)
-        expect(flash[:error]).to eq(I18n.t('pundit.default'))
+        expect(flash[:error]).to eq(I18n.t('pundit.classroom_reach.teacher_without_link'))
       end
     end
 

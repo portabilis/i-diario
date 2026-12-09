@@ -79,16 +79,38 @@ module Api
 
         user = User.find_by_teacher_id(teacher_id)
 
+        created = @content_record.new_record?
+        saved = false
+
         Audited.audit_class.as_user(user) do
           if content_ids.present?
             @content_record.content_ids = content_ids
-            @content_record.save
+            saved = @content_record.save
           elsif @content_record.persisted?
             @content_record.destroy
           end
         end
 
+        track_content_record(user, created) if saved
+
         true
+      end
+
+      private
+
+      # Sem usuário do professor o evento não sai (ProductAnalytics.track ignora usuário vazio). A escola
+      # e o ano são os da turma: o perfil atual do usuário é o último escolhido na web.
+      def track_content_record(user, created)
+        ProductAnalytics.track(
+          'registro_de_conteudo_salvo',
+          user: user,
+          classroom: @content_record.classroom,
+          acao: created ? 'criado' : 'atualizado',
+          tipo: params[:discipline_id] ? 'disciplina' : 'area_conhecimento',
+          turma_id: @content_record.classroom_id,
+          disciplina_id: params[:discipline_id].presence&.to_i,
+          data_aula: @content_record.record_date
+        )
       end
     end
   end

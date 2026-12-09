@@ -1,4 +1,6 @@
 class KnowledgeAreaTeachingPlansController < ApplicationController
+  include SendsPlutoReport
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -7,9 +9,10 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
   before_action :require_allow_to_modify_prev_years, only: [:create, :update, :destroy]
   before_action :yearly_term_type_id, only: [:show, :edit, :new]
   before_action :require_current_classroom, only: [:index, :new, :create, :edit, :update]
+  before_action :require_current_unity, only: [:index, :show, :new, :create, :edit, :update]
 
   def index
-    params[:filter] ||= {}
+    normalize_filter_param
     author_type = PlansAuthors::MY_PLANS if params[:filter].empty?
     author_type ||= (params[:filter] || []).delete(:by_author)
 
@@ -39,13 +42,7 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
     @knowledge_areas = @knowledge_area_teaching_plan.knowledge_areas
 
     respond_with @knowledge_area_teaching_plan do |format|
-      format.pdf do
-        knowledge_area_teaching_plan_pdf = KnowledgeAreaTeachingPlanPdf.build(
-          current_entity_configuration,
-          @knowledge_area_teaching_plan
-        )
-        send_pdf(t('routes.knowledge_area_teaching_plans'), knowledge_area_teaching_plan_pdf.render)
-      end
+      format.pdf { send_teaching_plan_pdf }
     end
   end
 
@@ -74,15 +71,21 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
       resource_params[:teaching_plan_attributes][:methodology], tags: ['b', 'br', 'i', 'u', 'p']
     )
     @knowledge_area_teaching_plan.teaching_plan.evaluation = ActionController::Base.helpers.sanitize(
-      resource_params[:teaching_plan_attributes][:evaluation], tags: ['b', 'br', 'i', 'u', 'p' ]
+      resource_params[:teaching_plan_attributes][:evaluation], tags: ['b', 'br', 'i', 'u', 'p']
     )
     @knowledge_area_teaching_plan.teaching_plan.references = ActionController::Base.helpers.sanitize(
-      resource_params[:teaching_plan_attributes][:references], tags: ['b', 'br', 'i', 'u', 'p' ]
+      resource_params[:teaching_plan_attributes][:references], tags: ['b', 'br', 'i', 'u', 'p']
     )
 
     authorize @knowledge_area_teaching_plan
 
     if @knowledge_area_teaching_plan.save
+      ProductAnalytics.track(
+        'plano_de_ensino_salvo',
+        acao: 'criado',
+        tipo: 'area_conhecimento',
+        ano: @knowledge_area_teaching_plan.teaching_plan.year
+      )
       respond_with @knowledge_area_teaching_plan, location: knowledge_area_teaching_plans_path
     else
       yearly_term_type_id
@@ -117,15 +120,21 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
       resource_params[:teaching_plan_attributes][:methodology], tags: ['b', 'br', 'i', 'u', 'p']
     )
     @knowledge_area_teaching_plan.teaching_plan.evaluation = ActionController::Base.helpers.sanitize(
-      resource_params[:teaching_plan_attributes][:evaluation], tags: ['b', 'br', 'i', 'u', 'p' ]
+      resource_params[:teaching_plan_attributes][:evaluation], tags: ['b', 'br', 'i', 'u', 'p']
     )
     @knowledge_area_teaching_plan.teaching_plan.references = ActionController::Base.helpers.sanitize(
-      resource_params[:teaching_plan_attributes][:references], tags: ['b', 'br', 'i', 'u', 'p' ]
+      resource_params[:teaching_plan_attributes][:references], tags: ['b', 'br', 'i', 'u', 'p']
     )
 
     authorize @knowledge_area_teaching_plan
 
     if @knowledge_area_teaching_plan.save
+      ProductAnalytics.track(
+        'plano_de_ensino_salvo',
+        acao: 'atualizado',
+        tipo: 'area_conhecimento',
+        ano: @knowledge_area_teaching_plan.teaching_plan.year
+      )
       respond_with @knowledge_area_teaching_plan, location: knowledge_area_teaching_plans_path
     else
       yearly_term_type_id
@@ -153,7 +162,6 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
 
     respond_with @knowledge_area_teaching_plan
   end
-
 
   def copy
     unless current_user.can_change?(:copy_knowledge_area_teaching_plan)
@@ -204,10 +212,39 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
 
     flash[:success] = t('knowledge_area_teaching_plans.do_copy.copying')
 
+    # A cópia roda no worker enfileirado acima: o evento marca o pedido, e a cópia pode falhar depois
+    ProductAnalytics.track(
+      'plano_de_ensino_salvo',
+      acao: 'copiado',
+      tipo: 'area_conhecimento',
+      ano: form[:year].presence&.to_i
+    )
+
     redirect_to :knowledge_area_teaching_plans
   end
 
   private
+
+  # A impressão é pedida como .pdf, mas o relatório é montado a partir da view HTML.
+  def send_teaching_plan_pdf
+    self.formats = [:html]
+    @report_data = KnowledgeAreaTeachingPlanPdfData.call(
+      entity_configuration: current_entity_configuration,
+      knowledge_area_teaching_plan: @knowledge_area_teaching_plan
+    )
+
+    return if send_pluto_report(t('routes.knowledge_area_teaching_plans'), layout: false, action: :print_report,
+                                                                           error_context: print_error_context)
+
+    redirect_to knowledge_area_teaching_plans_path, alert: flash.now[:alert]
+  end
+
+  def print_error_context
+    {
+      knowledge_area_teaching_plan_id: @knowledge_area_teaching_plan.id,
+      teaching_plan_id: @knowledge_area_teaching_plan.teaching_plan_id
+    }
+  end
 
   def content_ids
     param_content_ids = params[:knowledge_area_teaching_plan][:teaching_plan_attributes][:content_ids] || []
@@ -285,10 +322,10 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
     return @contents if @knowledge_area_teaching_plan.teaching_plan.content_ids.blank?
 
     @contents = if @ordered_content_ids.present?
-                  Content.find_and_order_by_id_sequence(@ordered_content_ids)
-                else
-                  @knowledge_area_teaching_plan.teaching_plan.contents_ordered
-                end
+      Content.find_and_order_by_id_sequence(@ordered_content_ids)
+    else
+      @knowledge_area_teaching_plan.teaching_plan.contents_ordered
+    end
 
     @contents = @contents.each { |content| content.is_editable = true }.uniq
   end
@@ -300,10 +337,10 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
     return @objectives if @knowledge_area_teaching_plan.teaching_plan.objective_ids.blank?
 
     @objectives = if @ordered_objective_ids.present?
-                    Objective.find_and_order_by_id_sequence(@ordered_objective_ids)
-                  else
-                    @knowledge_area_teaching_plan.teaching_plan.objectives_ordered
-                  end
+      Objective.find_and_order_by_id_sequence(@ordered_objective_ids)
+    else
+      @knowledge_area_teaching_plan.teaching_plan.objectives_ordered
+    end
 
     @objectives = @objectives.each { |objective| objective.is_editable = true }.uniq
   end
@@ -345,8 +382,7 @@ class KnowledgeAreaTeachingPlansController < ApplicationController
       .by_year(current_school_year)
       .by_grade(@grades.map(&:id))
       .order_by_grades
-      .order('teaching_plans.school_term_type_step_id')
-    )
+      .order('teaching_plans.school_term_type_step_id'))
   end
 
   def set_filters

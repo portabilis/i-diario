@@ -55,14 +55,13 @@ RSpec.describe IeducarApiExamPosting, :type => :model do
 
   describe "#mark_as_completed!" do
     it "should mark synchronization as completed" do
-      message = double
+      subject = create(:ieducar_api_exam_posting, status: ApiSynchronizationStatus::STARTED)
 
-      expect(subject).to receive(:update_columns).with(
-        status: ApiSynchronizationStatus::COMPLETED,
-        message: message
-      )
+      subject.mark_as_completed! 'Envio concluído'
 
-      subject.mark_as_completed! message
+      subject.reload
+      expect(subject.status).to eq ApiSynchronizationStatus::COMPLETED
+      expect(subject.message).to eq 'Envio concluído'
     end
   end
 end

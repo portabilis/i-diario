@@ -142,10 +142,93 @@ RSpec.describe ObservationRecordReportQuery, type: :query do
       expect(subject.observation_diary_records).to include(observation_diary_record_one)
       expect(subject.observation_diary_records).not_to include(observation_diary_record_two)
     end
+
+    context 'when the discipline belongs to a knowledge area that groups descriptors' do
+      let(:knowledge_area) { create(:knowledge_area, group_descriptors: true) }
+      let(:grouper) do
+        create(:discipline, grouper: true, knowledge_area: knowledge_area, api_code: "grouper:#{knowledge_area.id}")
+      end
+      let(:descriptor) { create(:discipline, descriptor: true, knowledge_area: knowledge_area) }
+      let(:other_area_discipline) { create(:discipline) }
+
+      let!(:grouper_record) { create_area_observation_diary_record(grouper) }
+      let!(:descriptor_record) { create_area_observation_diary_record(descriptor) }
+      let!(:other_area_record) { create_area_observation_diary_record(other_area_discipline) }
+
+      it 'includes the records of the grouper and of the descriptors of the area' do
+        query = ObservationRecordReportQuery.new(
+          classroom_one.unity.id,
+          teacher.id,
+          classroom_one.id,
+          grouper.id,
+          start_at,
+          end_at,
+          current_user.id
+        )
+
+        expect(query.observation_diary_records).to contain_exactly(grouper_record, descriptor_record)
+      end
+    end
+
+    context 'when the teacher asks for all disciplines of a grouped knowledge area' do
+      let(:knowledge_area) { create(:knowledge_area, group_descriptors: true) }
+      let(:grouper) do
+        create(:discipline, grouper: true, knowledge_area: knowledge_area, api_code: "grouper:#{knowledge_area.id}")
+      end
+      let(:descriptor) { create(:discipline, descriptor: true, knowledge_area: knowledge_area) }
+      let(:other_teacher) { create(:teacher) }
+
+      # O professor só tem vínculo com a descritora; o lançamento da agrupadora é de outro professor
+      let!(:grouper_record) do
+        create(
+          :observation_diary_record,
+          :with_teacher_discipline_classroom,
+          :with_notes,
+          teacher: other_teacher,
+          classroom: classroom_one,
+          discipline: grouper
+        )
+      end
+      let!(:descriptor_record) do
+        create(
+          :observation_diary_record,
+          :with_teacher_discipline_classroom,
+          :with_notes,
+          teacher: teacher,
+          classroom: classroom_one,
+          discipline: descriptor
+        )
+      end
+
+      it 'includes the records of the other disciplines of the area' do
+        query = ObservationRecordReportQuery.new(
+          classroom_one.unity.id,
+          nil,
+          classroom_one.id,
+          'all',
+          start_at,
+          end_at,
+          current_user.id
+        )
+
+        expect(query.observation_diary_records).to contain_exactly(grouper_record, descriptor_record)
+      end
+    end
   end
 
   def create_observation_diary_record
     create_observation_diary_record_with_different(:nothing)
+  end
+
+  def create_area_observation_diary_record(area_discipline)
+    create(
+      :observation_diary_record,
+      :with_teacher_discipline_classroom,
+      :with_notes,
+      teacher: teacher,
+      classroom: classroom_one,
+      discipline: area_discipline
+    )
   end
 
   def create_observation_diary_record_with_different(attribute, overrides = {})

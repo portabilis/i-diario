@@ -14,4 +14,6 @@ pt-BR:
       no_classroom_found: "Nenhuma turma encontrada"
     form:
       save_and_edit_daily_notes: 'Salvar e lançar notas'
+      description_hint: "Máximo de %{count} caracteres. Para textos longos, use o campo Observações."
+      description_over_limit_warning: "A descrição desta avaliação tem mais de %{count} caracteres. Recomendamos mover o texto para o campo Observações. O salvamento não é bloqueado enquanto a descrição não for alterada."
       should_create_recovery_hint: 'A recuperação desta avaliação será criada automaticamente ao lançar as notas e salvar.'

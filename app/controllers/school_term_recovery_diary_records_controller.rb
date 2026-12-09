@@ -1,4 +1,6 @@
 class SchoolTermRecoveryDiaryRecordsController < ApplicationController
+  include GrouperAreaDisciplines
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -25,7 +27,7 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
     @school_term_recovery_diary_record.build_recovery_diary_record
     @school_term_recovery_diary_record.recovery_diary_record.unity = current_unity
     @school_term_recovery_diary_record.recovery_diary_record.classroom_id = current_user_classroom.id
-    @school_term_recovery_diary_record.recovery_diary_record.discipline_id = current_user_discipline.id
+    @school_term_recovery_diary_record.recovery_diary_record.discipline_id = current_user_posting_discipline&.id
     set_options_by_user
     fetch_disciplines_by_classroom
 
@@ -53,6 +55,13 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
     authorize @school_term_recovery_diary_record
 
     if @school_term_recovery_diary_record.save
+      ProductAnalytics.track(
+        'recuperacao_lancada',
+        tipo: 'etapa',
+        acao: 'criado',
+        turma_id: @school_term_recovery_diary_record.classroom_id,
+        disciplina_id: @school_term_recovery_diary_record.discipline_id
+      )
       respond_with @school_term_recovery_diary_record, location: school_term_recovery_diary_records_path
     else
       if @admin_or_teacher
@@ -70,8 +79,7 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
 
   def edit
     @school_term_recovery_diary_record = SchoolTermRecoveryDiaryRecord.find(params[:id]).localized
-    step_number = @school_term_recovery_diary_record.step_number
-    step = steps_fetcher.step(step_number)
+    step = @school_term_recovery_diary_record.step
     @school_term_recovery_diary_record.step_id = step.try(:id)
     set_options_by_user
     fetch_disciplines_by_classroom
@@ -101,6 +109,13 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
     authorize @school_term_recovery_diary_record
 
     if @school_term_recovery_diary_record.save
+      ProductAnalytics.track(
+        'recuperacao_lancada',
+        tipo: 'etapa',
+        acao: 'atualizado',
+        turma_id: @school_term_recovery_diary_record.classroom_id,
+        disciplina_id: @school_term_recovery_diary_record.discipline_id
+      )
       respond_with @school_term_recovery_diary_record, location: school_term_recovery_diary_records_path
     else
       set_options_by_user
@@ -192,10 +207,6 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
         ]
       ]
     )
-  end
-
-  def steps_fetcher
-    @steps_fetcher ||= StepsFetcher.new(current_user_classroom)
   end
 
   def test_setting
@@ -300,7 +311,7 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
     return fetch_linked_by_teacher unless @admin_or_teacher
 
     @classrooms ||= [current_user_classroom]
-    @disciplines ||= [current_user_discipline]
+    @disciplines ||= current_user_disciplines_expanding_grouper
   end
 
   def fetch_linked_by_teacher
@@ -338,7 +349,7 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
   end
 
   def base_query
-    apply_scopes(SchoolTermRecoveryDiaryRecord)
+    apply_scopes(SchoolTermRecoveryDiaryRecord, filter_params_expanding_grouper)
       .includes(recovery_diary_record: [:unity, :classroom, :discipline])
   end
 
@@ -346,17 +357,19 @@ class SchoolTermRecoveryDiaryRecordsController < ApplicationController
     return if current_user.current_role_is_admin_or_employee?
 
     classroom = @school_term_recovery_diary_record.recovery_diary_record.classroom
-    @disciplines = @disciplines.by_classroom(classroom).not_descriptor
+    @disciplines = @disciplines.by_classroom(classroom).not_grouper
   end
 
   def filter_students_in_recovery
+    return if @school_term_recovery_diary_record.step.blank?
+
     students_in_recovery = fetch_students_in_recovery
     mark_students_not_in_recovery_for_destruction(students_in_recovery)
     mark_exempted_disciplines(students_in_recovery)
   end
 
   def set_filters
-    params[:filter] ||= {}
+    normalize_filter_param
     params[:filter][:by_classroom_id] ||= current_user_classroom.id
     params[:filter][:by_discipline_id] ||= current_user_discipline.id
 

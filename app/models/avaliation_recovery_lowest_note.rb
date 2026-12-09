@@ -23,7 +23,7 @@ class AvaliationRecoveryLowestNote < ApplicationRecord
   scope :by_discipline_id, lambda { |discipline_id|
     joins(:recovery_diary_record).where(recovery_diary_records: { discipline_id: discipline_id })
   }
-  scope :by_created_at, lambda { |created_at| where(created_at: created_at) }
+  scope :by_recorded_at, lambda { |recorded_at| where(recorded_at: recorded_at) }
   scope :ordered, -> { order(arel_table[:recorded_at].desc) }
   scope :by_school_calendar_step, lambda { |step_id|
     step = SchoolCalendarStep.find(step_id)

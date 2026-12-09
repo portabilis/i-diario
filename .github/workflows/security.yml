@@ -4,20 +4,24 @@ on:
   push:
     branches:
       - main
-  pull_request:
+      - staging
+
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   brakeman:
     name: Brakeman (análise estática)
 
-    if: "! github.event.pull_request.draft"
-
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: [self-hosted, linux]
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # O RubyGems que acompanha o Ruby 2.7.8 não substitui a default gem `uri` e quebra o boot
       # do bundler; a versão fixada é a mesma do tests.yml e do Dockerfile.
@@ -41,14 +45,12 @@ jobs:
   bundler-audit:
     name: Bundler Audit (dependências)
 
-    if: "! github.event.pull_request.draft"
-
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: [self-hosted, linux]
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1

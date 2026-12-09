@@ -1,4 +1,7 @@
 class ComplementaryExamsController < ApplicationController
+  include DateValidation
+  include GrouperAreaDisciplines
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -27,7 +30,7 @@ class ComplementaryExamsController < ApplicationController
     @complementary_exam = ComplementaryExam.new(
       unity: current_unity,
       classroom: current_user_classroom,
-      discipline: current_user_discipline
+      discipline: current_user_posting_discipline
     ).localized
 
     set_options_by_user
@@ -131,9 +134,14 @@ class ComplementaryExamsController < ApplicationController
   def fetch_students
     return if params[:classroom_id].blank? || params[:discipline_id].blank? || params[:date].blank?
 
+    date = parse_date(params[:date])
+
+    # Sem data não há como montar a lista. Responde erro para a tela avisar o usuário, em
+    # vez de devolver corpo vazio, que ela interpretaria como turma sem alunos.
+    return render json: { students: [] }, status: :unprocessable_entity if date.blank?
+
     classroom = Classroom.find(params[:classroom_id])
     discipline = Discipline.find(params[:discipline_id])
-    date = params[:date].to_date
     step = StepsFetcher.new(classroom).step_by_date(date)
     with_recovery_note_in_step = ActiveRecord::Type::Boolean.new.cast(params[:with_recovery_note_in_step])
 
@@ -193,7 +201,12 @@ class ComplementaryExamsController < ApplicationController
   end
 
   def complementary_exam_settings
-    _complementary_exam_settings(current_user_classroom, current_user_discipline, @complementary_exam.try(:step), @complementary_exam.try(:id))
+    _complementary_exam_settings(
+      current_user_classroom,
+      @complementary_exam.try(:discipline),
+      @complementary_exam.try(:step),
+      @complementary_exam.try(:id)
+    )
   end
   helper_method :complementary_exam_settings
 
@@ -309,17 +322,20 @@ class ComplementaryExamsController < ApplicationController
   end
 
   def fetch_complementary_exams
-    apply_scopes(ComplementaryExam).includes(:complementary_exam_setting, :unity, :classroom, :discipline)
-                                            .by_unity_id(current_unity.id)
-                                            .by_classroom_id(@classrooms.map(&:id))
-                                            .by_discipline_id(@disciplines.map(&:id))
-                                            .ordered
+    complementary_exams = ComplementaryExam
+                          .includes(:complementary_exam_setting, :unity, :classroom, :discipline)
+                          .by_unity_id(current_unity.id)
+                          .by_classroom_id(@classrooms.map(&:id))
+                          .by_discipline_id(@disciplines.map(&:id))
+                          .ordered
+
+    apply_scopes(complementary_exams, filter_params_expanding_grouper)
   end
 
   def set_options_by_user
     if current_user.current_role_is_admin_or_employee?
-      @classrooms ||= [current_user_classroom]
-      @disciplines ||= [current_user_discipline]
+      @classrooms ||= [current_user_classroom].compact
+      @disciplines ||= current_user_disciplines_expanding_grouper
     else
       fetch_linked_by_teacher
     end
@@ -336,13 +352,13 @@ class ComplementaryExamsController < ApplicationController
     return if current_user.current_role_is_admin_or_employee?
 
     classroom = @complementary_exam.classroom
-    @disciplines = @disciplines.by_classroom(classroom).not_descriptor
+    @disciplines = @disciplines.by_classroom(classroom).not_grouper
   end
 
   def set_filters
-    params[:filter] ||= {}
-    params[:filter][:by_classroom_id] ||= current_user_classroom.id
-    params[:filter][:by_discipline_id] ||= current_user_discipline.id
+    normalize_filter_param
+    params[:filter][:by_classroom_id] ||= current_user_classroom&.id
+    params[:filter][:by_discipline_id] ||= current_user_discipline&.id
 
     @step_id = nil
     @step_classroom = nil

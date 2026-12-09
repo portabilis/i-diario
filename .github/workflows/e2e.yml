@@ -1,0 +1,293 @@
+name: E2E
+
+on:
+  schedule:
+    # Sábado às 03:00 de Brasília (06:00 UTC): fora do horário em que o pool de runners atende PRs.
+    - cron: "0 6 * * 6"
+
+  workflow_dispatch:
+    inputs:
+      motivo:
+        description: Por que rodar fora do agendamento
+        required: true
+        type: string
+
+# Uma execução por vez: a suíte ocupa a máquina inteira.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  # A base é asset de um release em rascunho, e rascunho só é visível com escrita em contents;
+  # o workflow não grava no repositório.
+  contents: write
+
+env:
+  BASE_RELEASE: e2e-base
+  E2E_HOST: demo.localhost
+  E2E_PORT: "3000"
+  E2E_DATABASE: idiario_demo
+
+jobs:
+  e2e:
+    name: Playwright
+
+    # Rails, Postgres e Chromium no mesmo job chegam a 2 GB de pico; o label `e2e` marca o runner com
+    # memória para isso. Sem runner com o label, o job fica na fila até o GitHub desistir dele.
+    runs-on: [self-hosted, e2e]
+    timeout-minutes: 90
+
+    env:
+      RAILS_ENV: development
+      DISABLE_SPRING: "1"
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: idiario
+          POSTGRES_PASSWORD: idiario
+          POSTGRES_DB: idiario_development
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 3
+
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 3
+
+    steps:
+      # Sem o token no .git/config: o job tem escrita em contents e roda gems e pacotes de terceiros.
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # A base vive como asset de um release em rascunho: rascunho não cria tag, só quem tem escrita no
+      # repositório o vê, e o asset não expira. Cada execução restaura a base limpa.
+      - name: Locate database
+        id: base
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const releases = await github.paginate(github.rest.repos.listReleases, { owner, repo });
+            const release = releases.find((r) => r.tag_name === process.env.BASE_RELEASE);
+            const asset = release && release.assets.find((a) => a.name === 'demo.backup');
+            if (!asset) {
+              core.setFailed(`Release ${process.env.BASE_RELEASE} sem o asset demo.backup (docs/testes-e2e.md).`);
+              return;
+            }
+            core.info(`Base de ${asset.updated_at}, ${asset.size} bytes.`);
+            core.setOutput('url', asset.url);
+
+      - name: Download database
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET_URL: ${{ steps.base.outputs.url }}
+        run: |
+          mkdir -p tmp/e2e-base
+          curl -sSfL --max-time 300 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/octet-stream' \
+            -o tmp/e2e-base/demo.backup "$ASSET_URL"
+
+      # Restauração com --no-owner: os objetos do dump pertencem a um role que não existe no CI.
+      - name: Restore database
+        env:
+          PG: ${{ job.services.postgres.id }}
+        run: |
+          docker cp tmp/e2e-base/demo.backup "$PG":/tmp/demo.backup
+          docker exec "$PG" createdb -U idiario "$E2E_DATABASE"
+          docker exec "$PG" pg_restore -U idiario -d "$E2E_DATABASE" --no-owner --no-privileges -j 2 /tmp/demo.backup
+          users=$(docker exec "$PG" psql -U idiario -d "$E2E_DATABASE" -Atc 'SELECT count(*) FROM users')
+          echo "Usuários na base restaurada: $users"
+          test "$users" -gt 0
+
+      # O dump traz só a base da rede. O banco principal recebe o mesmo schema e a entidade apontando para
+      # ela, com disabled_sync para a cópia nunca falar com a API do i-Educar.
+      - name: Register entity
+        env:
+          PG: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$PG" sh -c "pg_dump -U idiario -s --no-owner --no-privileges $E2E_DATABASE | psql -q -U idiario -d idiario_development"
+          docker exec "$PG" sh -c "pg_dump -U idiario --data-only -t schema_migrations -t ar_internal_metadata $E2E_DATABASE | psql -q -U idiario -d idiario_development"
+          docker exec "$PG" psql -U idiario -d idiario_development -v ON_ERROR_STOP=1 -c \
+            "INSERT INTO entities (name, domain, config, created_at, updated_at, disabled, disabled_sync)
+             VALUES ('demo', '$E2E_HOST', 'database=>$E2E_DATABASE'::hstore, now(), now(), false, true)"
+
+      - name: Setup Ruby and install gems
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+          rubygems: "3.3.22"
+          bundler: "2.4.22"
+          bundler-cache: true
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+
+      - name: Configure app
+        run: |
+          cp config/database.sample.yml config/database.yml
+          cp public/404.html.sample public/404.html
+          cp public/500.html.sample public/500.html
+          echo -e "
+            development:
+              secret_key_base: `bundle exec rake secret`
+              REDIS_URL: 'redis://localhost:6379/'
+              REDIS_DB_CACHE: '0'
+              REDIS_DB_SESSION: '1'
+              REDIS_DB_SIDEKIQ: '2'
+              REDIS_MODE: 'standalone'
+          " > config/secrets.yml
+
+      # Migra o banco principal e o de cada entidade: a base pode estar atrás das migrations da main.
+      - name: Migrate
+        run: bundle exec rake db:migrate
+
+      # A senha da conta E2E nasce aqui, a cada execução: a base não guarda senha de ninguém.
+      - name: Set E2E password
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "E2E_USER_PASSWORD=$password" >> "$GITHUB_ENV"
+          E2E_USER_PASSWORD="$password" bundle exec rails runner '
+            Entity.find_by!(domain: ENV.fetch("E2E_HOST")).using_connection do
+              user = User.find_by!(email: ENV.fetch("E2E_USER_EMAIL"))
+              user.password = user.password_confirmation = ENV.fetch("E2E_USER_PASSWORD")
+              user.save!(validate: false)
+            end
+          '
+        env:
+          E2E_USER_EMAIL: e2e@example.com
+
+      # A base vem de uma instalação com funcionalidades que este app não define. A permissão de uma
+      # funcionalidade desconhecida deixa o papel inválido, e a edição do papel recusa o salvamento.
+      - name: Drop permissions of unknown features
+        run: |
+          bundle exec rails runner '
+            Entity.find_by!(domain: ENV.fetch("E2E_HOST")).using_connection do
+              puts "Permissões removidas: #{RolePermission.where.not(feature: Features.list).delete_all}"
+            end
+          '
+
+      # Os specs leem do perfil a turma, a disciplina e o professor dos cenários, e os dados que eles
+      # procuram (quadro de aulas, frequências, aluno em busca ativa) estão nesta turma da base. O perfil
+      # passa pela mesma validação da troca de perfil da tela.
+      - name: Set E2E profile
+        run: |
+          bundle exec rails runner '
+            Entity.find_by!(domain: ENV.fetch("E2E_HOST")).using_connection do
+              user = User.find_by!(email: ENV.fetch("E2E_USER_EMAIL"))
+              classroom = Classroom.find_by!(description: ENV.fetch("E2E_CLASSROOM"), year: ENV.fetch("E2E_SCHOOL_YEAR"))
+              discipline = Discipline.find_by!(description: ENV.fetch("E2E_DISCIPLINE"))
+              profile = CurrentRoleForm.new(
+                current_user: user,
+                current_user_role_id: user.current_user_role_id,
+                current_unity_id: classroom.unity_id,
+                current_school_year: classroom.year,
+                current_classroom_id: classroom.id,
+                current_teacher_id: Teacher.find_by!(name: ENV.fetch("E2E_TEACHER")).id,
+                current_discipline_id: discipline.id,
+                current_knowledge_area_id: discipline.knowledge_area_id
+              )
+              abort(profile.errors.full_messages.to_sentence) unless profile.save
+            end
+          '
+        env:
+          E2E_USER_EMAIL: e2e@example.com
+          E2E_SCHOOL_YEAR: "2026"
+          E2E_CLASSROOM: 6º Ano 1 - M
+          E2E_TEACHER: Professor Batman
+          E2E_DISCIPLINE: Ciências
+
+      - name: Install JavaScript dependencies
+        run: |
+          yarn install --frozen-lockfile
+          bin/webpack
+
+      # O Chromium roda na imagem oficial do Playwright, na versão do @playwright/test do yarn.lock: direto
+      # no host do runner, o processo zygote do Chromium não sobe e o navegador aborta antes da primeira página.
+      - name: Pull Playwright image
+        run: |
+          version=$(node -p "require('@playwright/test/package.json').version")
+          echo "PLAYWRIGHT_IMAGE=mcr.microsoft.com/playwright:v$version-noble" >> "$GITHUB_ENV"
+          docker pull --quiet "mcr.microsoft.com/playwright:v$version-noble"
+
+      - name: Start app
+        run: |
+          nohup bundle exec rails server -b 127.0.0.1 -p "$E2E_PORT" > log/e2e-server.log 2>&1 &
+          # A primeira resposta compila os assets do Sprockets e passa de um minuto.
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 120 -H "Host: $E2E_HOST" "http://127.0.0.1:$E2E_PORT/usuarios/logar" || true)
+            if [ "$code" = 200 ]; then echo "App no ar depois de $i tentativas"; exit 0; fi
+            sleep 5
+          done
+          tail -n 100 log/e2e-server.log
+          exit 1
+
+      - name: Tests
+        env:
+          E2E_BASE_URL: http://${{ env.E2E_HOST }}:${{ env.E2E_PORT }}
+          E2E_USER_EMAIL: e2e@example.com
+          PLAYWRIGHT_HTML_OPEN: never
+        # Rede do host para alcançar o Rails em 127.0.0.1; o usuário do runner para que relatório e traces
+        # fiquem apagáveis pelo checkout da execução seguinte.
+        # Um worker: o perfil é coluna de users, e enquanto um spec está com o perfil da conta trocado, o
+        # spec que rodasse ao mesmo tempo abriria com o perfil dele.
+        run: |
+          docker run --rm --network host --ipc=host \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI \
+            -e E2E_BASE_URL -e E2E_USER_EMAIL -e E2E_USER_PASSWORD -e PLAYWRIGHT_HTML_OPEN \
+            -v "$PWD:/app" -w /app "$PLAYWRIGHT_IMAGE" \
+            npx playwright test --workers=1 --reporter=list,html
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            playwright-report/
+            test-results/
+            log/e2e-server.log
+          retention-days: 30
+          if-no-files-found: ignore
+
+      # Inclui o cancelamento porque é assim que termina o job que estoura o timeout; não há cancelamento
+      # por concurrency aqui. Sem o secret, só um aviso no log: o resultado continua na aba Actions.
+      - name: Notify Rocket.Chat on failure
+        if: failure() || cancelled()
+        env:
+          ROCKETCHAT_WEBHOOK: ${{ secrets.ROCKETCHAT_WEBHOOK }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME: ${{ job.status == 'cancelled' && 'foi cancelado (timeout ou cancelamento manual)' || 'falhou' }}
+        run: |
+          if [ -z "$ROCKETCHAT_WEBHOOK" ]; then
+            echo "::warning::ROCKETCHAT_WEBHOOK ausente - o E2E $OUTCOME e ninguém será avisado."
+            exit 0
+          fi
+          # O mascaramento do GitHub só cobre o valor inteiro do secret: nada aqui pode imprimir parte da URL.
+          # Por isso o formato é conferido antes, o curl roda sem mensagem de erro própria (que traz o host)
+          # e o log recebe só o status HTTP.
+          case "$ROCKETCHAT_WEBHOOK" in
+            https://*/hooks/*) ;;
+            *)
+              echo "::warning::ROCKETCHAT_WEBHOOK não é a URL completa do webhook (https://.../hooks/...) - o E2E $OUTCOME e ninguém será avisado."
+              exit 0
+              ;;
+          esac
+          payload=$(printf '{"text":":rotating_light: E2E do i-Diário %s - %s"}' "$OUTCOME" "$RUN_URL")
+          status=$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' \
+            -H 'Content-Type: application/json' -d "$payload" "$ROCKETCHAT_WEBHOOK") || true
+          if [ "$status" = 200 ]; then
+            echo "Aviso enviado ao Rocket.Chat (HTTP $status)."
+          else
+            echo "::warning::Rocket.Chat recusou o aviso (HTTP ${status:-000}; 000 é falha de rede ou DNS); o resultado segue na aba Actions."
+          fi

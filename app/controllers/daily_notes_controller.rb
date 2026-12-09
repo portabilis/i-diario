@@ -1,8 +1,12 @@
 class DailyNotesController < ApplicationController
+  include ClassroomReach
+  include GrouperAreaDisciplines
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
   before_action :require_current_classroom
+  before_action :require_current_unity
   before_action :require_teacher
   before_action :require_allow_to_modify_prev_years, only: [:create, :update, :destroy]
 
@@ -18,18 +22,25 @@ class DailyNotesController < ApplicationController
     @daily_note = DailyNote.new
 
     set_options_by_user
+    filter_form_disciplines
 
     authorize @daily_note
   end
 
   def create
     @daily_note = DailyNote.find_or_initialize_by(resource_params)
+
+    authorize @daily_note
+    # Sem avaliação a validação recusa e nada é gravado: só há turma para alcançar quando ela veio
+    authorize_classroom_reach(@daily_note.classroom_id) if @daily_note.avaliation
+
     @daily_note.save if @daily_note.new_record?
-    reload_students_list
 
     if @daily_note.persisted?
       redirect_to edit_daily_note_path(@daily_note)
     else
+      set_options_by_user
+      filter_form_disciplines
       render :new
     end
   end
@@ -38,6 +49,7 @@ class DailyNotesController < ApplicationController
     @daily_note = DailyNote.find(params[:id])
 
     authorize @daily_note
+    authorize_classroom_reach(@daily_note.classroom_id)
 
     reload_students_list
     check_duplicate_enrolled_students
@@ -45,9 +57,12 @@ class DailyNotesController < ApplicationController
 
   def update
     @daily_note = DailyNote.find(params[:id]).localized
-    @daily_note.assign_attributes(resource_params.to_h)
+    # A avaliação não é enviada pelo formulário de edição (só exibida), e aceitá-la move a nota
+    # para a avaliação de outra turma
+    @daily_note.assign_attributes(resource_params.to_h.except('avaliation_id'))
 
     authorize @daily_note
+    authorize_classroom_reach(@daily_note.classroom_id)
 
     destroy_students_not_found
     check_duplicate_enrolled_students
@@ -60,6 +75,13 @@ class DailyNotesController < ApplicationController
     begin
       if @daily_note.save
         create_recovery_if_needed
+        ProductAnalytics.track(
+          'notas_lancadas',
+          tipo: 'numerica',
+          acao: 'atualizado',
+          turma_id: @daily_note.classroom_id,
+          disciplina_id: @daily_note.discipline_id
+        )
         respond_with @daily_note, location: daily_notes_path
       else
         reload_students_list
@@ -83,6 +105,7 @@ class DailyNotesController < ApplicationController
   def destroy
     @daily_note = DailyNote.find(params[:id])
     authorize(@daily_note)
+    authorize_classroom_reach(@daily_note.classroom_id)
 
     @daily_note.destroy
 
@@ -93,14 +116,26 @@ class DailyNotesController < ApplicationController
     @daily_note = DailyNote.find(params[:id])
 
     authorize @daily_note
+    authorize_classroom_reach(@daily_note.classroom_id)
 
     respond_with @daily_note
   end
 
   def search
-    step_id = (params[:filter] || []).delete(:by_step_id)
+    normalize_filter_param
 
-    @daily_notes = apply_scopes(DailyNote)
+    authorize(DailyNote, :search?)
+    # O filtro pode omitir a turma: com ela no parâmetro, a recusa diz por que não veio nota;
+    # sem ela, o resultado já sai recortado pelo alcance do usuário. A opção em branco do select2
+    # equivale a não filtrar, como no filtro genérico das listagens
+    classroom_id = params[:filter][:by_classroom_id]
+    no_classroom_filter = classroom_id.blank? || classroom_id == Select2Input::EMPTY_ELEMENT_ID
+
+    authorize_classroom_reach(classroom_id) unless no_classroom_filter
+
+    step_id = params[:filter].delete(:by_step_id)
+
+    @daily_notes = daily_notes_within_reach(apply_scopes(DailyNote))
 
     if step_id.present?
       classroom = Classroom.find(params[:filter][:by_classroom_id])
@@ -130,35 +165,57 @@ class DailyNotesController < ApplicationController
   end
 
   def exempt_students
+    @daily_note = DailyNote.find(params[:id])
+
+    authorize(@daily_note, :update?)
+    authorize_classroom_reach(@daily_note.classroom_id)
+
     @students_ids = params[:exemption_students_ids].split(',')
+    @exemption_errors = []
+    exempting_batch = @students_ids.many?
 
-    @students_ids.each do |student_id|
+    # O laço remove da lista o aluno recusado: iterar a própria lista pularia o aluno seguinte
+    @students_ids.dup.each do |student_id|
+      avaliation_exemption = AvaliationExemption.find_or_initialize_by(
+        student_id: student_id,
+        avaliation_id: @daily_note.avaliation_id
+      )
+      avaliation_exemption.reason = params[:reason]
+      avaliation_exemption.teacher_id = current_teacher_id
+      avaliation_exemption.current_user = current_user
 
-        avaliation_exemption = AvaliationExemption.find_or_initialize_by(
-          student_id: student_id,
-          avaliation_id: params[:exemption_avaliation_id]
-        )
-        avaliation_exemption.reason = params[:reason]
-        avaliation_exemption.teacher_id = current_teacher_id
-        avaliation_exemption.current_user = current_user
-
-        delete_note(params[:id], student_id)
-
+      # A dispensa só valida com a nota vazia (ensure_no_score_for_avaliation); a transação
+      # devolve a nota quando a dispensa é recusada
+      ActiveRecord::Base.transaction do
+        delete_note(@daily_note.id, student_id)
         avaliation_exemption.save!
+      end
+    rescue ActiveRecord::RecordInvalid => e
+      @exemption_errors |= exemption_messages(e.record.errors.full_messages, e.record,
+                                              exempting_batch: exempting_batch)
+
+      @students_ids.delete(student_id)
     rescue Exception => expection
-        Honeybadger.notify(expection)
+      Honeybadger.notify(expection)
 
-        @students_ids.delete(student_id)
+      @exemption_errors |= exemption_messages([t('.exemption_failure')], avaliation_exemption,
+                                              exempting_batch: exempting_batch)
 
+      @students_ids.delete(student_id)
     end
 
     @students_ids = @students_ids.to_json.html_safe
   end
 
   def undo_exemption
+    @daily_note = DailyNote.find(params[:id])
+
+    authorize(@daily_note, :update?)
+    authorize_classroom_reach(@daily_note.classroom_id)
+
     @student_id = params[:student_id]
-    avaliation_id = params[:avaliation_id]
-    exemption = AvaliationExemption.find_by(student_id: @student_id, avaliation_id: avaliation_id)
+    # A avaliação da dispensa é a da nota: aceitar a do parâmetro desfaz a dispensa de outra turma
+    exemption = AvaliationExemption.find_by(student_id: @student_id, avaliation_id: @daily_note.avaliation_id)
 
     @student_id = nil if exemption.blank?
     begin
@@ -256,28 +313,44 @@ class DailyNotesController < ApplicationController
 
   private
 
+  # A busca atende telas que não fixam a turma no papel do usuário: sem o recorte pelo alcance,
+  # a requisição sem filtro de turma devolve nota de qualquer turma da rede
+  def daily_notes_within_reach(scope)
+    return scope if current_user.administrator?
+
+    scope.by_classroom_ids(reachable_classrooms.select(:id))
+  end
+
   def set_options_by_user
     @admin_or_teacher = current_user.current_role_is_admin_or_employee?
 
     return fetch_linked_by_teacher unless @admin_or_teacher
 
     @classrooms ||= [current_user_classroom]
-    @disciplines ||= [current_user_discipline]
+    @disciplines ||= current_user_disciplines_expanding_grouper
+  end
+
+  # O formulário lança a nota na disciplina real da área; a agrupadora só vale nas listagens
+  def filter_form_disciplines
+    return if @admin_or_teacher || @disciplines.nil?
+
+    @disciplines = @disciplines.not_grouper
   end
 
   def fetch_daily_notes_and_avaliations
-    @daily_notes = apply_scopes(DailyNote
-      .eager_load(avaliation: :classroom)
-      .by_unity_id(current_unity)
-      .teacher_avaliations(
-        current_teacher.id,
-        @classrooms.map(&:id),
-        @disciplines.map(&:id)
-      )
-      .order_by_classroom
-      .order_by_avaliation_test_date_desc
-      .distinct
-    )
+    daily_notes = DailyNote
+                  .eager_load(avaliation: :classroom)
+                  .by_unity_id(current_unity)
+                  .teacher_avaliations(
+                    current_teacher.id,
+                    @classrooms.map(&:id),
+                    @disciplines.map(&:id)
+                  )
+                  .order_by_classroom
+                  .order_by_avaliation_test_date_desc
+                  .distinct
+
+    @daily_notes = apply_scopes(daily_notes, filter_params_expanding_grouper)
 
     @avaliations = Avaliation.by_classroom_id(@classrooms.map(&:id)).by_discipline_id(@disciplines.map(&:id))
     @steps = SchoolCalendarDecorator.current_steps_for_select2_by_classrooms(
@@ -304,6 +377,17 @@ current_school_year)
 
       student.destroy unless student_exists || student.transfer_note.present?
     end
+  end
+
+  # Numa dispensa em lote a recusa pode atingir só parte dos alunos: sem o nome, a mensagem não
+  # diz de quem é a recusa
+  def exemption_messages(messages, exemption, exempting_batch:)
+    return messages unless exempting_batch
+
+    student_name = exemption&.student&.name
+    return messages if student_name.blank?
+
+    messages.map { |message| "#{student_name}: #{message}" }
   end
 
   def delete_note(daily_note_id, student_id)
@@ -358,7 +442,7 @@ disciplines: @discipline)
   end
 
   def set_filters
-    params[:filter] ||= {}
+    normalize_filter_param
     set_default_filter_params
 
     @step_id = nil

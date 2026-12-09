@@ -73,6 +73,7 @@ module IndividualizedEducationalPlanDrafting
     @individualized_educational_plan = plan_with_components(@individualized_educational_plan.id)
     assign_display_fields
     build_default_review_dates
+    mirror_planning_into_evaluations
     set_form_options
 
     # .to_json (String) evita o wrapping com raiz do active_model_serializers no render json:.

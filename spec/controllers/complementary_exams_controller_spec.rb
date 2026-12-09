@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'rails_helper'
+require_relative 'support/teacher_profile_on_grouper'
 
 RSpec.describe ComplementaryExamsController, type: :controller do
   describe '#index' do
@@ -47,6 +48,38 @@ RSpec.describe ComplementaryExamsController, type: :controller do
       entity.using_connection do
         get :index, params: { locale: 'pt-BR' }
         expect(assigns(:classrooms)).not_to be_nil
+      end
+    end
+
+    context 'when the user has no current classroom nor discipline' do
+      # A requisição roda na conexão da entidade e não enxerga registro criado na conexão padrão.
+      around(:each) do |example|
+        entity.using_connection { example.run }
+      end
+
+      before do
+        allow(controller).to receive(:current_user_classroom).and_return(nil)
+        allow(controller).to receive(:current_user_discipline).and_return(nil)
+      end
+
+      it 'renders the listing empty for an administrator' do
+        create(:complementary_exam, :with_teacher_discipline_classroom, unity: unity)
+
+        get :index, params: { locale: 'pt-BR' }
+
+        expect(response).to have_http_status(:ok)
+        expect(assigns(:complementary_exams).to_a).to be_empty
+      end
+
+      context 'with a teacher' do
+        let(:user) { create(:user, :with_user_role_teacher) }
+
+        it 'renders the listing from the classrooms linked to the teacher' do
+          get :index, params: { locale: 'pt-BR' }
+
+          expect(response).to have_http_status(:ok)
+          expect(assigns(:classrooms)).to eq([classroom])
+        end
       end
     end
   end
@@ -152,6 +185,23 @@ RSpec.describe ComplementaryExamsController, type: :controller do
             [previous_enrollment_classroom.student_enrollment_id, last_enrollment_classroom.student_enrollment_id]
           )
           expect(students.map { |student_row| student_row['inactive_on_date'] }).to eq([true, false])
+        end
+      end
+
+      # O campo de data é mascarado: sem data escolhida ele vale "__/__/____", que não é vazio e não
+      # converte para data.
+      context 'when the date is still the empty input mask' do
+        it 'responds unprocessable entity with no students' do
+          get :fetch_students, params: {
+            locale: 'pt-BR',
+            classroom_id: classroom.id,
+            discipline_id: discipline.id,
+            date: '__/__/____',
+            format: :json
+          }
+
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(JSON.parse(response.body)['students']).to eq([])
         end
       end
     end
@@ -284,6 +334,57 @@ RSpec.describe ComplementaryExamsController, type: :controller do
           end
         end
       end
+    end
+  end
+
+  # Numa área do conhecimento que agrupa descritores, o professor tem o perfil na agrupadora e só
+  # lança na disciplina real da área. A agrupadora continua valendo como a área inteira no filtro
+  # padrão, e a configuração da avaliação complementar é buscada na disciplina do lançamento.
+  describe 'when the teacher profile is on the grouper of a knowledge area that groups descriptors' do
+    include_context 'teacher profile on a knowledge area grouper'
+
+    def build_complementary_exam(discipline)
+      create(
+        :complementary_exam,
+        :with_teacher_discipline_classroom,
+        classroom: grouped_classroom,
+        discipline: discipline,
+        teacher: grouped_teacher
+      )
+    end
+
+    let!(:grouper_record) { build_complementary_exam(grouper_discipline) }
+    let!(:real_record) { build_complementary_exam(real_discipline) }
+
+    it 'lists the real disciplines of the area and leaves the discipline of the new record empty' do
+      get :new, params: { locale: 'pt-BR' }
+
+      expect(assigns(:complementary_exam).discipline_id).to be_nil
+      expect(assigns(:disciplines)).to include(real_discipline)
+      expect(assigns(:disciplines)).not_to include(grouper_discipline, unlinked_real_discipline)
+    end
+
+    it 'lists the records of the whole area with the grouper as the default filter' do
+      get :index, params: { locale: 'pt-BR' }
+
+      expect(assigns(:complementary_exams)).to include(grouper_record, real_record)
+      expect(assigns(:filter).by_discipline_id).to eq(grouper_discipline.id)
+    end
+
+    it 'lists only the records of the discipline chosen in the filter' do
+      get :index, params: { locale: 'pt-BR', filter: { by_discipline_id: real_discipline.id } }
+
+      expect(assigns(:complementary_exams)).to contain_exactly(real_record)
+    end
+
+    it 'fetches the complementary exam settings of the discipline of the record' do
+      controller.instance_variable_set(:@complementary_exam, real_record)
+
+      expect(ComplementaryExamSettingsFetcher).to receive(:new)
+        .with(grouped_classroom, real_discipline, anything, real_record.id)
+        .and_return(double(settings: []))
+
+      controller.send(:complementary_exam_settings)
     end
   end
 end

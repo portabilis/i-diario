@@ -44,11 +44,9 @@ class CurrentProfile
   end
 
   def unities
-    cache ['unities', user_role&.role_administrator?, user_role&.id, unity&.id] do
-      return Unity.ordered if user_role&.role_administrator?
+    return Unity.ordered if user_role&.role_administrator?
 
-      [unity].compact
-    end
+    [unity].compact
   end
 
   def school_year_as_json(year = school_year)
@@ -117,7 +115,9 @@ class CurrentProfile
   end
 
   def last_allocation
-    Rails.cache.fetch("last_teacher_discipline_classroom-#{classroom&.id}-#{teacher&.id}", expires_in: 1.day) do
+    cache_key = "last_teacher_discipline_classroom-#{Entity.current.id}-#{classroom&.id}-#{teacher&.id}"
+
+    Rails.cache.fetch(cache_key, expires_in: 1.day) do
       return TeacherDisciplineClassroom.none unless classroom && teacher
 
       TeacherDisciplineClassroom.where(classroom_id: classroom.id, teacher_id: teacher.id).last&.cache_key

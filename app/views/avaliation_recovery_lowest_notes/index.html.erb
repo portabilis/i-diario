@@ -14,7 +14,7 @@
                             label: false, placeholder: t('.by_classroom_id')%>
             </th>
             <th scope="col">
-              <%= f.input :by_discipline_id, as: :select2, elements: @disciplines,
+              <%= f.input :by_discipline_id, as: :select2, elements: DisciplineDecorator.data_for_select2(@disciplines),
                            label: false, placeholder: t('.by_discipline_id') %>
             </th>
             <th scope="col">
@@ -22,7 +22,7 @@
                            label: false, placeholder: t('.by_step_id') %>
             </th>
             <th scope="col">
-              <%= f.input :by_created_at, as: :date, label: false, placeholder: t('.by_recorded_at') %>
+              <%= f.input :by_recorded_at, as: :date, label: false, placeholder: t('.by_recorded_at') %>
             </th>
             <th scope="col">
               <%= link_to t('.new_html'), new_avaliation_recovery_lowest_note_path, class: 'btn btn-primary pull-right' %>

@@ -4,15 +4,19 @@ pt-BR:
       error: "Ops! Ocorreu um erro. Tente recarregar a página e, se o problema persistir, entre em contato com a gestão da sua Escola ou a Secretaria de Educação do seu município para que o problema seja reportado ao Suporte."
       require_current_year: 'É necessário vincular um ano ao perfil atual para acessar esse cadastro'
       require_current_classroom: "É necessário vincular uma turma ao perfil atual para acessar esse cadastro"
+      require_current_unity: "É necessário vincular uma unidade ao perfil atual para acessar esse cadastro"
       require_current_teacher: "É necessário vincular um professor ao usuário atual para acessar esse cadastro"
       require_specific_teacher: "Este recurso foi desenvolvido apenas para professores de áreas especificas"
       require_current_teacher_discipline_classrooms: "É necessário ter turmas vinculadas ao professor atual para acessar esta funcionalidade"
       school_calendar_steps_more_than_limit: "Verificamos que o calendário letivo da escola: %{unity}, possui uma quantidade de etapas acima do permitido."
       calendar_step_not_found: "Não foi localizada uma etapa para a data %{date}."
+      step_not_in_classroom_calendar: "A etapa informada não pertence ao calendário da turma."
+      require_step: "Informe a etapa."
       not_allowed_to_modify_prev_years: "Não é permitido lançar ou modificar os dados de anos letivos em que o período das etapas já se encerraram. Para efetuar lançamentos o responsável deve atualizar a data final em Calendário letivo."
       check_user_has_name: 'Atualize os dados do seu perfil para continuar a utilizar o sistema.'
       expired_password: 'Sua senha expirou, altere-a para continuar usando o sistema. Sua senha deve conter uma combinação de letras maiúsculas e minúsculas, números e símbolos (!@#$%*).'
       weak_password: 'Sua senha deve conter uma combinação de letras maiúsculas e minúsculas, números e símbolos (!@#$%*)'
+      report_generation_failed: 'Não foi possível gerar o relatório no momento. Tente novamente em alguns instantes.'
     messages:
       extension_whitelist_error: Tipo de arquivo não suportado
       content_type_blacklist_error: Tipo de arquivo não suportado

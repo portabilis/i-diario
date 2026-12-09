@@ -1,0 +1,6 @@
+pt-BR:
+  enumerations:
+    iep_skill_statuses:
+      acquired: "Adquirida"
+      in_progress: "Em processo"
+      not_acquired: "Não adquirida"
