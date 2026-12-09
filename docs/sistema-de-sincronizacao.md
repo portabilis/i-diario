@@ -136,7 +136,7 @@ class IeducarSynchronizerWorker
   include Sidekiq::Worker
   
   sidekiq_options queue: :synchronizer,
-                  unique: :until_and_while_executing
+                  lock: :until_and_while_executing
   
   def perform(entity_id, synchronization_id, full_synchronization, current_years, period)
     # Inicia a cadeia de sincronização
@@ -257,6 +257,13 @@ sidekiq_options retry: 3, dead: false
    - Log de erro é criado
 
 3. **Sincronização Travada**: ver a seção abaixo.
+
+4. **Enturmação que colide no índice único** (`StudentEnrollmentClassroomSynchronizer`):
+   - o `RecordNotUnique` é tentado de novo até `MAX_RETRIES` vezes: quando dois workers gravam a mesma enturmação ao mesmo tempo e o `INSERT` do segundo colide num índice único, o retry reencontra a linha do primeiro e a atualiza
+   - esgotadas as tentativas, a enturmação fica sem atualizar e o lote segue para a próxima
+   - a sincronização termina concluída: o aviso vai para o Honeybadger, com `api_code`, `entity_id` e `synchronization_id` no contexto, e para o log como `error`
+   - o aviso só se repete nas sincronizações que trazem essa enturmação no payload: a simples busca o que mudou desde o domingo anterior à última sincronização concluída (`IeducarApi::Base#get_modified_date`), e a completa busca tudo
+   - fora dessas janelas nada avisa: "concluída" quer dizer que o lote passou, não que todas as enturmações dele foram gravadas, e a enturmação fica desatualizada até a linha a mais com o mesmo `api_code` ser removida
 
 ### Sincronização Travada
 

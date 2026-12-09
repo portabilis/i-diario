@@ -24,9 +24,13 @@
   medications = presenter.medications
   medication_label = ->(field) { t("individualized_educational_plans.section_support_team.medication_#{field}") }
   final_texts = %w[annual_report overall_evolution next_year_recommendations referrals_made]
-  section4_texts = %w[long_term_goal stage_objectives skills_to_develop methodologies]
+  # As habilidades saem como lista entre os objetivos e as metodologias, na posição do formulário.
+  section4_texts_before_skills = %w[long_term_goal stage_objectives]
+  section4_texts_after_skills = %w[methodologies]
   section4_badges = %w[instructional_accommodations environmental_accommodations assessment_accommodations]
-  section5_texts = %w[acquired_skills in_progress_skills not_acquired_skills period_report next_stage_adjustments]
+  section5_texts = %w[period_report next_stage_adjustments]
+  section4_label = ->(field) { t("individualized_educational_plans.iep_curricular_planning_fields.#{field}") }
+  section5_label = ->(field) { t("individualized_educational_plans.iep_periodic_evaluation_fields.#{field}") }
 
   id_label = ->(field) { t("individualized_educational_plans.section_identification.#{field}") }
 %>
@@ -232,14 +236,28 @@
             <td class="field-cell">
               <div class="field">
                 <b><%= line['component_name'] %></b>
-                <% section4_texts.each do |field| %>
+                <% section4_texts_before_skills.each do |field| %>
                   <% next unless presenter.filled?(line[field]) %>
-                  <br><span class="field-label"><%= t("individualized_educational_plans.iep_curricular_planning_fields.#{field}") %></span>
+                  <br><span class="field-label"><%= section4_label.call(field) %></span>
+                  <%= simple_format(line[field]) %>
+                <% end %>
+                <% planned_skills = presenter.planned_skill_descriptions(line) %>
+                <% if planned_skills.any? %>
+                  <br><span class="field-label"><%= section4_label.call('skills_to_develop') %></span>
+                  <ul>
+                    <% planned_skills.each do |description| %>
+                      <li><%= description %></li>
+                    <% end %>
+                  </ul>
+                <% end %>
+                <% section4_texts_after_skills.each do |field| %>
+                  <% next unless presenter.filled?(line[field]) %>
+                  <br><span class="field-label"><%= section4_label.call(field) %></span>
                   <%= simple_format(line[field]) %>
                 <% end %>
                 <% section4_badges.each do |field| %>
                   <% next unless presenter.filled?(line[field]) %>
-                  <br><span class="field-label"><%= t("individualized_educational_plans.iep_curricular_planning_fields.#{field}") %></span>
+                  <br><span class="field-label"><%= section4_label.call(field) %></span>
                   <ul>
                     <% line[field].each do |description| %>
                       <li><%= description %></li>
@@ -276,9 +294,18 @@
             <td class="field-cell">
               <div class="field">
                 <b><%= line['component_name'] %></b>
+                <%# Habilidades agrupadas por situação, antes do parecer, como no formulário. %>
+                <% presenter.skill_descriptions_by_status(line).each do |label_key, descriptions| %>
+                  <br><span class="field-label"><%= section5_label.call(label_key) %></span>
+                  <ul>
+                    <% descriptions.each do |description| %>
+                      <li><%= description %></li>
+                    <% end %>
+                  </ul>
+                <% end %>
                 <% section5_texts.each do |field| %>
                   <% next unless presenter.filled?(line[field]) %>
-                  <br><span class="field-label"><%= t("individualized_educational_plans.iep_periodic_evaluation_fields.#{field}") %></span>
+                  <br><span class="field-label"><%= section5_label.call(field) %></span>
                   <%= simple_format(line[field]) %>
                 <% end %>
               </div>

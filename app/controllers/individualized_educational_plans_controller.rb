@@ -10,17 +10,19 @@ class IndividualizedEducationalPlansController < ApplicationController
   # completo (admin/servidor) e o restrito do professor — para não divergirem em silêncio.
   CURRICULAR_PLANNING_ATTRIBUTES = [
     :id, :discipline_id, :knowledge_area_id, :iep_review_date_id,
-    :long_term_goal, :stage_objectives, :skills_to_develop, :methodologies, :_destroy,
+    :long_term_goal, :stage_objectives, :methodologies, :_destroy,
     :instructional_accommodation_option_ids, :environmental_accommodation_option_ids,
     :assessment_accommodation_option_ids,
     { instructional_accommodation_option_ids: [], environmental_accommodation_option_ids: [],
-      assessment_accommodation_option_ids: [] }
+      assessment_accommodation_option_ids: [],
+      iep_planned_skills_attributes: [:id, :description, :position, :_destroy] }
   ].freeze
 
   PERIODIC_EVALUATION_ATTRIBUTES = [
     :id, :discipline_id, :knowledge_area_id, :iep_review_date_id,
-    :acquired_skills, :in_progress_skills, :not_acquired_skills, :period_report,
-    :next_stage_adjustments, :_destroy
+    :period_report, :next_stage_adjustments, :_destroy,
+    { iep_skill_evaluations_attributes: [:id, :iep_planned_skill_id, :description, :status, :position, :dismissed,
+                                         :_destroy] }
   ].freeze
 
   has_scope :page, default: 1
@@ -166,8 +168,10 @@ class IndividualizedEducationalPlansController < ApplicationController
 
     respond_to do |format|
       # HTML: mesmo formulário do preenchimento, em modo leitura.
+      # A pendente planejada e ainda não avaliada aparece na leitura como na edição (espelho).
       format.html do
         assign_display_fields
+        mirror_planning_into_evaluations
         set_form_options
       end
       # PDF: documento de impressão (flat), a partir do snapshot do plano vivo.
@@ -194,6 +198,7 @@ class IndividualizedEducationalPlansController < ApplicationController
     # da re-renderização); no new não há aluno, então o prefill é no-op.
     assign_display_fields
     build_default_review_dates
+    mirror_planning_into_evaluations
     set_form_options
   end
 
@@ -230,6 +235,7 @@ class IndividualizedEducationalPlansController < ApplicationController
 
     assign_display_fields
     build_default_review_dates
+    mirror_planning_into_evaluations
     set_form_options
   end
 
@@ -366,6 +372,7 @@ class IndividualizedEducationalPlansController < ApplicationController
   # Repopula os campos de exibição e opções e re-renderiza o formulário (após erro de validação).
   def render_form(action)
     assign_display_fields
+    mirror_planning_into_evaluations
     set_form_options
     plan = @individualized_educational_plan
     # Plano novo que volta com aluno já escolhido e não cursando: o rascunho é recusado para ele
@@ -378,9 +385,10 @@ class IndividualizedEducationalPlansController < ApplicationController
   # pré-carregadas para a tela e para o escopo do professor.
   def plan_with_components(id = params[:id])
     accessible_plans.includes(
-      iep_curricular_plannings: [:discipline, :knowledge_area, :iep_review_date,
+      iep_curricular_plannings: [:discipline, :knowledge_area, :iep_review_date, :iep_planned_skills,
                                  { iep_curricular_planning_options: :iep_option }],
-      iep_periodic_evaluations: [:discipline, :knowledge_area, :iep_review_date]
+      iep_periodic_evaluations: [:discipline, :knowledge_area, :iep_review_date,
+                                 { iep_skill_evaluations: :iep_planned_skill }]
     ).find(id)
   end
 
@@ -451,6 +459,12 @@ class IndividualizedEducationalPlansController < ApplicationController
     @individualized_educational_plan.birth_date = data[:birth_date]
     @individualized_educational_plan.diagnosis = data[:diagnosis]
     @individualized_educational_plan.shift = data[:shift]
+  end
+
+  # Seção 5 do formulário editável espelha a seção 4 em memória (linhas e habilidades
+  # pendentes). Só depois de autorizar e validar, e nunca na visualização nem na versão.
+  def mirror_planning_into_evaluations
+    IndividualizedEducationalPlanEvaluationMirror.apply(@individualized_educational_plan)
   end
 
   # Completa os campos de data de revisão até o padrão (as já preenchidas são preservadas).
@@ -658,7 +672,7 @@ class IndividualizedEducationalPlansController < ApplicationController
   # `||=` (não trocar por `=`): preserva o filtro limpo pelo professor (`by_classroom_id: ''`),
   # que o `has_scope` ignora por ser blank, caindo para todas as turmas dele.
   def set_filters
-    params[:filter] ||= {}
+    normalize_filter_param
     params[:filter][:by_classroom_id] ||= current_user_classroom.id
   end
 

@@ -12,7 +12,7 @@ class DisciplineContentRecordsController < ApplicationController
   before_action :allow_class_number, only: [:index, :new, :edit, :show]
 
   def index
-    params[:filter] ||= {}
+    normalize_filter_param
     author_type = PlansAuthors::MY_PLANS if params[:filter].empty?
     author_type ||= (params[:filter] || []).delete(:by_author)
 
@@ -56,6 +56,9 @@ class DisciplineContentRecordsController < ApplicationController
 
   def create
     @discipline_content_record = DisciplineContentRecord.new(resource_params)
+    # requisição sem content_record_attributes chega aqui sem registro de conteúdo; sem ele, a
+    # atribuição abaixo estoura antes da validação e as validações do ContentRecord não aparecem
+    @discipline_content_record.build_content_record if @discipline_content_record.content_record.nil?
     @discipline_content_record.content_record.teacher = current_teacher
     @discipline_content_record.content_record.content_ids = content_ids
     @discipline_content_record.content_record.origin = OriginTypes::WEB
@@ -68,11 +71,17 @@ class DisciplineContentRecordsController < ApplicationController
     return render_content_with_multiple_class_numbers if allow_class_number
 
     if @discipline_content_record.save && validate_class_numbers
+      ProductAnalytics.track(
+        'registro_de_conteudo_salvo',
+        acao: 'criado',
+        tipo: 'disciplina',
+        turma_id: @discipline_content_record.classroom_id,
+        disciplina_id: @discipline_content_record.discipline_id,
+        data_aula: @discipline_content_record.record_date
+      )
       respond_with @discipline_content_record, location: discipline_content_records_path
     else
-      set_options_by_user
-
-      render :new
+      render_new_form
     end
   end
 
@@ -87,7 +96,8 @@ class DisciplineContentRecordsController < ApplicationController
   def update
     @discipline_content_record = DisciplineContentRecord.find(params[:id])
     @discipline_content_record.assign_attributes(resource_params)
-    @discipline_content_record.content_record.content_ids = content_ids
+    # requisição sem os atributos do registro de conteúdo não apaga os conteúdos já gravados
+    @discipline_content_record.content_record.content_ids = content_ids if content_record_attributes?
     @discipline_content_record.teacher_id = current_teacher_id
     @discipline_content_record.content_record.current_user = current_user
     @discipline_content_record.current_user = current_user
@@ -95,6 +105,14 @@ class DisciplineContentRecordsController < ApplicationController
     authorize @discipline_content_record
 
     if @discipline_content_record.save
+      ProductAnalytics.track(
+        'registro_de_conteudo_salvo',
+        acao: 'atualizado',
+        tipo: 'disciplina',
+        turma_id: @discipline_content_record.classroom_id,
+        disciplina_id: @discipline_content_record.discipline_id,
+        data_aula: @discipline_content_record.record_date
+      )
       respond_with @discipline_content_record, location: discipline_content_records_path
     else
       set_options_by_user
@@ -126,29 +144,53 @@ class DisciplineContentRecordsController < ApplicationController
 
     if @form.clone!
       flash[:success] = "Registro de conteúdo por disciplina copiado com sucesso!"
+      ProductAnalytics.track(
+        'registro_de_conteudo_salvo',
+        acao: 'copiado',
+        tipo: 'disciplina'
+      )
     end
   end
 
   private
 
+  def render_new_form
+    set_options_by_user
+
+    render :new
+  end
+
   def render_content_with_multiple_class_numbers
-    @class_numbers = resource_params[:class_number].split(',').sort
+    @class_numbers = resource_params[:class_number].to_s.split(',').sort
     @discipline_content_record.class_number = @class_numbers.first
+
+    # sem aula escolhida, a validação de presença do model devolve o erro para o formulário
+    if @class_numbers.empty?
+      @discipline_content_record.valid?
+
+      return render_new_form
+    end
 
     @class_numbers.each do |class_number|
       @discipline_content_record.class_number = class_number
 
-      return render :new if @discipline_content_record.invalid?
+      return render_new_form if @discipline_content_record.invalid?
     end
 
     multiple_content_creator = CreateMultipleContents.new(@class_numbers, @discipline_content_record)
 
     if multiple_content_creator.call
+      ProductAnalytics.track(
+        'registro_de_conteudo_salvo',
+        acao: 'criado',
+        tipo: 'disciplina',
+        turma_id: @discipline_content_record.classroom_id,
+        disciplina_id: @discipline_content_record.discipline_id,
+        data_aula: @discipline_content_record.record_date
+      )
       respond_with @discipline_content_record, location: discipline_content_records_path
     else
-      set_options_by_user
-
-      render :new
+      render_new_form
     end
   end
 
@@ -182,10 +224,18 @@ class DisciplineContentRecordsController < ApplicationController
   end
 
   def content_ids
-    param_content_ids = params[:discipline_content_record][:content_record_attributes][:content_ids] || []
-    content_descriptions = params[:discipline_content_record][:content_record_attributes][:content_descriptions] || []
+    param_content_ids = posted_content_record_attributes[:content_ids] || []
+    content_descriptions = posted_content_record_attributes[:content_descriptions] || []
     new_contents_ids = content_descriptions.map{|v| Content.find_or_create_by_description!(v).id }
     param_content_ids + new_contents_ids
+  end
+
+  def content_record_attributes?
+    posted_content_record_attributes.present?
+  end
+
+  def posted_content_record_attributes
+    params.dig(:discipline_content_record, :content_record_attributes) || {}
   end
 
   def resource_params

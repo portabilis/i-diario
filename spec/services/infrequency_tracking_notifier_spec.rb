@@ -224,6 +224,108 @@ RSpec.describe InfrequencyTrackingNotifier, type: :service do
     end
   end
 
+  # Com o aviso desligado a régua pode ficar inteira nula (ver GeneralConfiguration): sem limiares
+  # não há régua a aplicar, e nenhum valor padrão deve ser inventado.
+  describe '#notify!' do
+    subject(:notifier) { described_class.new }
+
+    let(:classroom) { create(:classroom, :with_student_enrollment_classroom) }
+    let(:school_calendar) { create(:school_calendar, unity: classroom.unity) }
+
+    before do
+      allow(notifier).to receive(:general_configuration).and_return(general_configuration)
+      allow(notifier).to receive(:users_to_notify).and_return([instance_double(User)])
+      allow(notifier).to receive(:classrooms_with_absences).and_return([classroom])
+      allow(notifier).to receive(:school_calendar).and_return(school_calendar)
+      allow(UpdateInfrequencyTrackingMaterializedViewsWorker).to receive(:perform_in)
+    end
+
+    context 'when absence notification is disabled and the thresholds are blank' do
+      let(:general_configuration) do
+        GeneralConfiguration.new(
+          notify_consecutive_or_alternate_absences: false,
+          max_consecutive_absence_days: nil,
+          max_alternate_absence_days: nil,
+          days_to_consider_alternate_absences: nil
+        )
+      end
+
+      it 'does not raise' do
+        expect { notifier.notify! }.not_to raise_error
+      end
+
+      it 'does not create infrequency trackings' do
+        expect { notifier.notify! }.not_to change(InfrequencyTracking, :count)
+      end
+
+      it 'does not enqueue the materialized views refresh' do
+        notifier.notify!
+
+        expect(UpdateInfrequencyTrackingMaterializedViewsWorker).not_to have_received(:perform_in)
+      end
+    end
+
+    context 'when absence notification is disabled but the thresholds are filled' do
+      let(:general_configuration) do
+        GeneralConfiguration.new(
+          notify_consecutive_or_alternate_absences: false,
+          max_consecutive_absence_days: 3,
+          max_alternate_absence_days: 4,
+          days_to_consider_alternate_absences: 5
+        )
+      end
+
+      it 'does not enqueue the materialized views refresh' do
+        notifier.notify!
+
+        expect(UpdateInfrequencyTrackingMaterializedViewsWorker).not_to have_received(:perform_in)
+      end
+    end
+
+    context 'when absence notification is enabled but days_to_consider_alternate_absences is blank' do
+      let(:general_configuration) do
+        GeneralConfiguration.new(
+          notify_consecutive_or_alternate_absences: true,
+          max_consecutive_absence_days: 3,
+          max_alternate_absence_days: 4,
+          days_to_consider_alternate_absences: nil
+        )
+      end
+
+      before { allow(Rails.logger).to receive(:warn) }
+
+      it 'does not raise and logs the missing thresholds' do
+        expect { notifier.notify! }.not_to raise_error
+        expect(Rails.logger).to have_received(:warn).with(a_string_including('days_to_consider_alternate_absences'))
+      end
+    end
+
+    context 'when absence notification is fully configured' do
+      let(:general_configuration) do
+        GeneralConfiguration.new(
+          notify_consecutive_or_alternate_absences: true,
+          max_consecutive_absence_days: 3,
+          max_alternate_absence_days: 4,
+          days_to_consider_alternate_absences: 5
+        )
+      end
+
+      before { allow(notifier).to receive(:school_dates).and_return([]) }
+
+      it 'builds the school dates of each classroom with absences' do
+        notifier.notify!
+
+        expect(notifier).to have_received(:school_dates).with(Date.yesterday, classroom)
+      end
+
+      it 'enqueues the materialized views refresh' do
+        notifier.notify!
+
+        expect(UpdateInfrequencyTrackingMaterializedViewsWorker).to have_received(:perform_in)
+      end
+    end
+  end
+
   describe '#alternating_absences?' do
     subject(:notifier) { described_class.new }
 

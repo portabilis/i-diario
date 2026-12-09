@@ -70,6 +70,15 @@ RSpec.describe ExamRecordReportController, type: :controller do
   end
 
   describe 'GET #form' do
+    it 'redirects to the root path asking for a unity' do
+      allow(controller).to receive(:current_unity).and_return(nil)
+
+      get :form, params: { locale: 'pt-BR' }
+
+      expect(response).to redirect_to(root_path)
+      expect(flash[:alert]).to eq(I18n.t('errors.general.require_current_unity'))
+    end
+
     it 'lists only the unities where the profile teacher has classrooms' do
       create(
         :classroom,
@@ -186,6 +195,10 @@ RSpec.describe ExamRecordReportController, type: :controller do
   end
 
   describe 'POST #report' do
+    let(:report_data) do
+      { header: {}, show_recovery_lowest_note: false, legend: '', any_student_with_dependence: false, pages: [] }
+    end
+
     def post_report(discipline)
       post :report, params: {
         locale: 'pt-BR',
@@ -211,6 +224,76 @@ RSpec.describe ExamRecordReportController, type: :controller do
       post_report(teacher_discipline)
 
       expect(assigns(:exam_record_report_form).errors[:discipline_id]).to be_empty
+    end
+
+    it 'renders the form without calling the report service when the form is invalid' do
+      allow(ReportGenerator).to receive(:call)
+
+      post_report(other_discipline)
+
+      expect(ReportGenerator).not_to have_received(:call)
+      expect(response).to render_template(:form)
+    end
+
+    context 'when the form is valid' do
+      before do
+        allow_any_instance_of(ExamRecordReportForm).to receive(:valid?).and_return(true)
+        allow(ExamRecordReportData).to receive(:call).and_return(report_data)
+      end
+
+      it 'publishes the generated pdf in its own url' do
+        allow(ReportGenerator).to receive(:call).and_return(double(body: '%PDF-1.4 fake'))
+
+        post_report(teacher_discipline)
+
+        expect(ReportGenerator).to have_received(:call).with(anything, driver: :pluto)
+        # O arquivo precisa ficar acessível por GET: o navegador refaz a requisição ao salvar.
+        expect(response).to have_http_status(:found)
+        expect(response.location).to match(%r{/relatorios/registro-de-avaliacao-numerica-\h+\.pdf\z})
+
+        pdf_path = Rails.root.join('public', response.location.sub(%r{\Ahttps?://[^/]+/}, ''))
+        expect(File.read(pdf_path)).to eq('%PDF-1.4 fake')
+        File.delete(pdf_path)
+      end
+
+      it 'renders the form again and notifies when the report service fails' do
+        allow(ReportGenerator).to receive(:call).and_raise(RestClient::Exceptions::OpenTimeout)
+        allow(Honeybadger).to receive(:notify)
+
+        post_report(teacher_discipline)
+
+        expect(Honeybadger).to have_received(:notify)
+        expect(response).to render_template(:form)
+        expect(flash[:alert]).to eq(I18n.t('errors.general.report_generation_failed'))
+      end
+    end
+
+    context 'when the classroom chosen in the form is not the profile classroom' do
+      let(:chosen_classroom) do
+        create(:classroom, :with_teacher_discipline_classroom, teacher: teacher, discipline: teacher_discipline,
+                                                               school_calendar: school_calendar, unity: unity,
+                                                               year: school_calendar.year)
+      end
+      let(:step) { school_calendar.steps.first }
+
+      before do
+        allow_any_instance_of(ExamRecordReportForm).to receive(:valid?).and_return(true)
+        allow(ExamRecordReportData).to receive(:call).and_return(report_data)
+        allow(ReportGenerator).to receive(:call).and_return(double(body: '%PDF-1.4 fake'))
+        allow(controller).to receive(:send_pdf) { controller.head(:ok) }
+        allow(TestSettingFetcher).to receive(:current).and_call_original
+      end
+
+      it 'fetches the test setting of the chosen classroom' do
+        post :report, params: {
+          locale: 'pt-BR',
+          exam_record_report_form: { unity_id: unity.id, classroom_id: chosen_classroom.id,
+                                     discipline_id: teacher_discipline.id, school_calendar_step_id: step.id }
+        }
+
+        expect(TestSettingFetcher).to have_received(:current).with(chosen_classroom, step)
+        expect(TestSettingFetcher).not_to have_received(:current).with(classroom, anything)
+      end
     end
 
     context 'when the unity or the classroom is blank' do
@@ -247,6 +330,171 @@ RSpec.describe ExamRecordReportController, type: :controller do
         expect(assigns(:exam_record_report_form).errors).to include(:unity_id, :classroom_id)
         expect(assigns(:school_calendar_steps)).to be_empty
       end
+    end
+
+    context 'when the step does not follow the calendar of the chosen classroom' do
+      let(:classroom_with_own_calendar) do
+        create(
+          :classroom,
+          :with_teacher_discipline_classroom,
+          :with_classroom_trimester_steps,
+          teacher: teacher,
+          discipline: teacher_discipline,
+          school_calendar: school_calendar,
+          year: school_calendar.year,
+          unity: unity
+        )
+      end
+
+      let(:classroom_step) { classroom_with_own_calendar.calendar.classroom_steps.first }
+      let(:school_step) { school_calendar.steps.first }
+      let(:error_message) { 'não pertence ao calendário da turma selecionada' }
+
+      # A nota no período da etapa mostra que a recusa vem da etapa, e não da falta de notas
+      def create_daily_note(classroom, step)
+        test_date = (step.start_at.to_date..step.end_at.to_date).find { |date| !date.saturday? && !date.sunday? }
+        avaliation = create(
+          :avaliation, :with_teacher_discipline_classroom,
+          classroom: classroom, discipline: teacher_discipline, school_calendar: school_calendar,
+          teacher: teacher, test_date: test_date
+        )
+
+        create(:daily_note, avaliation: avaliation)
+      end
+
+      def post_step_report(classroom, step_params)
+        post :report, params: {
+          locale: 'pt-BR',
+          exam_record_report_form: {
+            unity_id: unity.id,
+            classroom_id: classroom.id,
+            discipline_id: teacher_discipline.id
+          }.merge(step_params)
+        }
+      end
+
+      def form_errors(attribute)
+        assigns(:exam_record_report_form).errors[attribute]
+      end
+
+      before do
+        allow(ReportGenerator).to receive(:call).and_return(double(body: '%PDF-1.4 fake'))
+      end
+
+      it 'rejects a classroom step for a classroom that follows the school steps' do
+        create_daily_note(classroom, classroom_step)
+
+        post_step_report(classroom, school_calendar_classroom_step_id: classroom_step.id)
+
+        expect(response).to render_template(:form)
+        expect(form_errors(:school_calendar_step_id)).to include(error_message)
+      end
+
+      it 'rejects a school step for a classroom with its own calendar' do
+        create_daily_note(classroom_with_own_calendar, school_step)
+
+        post_step_report(classroom_with_own_calendar, school_calendar_step_id: school_step.id)
+
+        expect(response).to render_template(:form)
+        expect(form_errors(:school_calendar_classroom_step_id)).to include(error_message)
+      end
+
+      it 'rejects a school step id that does not exist for a classroom with its own calendar' do
+        post_step_report(classroom_with_own_calendar, school_calendar_step_id: SchoolCalendarStep.maximum(:id).to_i + 1)
+
+        expect(response).to render_template(:form)
+        expect(form_errors(:school_calendar_classroom_step_id)).to include(error_message)
+      end
+
+      it 'rejects a classroom step of another classroom' do
+        another_classroom = create(
+          :classroom,
+          :with_classroom_trimester_steps,
+          school_calendar: school_calendar,
+          year: school_calendar.year,
+          unity: unity
+        )
+        another_classroom_step = another_classroom.calendar.classroom_steps.first
+
+        post_step_report(classroom_with_own_calendar, school_calendar_classroom_step_id: another_classroom_step.id)
+
+        expect(response).to render_template(:form)
+        expect(form_errors(:school_calendar_classroom_step_id)).to include(error_message)
+      end
+
+      it 'requires the step of the calendar the classroom follows' do
+        create_daily_note(classroom_with_own_calendar, classroom_step)
+
+        post_step_report(
+          classroom_with_own_calendar,
+          school_calendar_step_id: '',
+          school_calendar_classroom_step_id: ''
+        )
+
+        expect(response).to render_template(:form)
+        expect(form_errors(:school_calendar_classroom_step_id)).to include('não pode ficar em branco')
+      end
+
+      it 'rejects a school step and a classroom step sent together' do
+        create_daily_note(classroom_with_own_calendar, classroom_step)
+
+        post_step_report(
+          classroom_with_own_calendar,
+          school_calendar_step_id: school_step.id,
+          school_calendar_classroom_step_id: classroom_step.id
+        )
+
+        expect(response).to render_template(:form)
+        expect(form_errors(:school_calendar_classroom_step_id)).to include(error_message)
+      end
+
+      it 'renders the report for a school step of a classroom that follows the school steps' do
+        create_daily_note(classroom, school_step)
+        expect(controller).to receive(:send_pdf).with(anything, start_with('%PDF')) { controller.head(:ok) }
+
+        post_step_report(classroom, school_calendar_step_id: school_step.id)
+      end
+
+      it 'renders the report for a classroom step of a classroom with its own calendar' do
+        create_daily_note(classroom_with_own_calendar, classroom_step)
+        expect(controller).to receive(:send_pdf).with(anything, start_with('%PDF')) { controller.head(:ok) }
+
+        post_step_report(classroom_with_own_calendar, school_calendar_classroom_step_id: classroom_step.id)
+      end
+
+      it 'accepts a classroom step of the chosen classroom' do
+        post_step_report(classroom_with_own_calendar, school_calendar_classroom_step_id: classroom_step.id)
+
+        expect(form_errors(:school_calendar_classroom_step_id)).to be_empty
+      end
+    end
+  end
+
+  describe 'GET #fetch_step' do
+    def fetch_step(classroom)
+      get :fetch_step, params: { locale: 'pt-BR', format: 'json', classroom_id: classroom.id }
+    end
+
+    it 'returns the school steps for a classroom that follows the school steps' do
+      fetch_step(classroom)
+
+      expect(JSON.parse(response.body)['step_type']).to eq(StepTypes::GENERAL)
+      expect(response_ids('steps')).to match_array(school_calendar.steps.map(&:id))
+    end
+
+    it 'returns the classroom steps for a classroom with its own calendar' do
+      classroom_with_own_calendar = create(
+        :classroom,
+        :with_classroom_trimester_steps,
+        school_calendar: school_calendar,
+        year: school_calendar.year,
+        unity: unity
+      )
+
+      fetch_step(classroom_with_own_calendar)
+
+      expect(JSON.parse(response.body)['step_type']).to eq(StepTypes::CLASSROOM)
+      expect(response_ids('steps')).to match_array(classroom_with_own_calendar.calendar.classroom_steps.map(&:id))
     end
   end
 end

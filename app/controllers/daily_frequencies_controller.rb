@@ -1,6 +1,13 @@
 class DailyFrequenciesController < ApplicationController
+  include ClassroomReach
+  include MissingAbsenceJustificationHandling
+
   before_action :require_current_classroom
+  before_action :require_current_unity
   before_action :require_teacher
+  before_action :require_current_school_calendar, only: [
+    :new, :form, :create, :edit_multiple, :create_or_update_multiple
+  ]
   before_action :set_number_of_classes, only: [:new, :form, :create, :edit_multiple]
   before_action :require_allow_to_modify_prev_years, only: [:create, :destroy_multiple]
   before_action :require_valid_daily_frequency_classroom
@@ -184,6 +191,10 @@ class DailyFrequenciesController < ApplicationController
   end
 
   def create_or_update_multiple
+    authorize DailyFrequency
+    authorize_classroom_reach(daily_frequency_params[:classroom_id])
+    students_without_absence_justification = []
+
     begin
       daily_frequency_record = nil
       daily_frequency_attributes = daily_frequency_params
@@ -254,6 +265,10 @@ class DailyFrequenciesController < ApplicationController
             daily_frequency_attributes
           )
 
+          students_without_absence_justification |= remove_missing_absence_justifications(
+            daily_frequency_students_params
+          )
+
           daily_frequency_record.assign_attributes(daily_frequency_students_params)
 
           daily_frequency_record.save!
@@ -267,6 +282,19 @@ class DailyFrequenciesController < ApplicationController
     end
 
     flash[:success] = t('.daily_frequency_success')
+
+    ProductAnalytics.track(
+      'frequencia_registrada',
+      turma_id: daily_frequency_record.classroom_id,
+      disciplina_id: daily_frequency_record.discipline_id,
+      tipo_frequencia: analytics_frequency_type(daily_frequency_record.discipline_id),
+      data_aula: daily_frequency_record.frequency_date
+    )
+
+    warn_students_without_absence_justification(
+      students_without_absence_justification,
+      daily_frequency_record.classroom_id
+    )
 
     UniqueDailyFrequencyStudentsCreator.call_worker(
       current_entity.id,
@@ -304,6 +332,7 @@ class DailyFrequenciesController < ApplicationController
 
     if @daily_frequencies.any?
       authorize @daily_frequencies.first
+      authorize_each_classroom_reach(@daily_frequencies)
 
       classroom_dates = @daily_frequencies.map { |daily_frequency|
         [daily_frequency.classroom_id, daily_frequency.frequency_date]
@@ -346,12 +375,16 @@ class DailyFrequenciesController < ApplicationController
     @daily_frequency = DailyFrequency.find(params[:id])
 
     authorize @daily_frequency
+    authorize_classroom_reach(@daily_frequency.classroom_id)
 
     respond_with @daily_frequency
   end
 
   def history_multiple
     @daily_frequencies = DailyFrequency.where(id: params[:daily_frequencies_ids])
+
+    authorize(DailyFrequency, :history?)
+    authorize_each_classroom_reach(@daily_frequencies)
 
     respond_with @daily_frequencies
   end
@@ -520,6 +553,13 @@ class DailyFrequenciesController < ApplicationController
     @number_of_classes = current_school_calendar.number_of_classes
   end
 
+  def require_current_school_calendar
+    return if current_school_calendar
+
+    flash[:alert] = t('errors.daily_frequencies.require_school_calendar')
+    redirect_to root_path
+  end
+
   def require_teacher
     return if current_teacher.present?
 
@@ -628,5 +668,19 @@ class DailyFrequenciesController < ApplicationController
         daily_frequency_student[:absence_justification_student_id] = existing_justifications[student_id]
       end
     end
+  end
+
+  def remove_missing_absence_justifications(daily_frequency_students_params)
+    students_attributes = daily_frequency_students_params[:students_attributes].values
+    missing_ids = missing_absence_justification_student_ids(
+      students_attributes.map { |attributes| attributes[:absence_justification_student_id] }
+    )
+
+    missing_attributes = students_attributes.select do |attributes|
+      missing_ids.include?(attributes[:absence_justification_student_id].to_i)
+    end
+    missing_attributes.each { |attributes| attributes[:absence_justification_student_id] = nil }
+
+    missing_attributes.map { |attributes| attributes[:student_id].to_i }
   end
 end

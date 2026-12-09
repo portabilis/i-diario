@@ -18,6 +18,7 @@ const SCRIPT_PATH = path.resolve(
 const scriptSource = fs.readFileSync(SCRIPT_PATH, 'utf-8');
 
 let requests;
+let flashMessages;
 
 function formHtml() {
   return `
@@ -25,7 +26,12 @@ function formHtml() {
       <input id="exam_record_report_form_unity_id" type="hidden" value="1">
       <input id="exam_record_report_form_classroom_id" type="hidden" value="10">
       <input id="exam_record_report_form_discipline_id" type="hidden" value="100">
-      <input id="exam_record_report_form_school_calendar_step_id" type="hidden" value="">
+      <div class="hidden" classroom-step-container>
+        <input id="exam_record_report_form_school_calendar_classroom_step_id" type="hidden" value="">
+      </div>
+      <div school-step-container>
+        <input id="exam_record_report_form_school_calendar_step_id" type="hidden" value="">
+      </div>
       <button id="send-form"></button>
     </form>
   `;
@@ -45,6 +51,7 @@ function stubPlugins() {
 
 function stubGlobals() {
   window.FlashMessages = function () {
+    flashMessages = this;
     this.info = jest.fn();
     this.error = jest.fn();
   };
@@ -82,12 +89,22 @@ function respond(route, data) {
   request.deferred.resolve(data);
 }
 
+function failRequest(route) {
+  const request = requests.find((candidate) => candidate.options.url.startsWith(`/${route}?`));
+
+  request.options.error();
+  request.deferred.reject();
+}
+
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const $ = (selector) => window.jQuery(selector);
 
-async function changeClassroom(disciplines) {
+async function changeClassroom(disciplines, stepType = 'general') {
   $('#exam_record_report_form_classroom_id').val('20').trigger('change');
-  respond('fetch_step_exam_record_report', [{ id: 1, description: '1º Bimestre' }]);
+  respond('fetch_step_exam_record_report', {
+    step_type: stepType,
+    steps: [{ id: 1, description: '1º Bimestre' }]
+  });
   await flush();
   respond('exam_record_report_disciplines', { disciplines: disciplines });
 }
@@ -140,6 +157,102 @@ describe('step on classroom change', () => {
     expect($('#exam_record_report_form_school_calendar_step_id').data('options')).toEqual([
       { id: 1, text: '1º Bimestre' }
     ]);
+  });
+
+  it('shows the classroom step field when the classroom has its own calendar', async () => {
+    $('#exam_record_report_form_school_calendar_step_id').val('1');
+
+    await changeClassroom([{ id: 200, name: 'Matemática', text: 'Matemática' }], 'classroom');
+
+    expect($('#exam_record_report_form_school_calendar_classroom_step_id').val()).toBe('');
+    expect($('#exam_record_report_form_school_calendar_classroom_step_id').data('options')).toEqual([
+      { id: 1, text: '1º Bimestre' }
+    ]);
+    expect($('#exam_record_report_form_school_calendar_step_id').val()).toBe('');
+    expect($('#exam_record_report_form_school_calendar_step_id').data('options')).toEqual([]);
+    expect($('[classroom-step-container]').hasClass('hidden')).toBe(false);
+    expect($('[school-step-container]').hasClass('hidden')).toBe(true);
+  });
+
+  it('shows the school step field when the classroom follows the school steps', async () => {
+    $('[classroom-step-container]').removeClass('hidden');
+    $('[school-step-container]').addClass('hidden');
+    $('#exam_record_report_form_school_calendar_classroom_step_id').val('5');
+
+    await changeClassroom([{ id: 200, name: 'Matemática', text: 'Matemática' }], 'general');
+
+    expect($('#exam_record_report_form_school_calendar_step_id').data('options')).toEqual([
+      { id: 1, text: '1º Bimestre' }
+    ]);
+    expect($('#exam_record_report_form_school_calendar_classroom_step_id').val()).toBe('');
+    expect($('#exam_record_report_form_school_calendar_classroom_step_id').data('options')).toEqual([]);
+    expect($('[school-step-container]').hasClass('hidden')).toBe(false);
+    expect($('[classroom-step-container]').hasClass('hidden')).toBe(true);
+  });
+});
+
+describe('classroom change when the step request fails', () => {
+  it('fetches the disciplines without waiting for the steps', async () => {
+    $('#exam_record_report_form_classroom_id').val('20').trigger('change');
+
+    const disciplinesRequest = requests.find((request) => request.options.url.includes('disciplines'));
+
+    expect(disciplinesRequest.options.url).toBe('/exam_record_report_disciplines?classroom_id=20&format=json');
+
+    respond('exam_record_report_disciplines', {
+      disciplines: [{ id: 200, name: 'Matemática', text: 'Matemática' }]
+    });
+    await flush();
+
+    expect($('#exam_record_report_form_discipline_id').val()).toBe('200');
+  });
+
+  it('clears the previous step and shows the error when the step request fails', async () => {
+    $('#exam_record_report_form_school_calendar_step_id').val('1');
+
+    $('#exam_record_report_form_classroom_id').val('20').trigger('change');
+    failRequest('fetch_step_exam_record_report');
+    await flush();
+
+    expect($('#exam_record_report_form_school_calendar_step_id').val()).toBe('');
+    expect($('#exam_record_report_form_school_calendar_classroom_step_id').val()).toBe('');
+    expect(flashMessages.error).toHaveBeenCalledWith('Ocorreu um erro ao buscar a etapa da turma.');
+    expect(requests.some((request) => request.options.url.includes('disciplines'))).toBe(true);
+  });
+
+  it('treats a step response without the steps list as an error', async () => {
+    $('#exam_record_report_form_school_calendar_step_id').val('1');
+
+    $('#exam_record_report_form_classroom_id').val('20').trigger('change');
+    expect(() => {
+      respond('fetch_step_exam_record_report', [{ id: 1, description: '1º Bimestre' }]);
+    }).not.toThrow();
+    await flush();
+
+    expect($('#exam_record_report_form_school_calendar_step_id').val()).toBe('');
+    expect(flashMessages.error).toHaveBeenCalledWith('Ocorreu um erro ao buscar a etapa da turma.');
+  });
+
+  it('logs the step response that does not have the steps list', async () => {
+    const consoleError = jest.spyOn(window.console, 'error').mockImplementation(() => {});
+
+    $('#exam_record_report_form_classroom_id').val('20').trigger('change');
+    respond('fetch_step_exam_record_report', [{ id: 1, description: '1º Bimestre' }]);
+    await flush();
+
+    expect(consoleError).toHaveBeenCalled();
+
+    consoleError.mockRestore();
+  });
+
+  it('requests the steps and the disciplines as JSON', () => {
+    $('#exam_record_report_form_classroom_id').val('20').trigger('change');
+
+    const stepsRequest = requests.find((request) => request.options.url.includes('fetch_step'));
+    const disciplinesRequest = requests.find((request) => request.options.url.includes('disciplines'));
+
+    expect(stepsRequest.options.dataType).toBe('json');
+    expect(disciplinesRequest.options.dataType).toBe('json');
   });
 });
 

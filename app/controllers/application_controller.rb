@@ -3,6 +3,11 @@ require "application_responder"
 class ApplicationController < ActionController::Base
   MAX_STEPS_FOR_SCHOOL_CALENDAR = 4
 
+  # Scopes de filtro legítimos que não seguem o prefixo by_. Os demais vêm da URL e só
+  # passam se a relation responder por eles: sem isso, filter[where] vira SQL e
+  # filter[delete_all]/filter[update_all] escrevem em massa.
+  FILTER_SCOPES_WITHOUT_BY_PREFIX = %w[page per different_than start_with_description scheduled].freeze
+
   unless Rails.env.development?
     rescue_from Exception, :with => :error_generic
   end
@@ -17,6 +22,8 @@ class ApplicationController < ActionController::Base
   before_action :set_honeybadger_context
   around_action :set_user_current
   around_action :set_thread_origin_type
+  # Depois dos around_action: o after_action dele precisa da rede, do usuário e da origem da requisição
+  include ProductAnalyticsTracking
 
   respond_to :html, :json
 
@@ -38,22 +45,59 @@ class ApplicationController < ActionController::Base
   before_action :check_user_first_access, if: :user_signed_in?
 
   has_scope :q do |controller, scope, value|
-    scope.search(value).limit(10)
+    apply_text_search(controller, scope, value)
   end
 
   has_scope :filter, type: :hash do |controller, scope, value|
-   filters = value.select { |filter_name, filter_value| filter_value.present? }
-   filters.each do |filter_name, filter_value|
-     scope = scope.send(filter_name, filter_value)
-   end
+    apply_filter_scopes(controller, scope, value)
+  end
 
-   scope
- end
+  def self.apply_filter_scopes(controller, scope, filters)
+    # 'empty' é o id da opção em branco que os select2 inserem; escolhê-la equivale a não filtrar
+    applicable_filters = filters.select do |_filter_name, filter_value|
+      filter_value.present? && filter_value != Select2Input::EMPTY_ELEMENT_ID
+    end
+    applicable_filters.each do |filter_name, filter_value|
+      unless filter_scope_allowed?(scope, filter_name)
+        Rails.logger.warn("Filtro recusado: #{filter_name.to_s.inspect} em #{controller.class.name}")
+        next
+      end
+
+      scope = scope.public_send(filter_name, filter_value)
+    end
+
+    scope
+  end
+
+  def self.filter_scope_allowed?(scope, filter_name)
+    name = filter_name.to_s
+    allowed_name = name.start_with?('by_') || FILTER_SCOPES_WITHOUT_BY_PREFIX.include?(name)
+
+    allowed_name && scope.respond_to?(name)
+  end
+
+  # O q vem da URL para qualquer listagem; só os models que definem search têm o que filtrar.
+  # Sem o guarda, o termo estoura NoMethodError na listagem que não tem busca textual.
+  def self.apply_text_search(controller, scope, value)
+    unless scope.respond_to?(:search)
+      Rails.logger.warn("Busca textual recusada: q em #{controller.class.name}")
+      return scope
+    end
+
+    scope.search(value).limit(10)
+  end
 
   rescue_from Pundit::NotAuthorizedError, with: :user_not_authorized
   rescue_from IeducarApi::Base::ApiError, with: :rescue_from_api_error
 
   protected
+
+  # Listagens aceitam `filter` (ou o parâmetro de filtro passado em `name`) apenas como hash
+  # (`filter[by_classroom_id]=...`); valor escalar ou lista vindo de URL escrita à mão é
+  # tratado como ausência de filtro.
+  def normalize_filter_param(name = :filter)
+    params[name] = {} unless params[name].is_a?(ActionController::Parameters)
+  end
 
   with_options to: :current_user, allow_nil: true do
     delegate :current_unity, :current_teacher, :current_teacher_id, :can_change_school_year?, :current_school_year
@@ -231,6 +275,14 @@ class ApplicationController < ActionController::Base
     return if current_user_classroom
 
     flash[:alert] = t('errors.general.require_current_classroom')
+
+    redirect_to root_path
+  end
+
+  def require_current_unity
+    return if current_unity
+
+    flash[:alert] = t('errors.general.require_current_unity')
 
     redirect_to root_path
   end
@@ -413,6 +465,8 @@ class ApplicationController < ActionController::Base
     if username && server && dir
       system("rsync -aHAXx --remove-source-files --quiet \"ssh -T -c aes128-gcm@openssh.com -o Compression=no -x \" #{Rails.root}/public#{name} #{username}@#{server}:#{dir}")
     end
+
+    ProductAnalytics.track('relatorio_emitido', relatorio: prefix, tela: controller_name)
 
     redirect_to name
   end

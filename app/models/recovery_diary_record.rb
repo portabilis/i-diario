@@ -53,6 +53,8 @@ class RecoveryDiaryRecord < ActiveRecord::Base
 
   before_validation :self_assign_to_students
 
+  before_destroy :destroy_students_including_discarded
+
   attr_accessor :creator_type
 
   def school_calendar
@@ -90,5 +92,12 @@ class RecoveryDiaryRecord < ActiveRecord::Base
 
   def self_assign_to_students
     students.each { |student| student.recovery_diary_record = self }
+  end
+
+  # A associação students herda o default_scope kept e o join com students, então o
+  # dependent: :destroy não alcança linhas descartadas e a FK barra a exclusão da recuperação.
+  # A consulta vai pela classe e pelo escopo da FK para não passar pelo join.
+  def destroy_students_including_discarded
+    RecoveryDiaryRecordStudent.with_discarded.by_recovery_diary_record_id(id).destroy_all
   end
 end

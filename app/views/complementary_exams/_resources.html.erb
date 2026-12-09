@@ -8,7 +8,7 @@
       <tr>
         <td><%= complementary_exam.unity %></td>
         <td><%= complementary_exam.classroom %></td>
-        <td><%= complementary_exam.discipline %></td>
+        <td><%= complementary_exam.discipline&.description %></td>
         <td><%= complementary_exam.complementary_exam_setting %></td>
         <td><%= complementary_exam.step %></td>
         <td><%= l(complementary_exam.recorded_at) %></td>

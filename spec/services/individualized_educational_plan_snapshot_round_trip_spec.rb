@@ -96,4 +96,31 @@ RSpec.describe 'PEI snapshot round-trip', type: :service do
     expect(snapshot_line['component_name']).to eq('Matemática')
     expect(Discipline.find(snapshot_line['discipline_id']).description).to eq('Matemática I')
   end
+
+  it 'restores the skills of sections 4 and 5 with their statuses and the link between them' do
+    plan = create(:individualized_educational_plan)
+    review_date = create(:iep_review_date, iep: plan, review_date: Date.current)
+    discipline = create(:discipline, description: 'Ciências')
+    planning = create(:iep_curricular_planning, iep: plan, iep_review_date: review_date, discipline: discipline)
+    planned = create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Observar', position: 1)
+    create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Registrar', position: 2)
+    evaluation = create(:iep_periodic_evaluation, iep: plan, iep_review_date: review_date, discipline: discipline)
+    create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation, iep_planned_skill: planned,
+                                  description: 'Observar', status: IepSkillStatuses::ACQUIRED, position: 1)
+    create(:iep_skill_evaluation, iep_periodic_evaluation: evaluation, description: 'Extra', status: nil, position: 2)
+
+    restored = publish_and_restore(plan)
+
+    restored_planning = restored.iep_curricular_plannings.first
+    restored_evaluation = restored.iep_periodic_evaluations.first
+    expect(restored_planning.iep_planned_skills.map(&:description)).to eq(%w[Observar Registrar])
+    # "Registrar" ainda não foi avaliada: entra na versão como pendente, ligada à planejada restaurada.
+    expect(restored_evaluation.iep_skill_evaluations.map { |skill| [skill.description, skill.status, skill.from_planning] })
+      .to eq([['Observar', 'acquired', true], ['Extra', nil, false], ['Registrar', nil, true]])
+    expect(restored_evaluation.iep_skill_evaluations.first.iep_planned_skill_id)
+      .to eq(restored_planning.iep_planned_skills.first.id)
+    expect(restored_evaluation.iep_skill_evaluations.last.iep_planned_skill_id)
+      .to eq(restored_planning.iep_planned_skills.last.id)
+    expect(restored_evaluation.planning).to equal(restored_planning)
+  end
 end

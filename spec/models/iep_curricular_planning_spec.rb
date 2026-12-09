@@ -87,7 +87,7 @@ RSpec.describe IepCurricularPlanning, type: :model do
   describe '#empty_content?' do
     it 'is true when all text fields and accommodations are blank' do
       planning = build(:iep_curricular_planning, long_term_goal: '', stage_objectives: '',
-                                                 skills_to_develop: '', methodologies: '')
+                                                 methodologies: '')
 
       expect(planning.empty_content?).to eq(true)
     end
@@ -96,6 +96,21 @@ RSpec.describe IepCurricularPlanning, type: :model do
       planning = build(:iep_curricular_planning, long_term_goal: 'Meta')
 
       expect(planning.empty_content?).to eq(false)
+    end
+
+    it 'is false when only planned skills exist (no text)' do
+      planning = build(:iep_curricular_planning, long_term_goal: '', stage_objectives: '', methodologies: '')
+      planning.iep_planned_skills.build(description: 'Habilidade planejada')
+
+      expect(planning.empty_content?).to eq(false)
+    end
+
+    it 'ignores planned skills marked for destruction' do
+      planning = create(:iep_curricular_planning, long_term_goal: '')
+      create(:iep_planned_skill, iep_curricular_planning: planning)
+      planning.reload.iep_planned_skills.each(&:mark_for_destruction)
+
+      expect(planning.empty_content?).to eq(true)
     end
 
     it 'is false when only accommodations are selected (no text)' do
@@ -131,6 +146,20 @@ RSpec.describe IepCurricularPlanning, type: :model do
       planning.save!
 
       expect(planning.reload.environmental_accommodation_option_ids).to match_array([environmental.id])
+    end
+  end
+
+  describe 'planned skills nested attributes' do
+    it 'persists the skills in the given order and discards a new skill without description' do
+      planning = create(:iep_curricular_planning)
+
+      planning.update!(iep_planned_skills_attributes: {
+                         '0' => { description: 'Segunda', position: 2 },
+                         '1' => { description: 'Primeira', position: 1 },
+                         '2' => { description: '', position: 3 }
+                       })
+
+      expect(planning.reload.iep_planned_skills.map(&:description)).to eq(%w[Primeira Segunda])
     end
   end
 end

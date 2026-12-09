@@ -1,42 +1,104 @@
 name: Tests
 
+# Execução avulsa carrega o motivo no nome; nos demais eventos o GitHub aplica o nome padrão.
+run-name: ${{ inputs.motivo && format('Tests avulso - {0}', inputs.motivo) || '' }}
+
+# O mesmo arquivo serve a dois cenários, escolhidos pelo repositório em que a run acontece:
+# - repositório da organização com runners self-hosted (todos, menos o público portabilis/i-diario):
+#   a suíte roda no push para `main` e, em qualquer outra branch, só por disparo manual
+#     gh workflow run tests.yml --ref <branch> -f motivo='<por quê>'
+#   e, com `-f maquina=github-hosted`, na mesma máquina do repositório público.
+#   Outro workflow pode chamar este por `workflow_call`, passando o commit a testar. Cada execução
+#   ocupa os runners self-hosted que a `main` também usa, por isso a run de pull request é pulada.
+# - repositório público e forks: a suíte roda no `ubuntu-24.04` do GitHub, também em pull request.
+#   A imagem é fixada porque o Ruby 2.7 e as extensões nativas das gems antigas (pg_query) não
+#   acompanham o `ubuntu-latest`, que muda de versão do Ubuntu e do GCC com o tempo.
+#
+# O RSpec roda em quatro jobs paralelos, cada um com seu Postgres e seu Redis, ao lado do Jest.
+# O job `result` junta todos na conclusão da run e, fora da run chamada por `workflow_call` e da
+# run de pull request, no status de commit `rspec`.
 on:
   push:
     branches:
       - main
-      - tc-gh-actions
+
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+
+  # `motivo` é obrigatório: a execução avulsa disputa os runners com a `main`, e o valor aparece
+  # no nome da run na aba Actions.
+  workflow_dispatch:
+    inputs:
+      motivo:
+        description: 'Por que esta execução avulsa é necessária'
+        required: true
+      # Com `github-hosted`, a execução avulsa roda na mesma máquina do GitHub que o repositório
+      # público usa, sem ocupar os runners self-hosted. Fora do `workflow_dispatch` o valor é nulo.
+      maquina:
+        description: 'Máquina da execução avulsa'
+        type: choice
+        default: self-hosted
+        options:
+          - self-hosted
+          - github-hosted
+
+  # `ref` é o commit testado. A run chamada fica no contexto do chamador (um `schedule` roda na
+  # branch padrão), então `github.sha` não é o commit testado e o status `rspec` não é publicado:
+  # o resultado é a conclusão da run do chamador.
+  workflow_call:
+    inputs:
+      ref:
+        description: 'SHA do commit a testar'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  # O status de commit `rspec` é o que a run de `workflow_dispatch` deixa no commit da branch;
+  # sem ele o resultado só aparece na aba Actions.
+  statuses: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  default:
-    name: Unit and Integration
+  rspec:
+    name: RSpec (${{ matrix.group }}/${{ strategy.job-total }})
 
-    if: "! github.event.pull_request.draft"
+    if: ${{ github.event_name != 'pull_request' || github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis' }}
+    runs-on: ${{ (github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis' || inputs.maquina == 'github-hosted') && 'ubuntu-24.04' || fromJSON('["self-hosted", "linux"]') }}
+    # Cada grupo roda cerca de um quarto da suíte, e nos runners compartilhados um grupo sem falha
+    # pode passar de 35 minutos: o limite cobre esse caso sem esconder falha de teste.
+    timeout-minutes: 60
 
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # Um grupo que falha não cancela os outros: a run mostra todas as falhas de uma vez, e
+    # "Re-run failed jobs" repete só o grupo que falhou.
+    strategy:
+      fail-fast: false
+      # Os arquivos de cada grupo saem de script/rspec_groups.rb, pelo tempo medido em
+      # spec/rspec_timings.json. O total de grupos é o tamanho desta lista (strategy.job-total).
+      matrix:
+        group: [1, 2, 3, 4]
 
     env:
       RAILS_ENV: test
 
     services:
       postgres:
-        image: postgres
+        image: postgres:18-alpine
         env:
           POSTGRES_USER: idiario
           POSTGRES_PASSWORD: idiario
           POSTGRES_DB: idiario_test
         ports:
           - 5432:5432
-        options:
-          --health-cmd pg_isready
+        options: --health-cmd pg_isready
           --health-interval 10s
           --health-timeout 5s
           --health-retries 3
 
       redis:
-        image: redis
+        image: redis:8-alpine
         ports:
           - 6379:6379
         options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 3
@@ -44,17 +106,50 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
+      # O `context` é o mesmo do job `result`: contexto igual atualiza o status, contexto
+      # diferente criaria um segundo e deixaria este pendente. Todo grupo publica, porque o
+      # primeiro a sair da fila varia. Em pull request não publica: o token de PR vinda de fork
+      # é só de leitura, e a PR já mostra os jobs como checks.
+      - name: Publish pending status
+        if: ${{ !inputs.ref && github.event_name != 'pull_request' }}
+        uses: actions/github-script@v9
+        with:
+          script: |
+            await github.rest.repos.createCommitStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              sha: context.sha,
+              state: 'pending',
+              context: 'rspec',
+              description: 'Suíte em execução',
+              target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+            })
+
+      # O upload do brasão e os specs dele processam a imagem com o ImageMagick, pelo MiniMagick.
+      # O runner self-hosted traz o binário; a imagem do GitHub, não.
       - name: Install ImageMagick
+        if: ${{ runner.environment == 'github-hosted' }}
         run: sudo apt-get update && sudo apt-get install -y imagemagick
 
       - name: Setup Ruby and install gems
         uses: ruby/setup-ruby@v1
         with:
+          # Versão do Ruby vem do .ruby-version; RubyGems e Bundler ficam
+          # pinados aqui para builds reproduzíveis.
           ruby-version: .ruby-version
           rubygems: "3.3.22"
           bundler: "2.4.22"
           bundler-cache: true
+
+      # Os specs que renderizam templates EJS (gem ejs) rodam pelo ExecJS, que precisa de um
+      # runtime JavaScript na máquina; o runner self-hosted não traz Node.
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
 
       - name: Configure database
         run: cp config/database.sample.yml config/database.yml
@@ -71,25 +166,70 @@ jobs:
               REDIS_MODE: 'standalone'
           " > config/secrets.yml
 
+      # Banco descartável de CI: durabilidade desligada para a escrita em disco não pesar na suíte.
+      # O pg_reload_conf aplica os três sem reiniciar o servidor, para as conexões abertas depois.
+      - name: Tune Postgres for CI
+        run: |
+          docker exec ${{ job.services.postgres.id }} psql -U idiario -d idiario_test \
+            -c "ALTER SYSTEM SET fsync = off" \
+            -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" \
+            -c "SELECT pg_reload_conf()"
+
       - name: Migrate
         run: |
           RAILS_ENV=test bundle exec rake db:migrate
 
+      # O primeiro spec que renderiza o layout compila o application.js e o application.css do
+      # Sprockets (Sass em Ruby), o que leva minutos e se paga uma vez por processo, ou seja, uma
+      # vez por grupo. O cache do Sprockets em tmp/cache/assets vem do run anterior com os mesmos
+      # assets. Restore e save ficam separados para o grupo com spec falhando também gravar.
+      - name: Restore Sprockets cache
+        id: sprockets-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: tmp/cache/assets
+          key: sprockets-${{ hashFiles('app/assets/**', 'vendor/assets/**', 'lib/assets/**', 'Gemfile.lock', 'config/initializers/assets.rb') }}
+          restore-keys: sprockets-
+
+      # A lista explícita de arquivos dispensa o padrão do .rspec, então os `.feature` do turnip
+      # (spec/acceptance) ficam de fora sem `--exclude-pattern`. O relatório JSON alimenta a
+      # atualização de spec/rspec_timings.json.
       - name: Tests
         run: |
-          RAILS_ENV=test bundle exec rspec --exclude-pattern 'spec/acceptance/*.feature'
+          ruby script/rspec_groups.rb list ${{ matrix.group }} ${{ strategy.job-total }} > "$RUNNER_TEMP/spec_files"
+          echo "$(wc -l < "$RUNNER_TEMP/spec_files") arquivos no grupo ${{ matrix.group }}"
+          mapfile -t spec_files < "$RUNNER_TEMP/spec_files"
+          bundle exec rspec --format documentation --format json --out tmp/rspec_timings.json "${spec_files[@]}"
+
+      - name: Save Sprockets cache
+        if: always() && steps.sprockets-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: tmp/cache/assets
+          key: ${{ steps.sprockets-cache.outputs.cache-primary-key }}
+
+      - name: Upload spec timings
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rspec-timings-${{ matrix.group }}
+          path: tmp/rspec_timings.json
+          if-no-files-found: warn
+          retention-days: 30
 
   javascript:
     name: JavaScript
 
-    if: "! github.event.pull_request.draft"
-
-    runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'pull_request' || github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis' }}
+    runs-on: ${{ (github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis' || inputs.maquina == 'github-hosted') && 'ubuntu-24.04' || fromJSON('["self-hosted", "linux"]') }}
     timeout-minutes: 10
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Setup Node
         uses: actions/setup-node@v7
@@ -101,3 +241,40 @@ jobs:
 
       - name: Tests
         run: npm test
+
+  # Fecha o status de commit `rspec` (fora da run chamada por `workflow_call` e da run de pull
+  # request) e define a conclusão da run. `always()` faz o job rodar também quando um grupo falha ou
+  # a run é cancelada: sem ele o status pendente nunca seria fechado. `cancelled` (concurrency ou
+  # timeout) conta como falha, para o resultado não dizer que passou o que não terminou.
+  result:
+    name: Result
+    if: ${{ always() && (github.event_name != 'pull_request' || github.repository == 'portabilis/i-diario' || github.repository_owner != 'portabilis') }}
+    needs: [rspec, javascript]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Publish result status
+        uses: actions/github-script@v9
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          TESTED_REF: ${{ inputs.ref }}
+          PUBLISH_STATUS: ${{ github.event_name != 'pull_request' }}
+        with:
+          script: |
+            const needs = JSON.parse(process.env.NEEDS);
+            const failed = Object.entries(needs)
+              .filter(([, job]) => job.result !== 'success')
+              .map(([name, job]) => `${name}: ${job.result}`);
+            if (!process.env.TESTED_REF && process.env.PUBLISH_STATUS === 'true') {
+              await github.rest.repos.createCommitStatus({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                sha: context.sha,
+                state: failed.length === 0 ? 'success' : 'failure',
+                context: 'rspec',
+                description: failed.length === 0 ? 'Suíte passou' : `Suíte não passou (${failed.join(', ')})`,
+                target_url: `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`,
+              })
+            }
+            if (failed.length > 0) core.setFailed(`Suíte não passou (${failed.join(', ')})`);

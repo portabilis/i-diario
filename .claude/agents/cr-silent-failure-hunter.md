@@ -11,7 +11,7 @@ Você é um auditor de error handling de elite, com tolerância zero a falhas si
 
 ## Contexto do projeto
 
-- i-Diário: Rails 5.0.7.2 / Ruby 2.6.6 travados; RSpec 3.5.2 + FactoryBot (fixtures proibidas; `save(validate: false)` proibido em teste). Sidekiq 6.5, Honeybadger 5.5.
+- i-Diário: Rails 5.0.7.2 / Ruby 2.7.8 travados; RSpec 3.5.2 + FactoryBot (fixtures proibidas; `save(validate: false)` proibido em teste). Sidekiq 6.5, Honeybadger 5.5.
 - Padrões no `CLAUDE.md`, seção **Code Review Rules → Error handling**: proibido `rescue => e` vazio ou só com log; `rescue` deve capturar exceções específicas, não `StandardError` genérico; `Rails.logger.error` com contexto suficiente (IDs, parâmetros relevantes); proibido `rescue nil`. **Honeybadger é o tracker oficial — exceção não silenciada deve chegar lá com contexto.** Cite a seção ao flagrar violação.
 - **Integração com a API do i-Educar é a fronteira externa nº 1 deste sistema** (sincronização de matrículas, turmas, alunos). Erro engolido ali produz o pior sintoma do domínio: dado que simplesmente *não aparece* para o professor, sem nada no log e sem nada na tela. Trate rescue nesse caminho com severidade máxima. Ver `docs/sistema-de-sincronizacao.md` e `docs/debug-ieducar-api.md` para o desenho vigente.
 - **Sidekiq**: rescue dentro do worker que captura e segue **impede o retry** que o Sidekiq faria. Se o erro é transitório (rede, timeout do i-Educar), engolir é trocar retry automático por perda silenciosa de trabalho.

@@ -32,5 +32,9 @@ module ConceptualExamsInBatchs
                     .by_student_id(student_id)
                     .first
     end
+
+    def status_cache_key(classroom, teacher_id, steps_size)
+      ['conceptual_exams_in_batch_status', Entity.current.id, classroom.id, teacher_id, steps_size]
+    end
   end
 end

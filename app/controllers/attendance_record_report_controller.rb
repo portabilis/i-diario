@@ -1,7 +1,9 @@
 class AttendanceRecordReportController < ApplicationController
   include DateValidation
+  include SendsPlutoReport
 
   before_action :require_current_classroom
+  before_action :require_current_unity
   before_action :require_current_teacher
 
   def form
@@ -25,30 +27,34 @@ class AttendanceRecordReportController < ApplicationController
     )
 
     if @attendance_record_report_form.valid?
-      attendance_record_report = AttendanceRecordReport.build(
-        current_entity_configuration,
-        current_teacher,
-        current_user_school_year,
-        @attendance_record_report_form.start_at,
-        @attendance_record_report_form.end_at,
-        @attendance_record_report_form.daily_frequencies,
-        @attendance_record_report_form.enrollment_classrooms_list,
-        @attendance_record_report_form.school_calendar_events,
-        @attendance_record_report_form.school_calendar,
-        @attendance_record_report_form.second_teacher_signature,
-        @attendance_record_report_form.students_frequencies_percentage,
-        current_user,
-        resource_params[:classroom_id]
+      @report_data = AttendanceRecordReportData.call(
+        entity_configuration: current_entity_configuration,
+        teacher: current_teacher,
+        year: current_user_school_year,
+        start_at: @attendance_record_report_form.start_at,
+        end_at: @attendance_record_report_form.end_at,
+        daily_frequencies: @attendance_record_report_form.daily_frequencies,
+        enrollment_classrooms_list: @attendance_record_report_form.enrollment_classrooms_list,
+        events: @attendance_record_report_form.school_calendar_events,
+        school_calendar: @attendance_record_report_form.school_calendar,
+        second_teacher_signature: @attendance_record_report_form.second_teacher_signature,
+        current_user: current_user,
+        classroom_id: resource_params[:classroom_id]
       )
-      send_pdf(t('routes.attendance_record'), attendance_record_report.render)
-    else
-      @attendance_record_report_form.school_calendar_year = current_school_year
 
-      set_options_by_user
-      fetch_collections
-      clear_invalid_dates
-      render :form
+      return if send_pluto_report(
+        t('routes.attendance_record'),
+        layout: 'report_landscape',
+        error_context: {
+          classroom_id: resource_params[:classroom_id],
+          discipline_id: resource_params[:discipline_id],
+          start_at: resource_params[:start_at],
+          end_at: resource_params[:end_at]
+        }
+      )
     end
+
+    render_form
   end
 
   def period
@@ -72,6 +78,15 @@ class AttendanceRecordReportController < ApplicationController
   end
 
   private
+
+  def render_form
+    @attendance_record_report_form.school_calendar_year = current_school_year
+
+    set_options_by_user
+    fetch_collections
+    clear_invalid_dates
+    render :form
+  end
 
   def fetch_collections
     @number_of_classes = current_school_calendar.number_of_classes

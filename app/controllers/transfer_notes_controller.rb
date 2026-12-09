@@ -1,4 +1,7 @@
 class TransferNotesController < ApplicationController
+  include ClassroomReach
+  include GrouperAreaDisciplines
+
   has_scope :page, default: 1
   has_scope :per, default: 10
 
@@ -10,9 +13,10 @@ class TransferNotesController < ApplicationController
     set_options_by_user
     set_filters
 
-    @transfer_notes = apply_scopes(TransferNote).includes({ classroom: :unity }, :discipline, :student)
-                                                .by_classroom_id(@classrooms.map(&:id))
-                                                .by_discipline_id(@disciplines.map(&:id))
+    @transfer_notes = apply_scopes(TransferNote, filter_params_expanding_grouper)
+                      .includes({ classroom: :unity }, :discipline, :student)
+                      .by_classroom_id(@classrooms.map(&:id))
+                      .by_discipline_id(@disciplines.map(&:id))
 
     @steps = SchoolCalendarDecorator.current_steps_for_select2_by_classrooms(
       current_school_calendar,
@@ -26,7 +30,7 @@ class TransferNotesController < ApplicationController
     @transfer_note = TransferNote.new(
       unity_id: current_unity.id,
       classroom_id: current_user_classroom.id,
-      discipline_id: current_user_discipline.id
+      discipline_id: current_user_posting_discipline&.id
     ).localized
 
     set_options_by_user
@@ -59,22 +63,24 @@ class TransferNotesController < ApplicationController
 
   def edit
     @transfer_note = TransferNote.find(params[:id]).localized
-    @transfer_note.step_id = steps_fetcher.step(@transfer_note.step_number).try(:id)
+    @transfer_note.step_id = @transfer_note.step.try(:id)
     @transfer_note_students = @transfer_note.daily_note_students.ordered
 
     set_options_by_user
     fetch_disciplines_by_classroom
 
     authorize @transfer_note
+    authorize_classroom_reach(@transfer_note.classroom_id)
   end
 
   def update
     @transfer_note = TransferNote.find(params[:id]).localized
     @transfer_note.current_user = current_user
-    @transfer_note.step_id = steps_fetcher.step(@transfer_note.step_number).try(:id)
+    @transfer_note.step_id = @transfer_note.step.try(:id)
     @transfer_note.assign_attributes(resource_params.to_unsafe_h.slice(:daily_note_students_attributes))
 
     authorize @transfer_note
+    authorize_classroom_reach(@transfer_note.classroom_id)
 
     has_note = any_note_informed?(resource_params[:daily_note_students_attributes])
 
@@ -90,7 +96,14 @@ class TransferNotesController < ApplicationController
   def current_notes
     return unless params[:step_id].present? && params[:student_id].present? && params[:recorded_at].present?
 
+    authorize(TransferNote, :index?)
+    authorize_classroom_reach(params[:classroom_id])
+
     step = step_from_params
+
+    return render(json: { error: t('errors.general.step_not_in_classroom_calendar') },
+                  status: :unprocessable_entity) if step.blank?
+
     end_date = step.end_at > params[:recorded_at].to_date ? params[:recorded_at].to_date : step.end_at
     avaliations = Avaliation.by_classroom_id(params[:classroom_id])
                             .by_discipline_id(params[:discipline_id])
@@ -110,6 +123,8 @@ class TransferNotesController < ApplicationController
     end
 
     render(json: @daily_note_students, include: { daily_notes: [:avaliation] })
+  rescue ActiveRecord::RecordInvalid => e
+    render(json: { error: e.record.errors[:avaliation].to_sentence.presence }, status: :unprocessable_entity)
   end
 
   # Verifica, em tempo real (ao trocar aluno/turma/disciplina/etapa/data na tela de novo
@@ -141,6 +156,7 @@ class TransferNotesController < ApplicationController
     @transfer_note = TransferNote.find(params[:id]).localized
 
     authorize @transfer_note
+    authorize_classroom_reach(@transfer_note.classroom_id)
 
     respond_with @transfer_note
   end
@@ -150,6 +166,7 @@ class TransferNotesController < ApplicationController
     @transfer_note.step_id = @transfer_note.step.try(:id)
 
     authorize @transfer_note
+    authorize_classroom_reach(@transfer_note.classroom_id)
 
     @transfer_note.destroy
 
@@ -203,10 +220,6 @@ class TransferNotesController < ApplicationController
     )
   end
 
-  def steps_fetcher
-    @steps_fetcher ||= StepsFetcher.new(current_user_classroom)
-  end
-
   def students
     @students = (@transfer_note.student_id.present? ? [@transfer_note.student] : [])
   end
@@ -218,11 +231,11 @@ class TransferNotesController < ApplicationController
     return fetch_linked_by_teacher unless @admin_or_teacher
 
     @classrooms ||= [current_user_classroom]
-    @disciplines ||= [current_user_discipline]
+    @disciplines ||= current_user_disciplines_expanding_grouper
   end
 
   def set_filters
-    params[:filter] ||= {}
+    normalize_filter_param
     params[:filter][:by_classroom_id] ||= current_user_classroom.id
     params[:filter][:by_discipline_id] ||= current_user_discipline.id
 
@@ -305,6 +318,6 @@ class TransferNotesController < ApplicationController
     return if current_user.current_role_is_admin_or_employee?
 
     classroom = @transfer_note.classroom
-    @disciplines = @disciplines.by_classroom(classroom).not_descriptor
+    @disciplines = @disciplines.by_classroom(classroom).not_grouper
   end
 end

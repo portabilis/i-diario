@@ -1,5 +1,8 @@
 class ExamRecordReportController < ApplicationController
+  include SendsPlutoReport
+
   before_action :require_current_classroom
+  before_action :require_current_unity
   before_action :require_current_teacher
 
   def form
@@ -17,25 +20,29 @@ class ExamRecordReportController < ApplicationController
     @exam_record_report_form = ExamRecordReportForm.new(resource_params.merge(teacher_id: current_teacher.id))
     set_school_calendars
 
-    if @exam_record_report_form.valid?
-      exam_record_report = @school_calendar_classroom_steps.any? ? build_by_classroom_steps : build_by_school_steps
-      send_pdf(t("routes.exam_record_report"), exam_record_report.render)
-    else
-      set_options_by_user
-      set_school_calendars
+    return render_form unless @exam_record_report_form.valid?
 
-      render :form
-    end
+    @report_data = @exam_record_report_form.classroom_steps? ? data_by_classroom_steps : data_by_school_steps
+
+    render_form unless send_pluto_report(
+      t('routes.exam_record_report'),
+      layout: 'report_landscape',
+      error_context: {
+        classroom_id: resource_params[:classroom_id],
+        discipline_id: resource_params[:discipline_id],
+        school_calendar_step_id: resource_params[:school_calendar_step_id],
+        school_calendar_classroom_step_id: resource_params[:school_calendar_classroom_step_id]
+      }
+    )
   end
 
   def fetch_step
     return if params[:classroom_id].blank?
 
-    classroom = Classroom.find(params[:classroom_id])
-    step_numbers = StepsFetcher.new(classroom)&.steps
-    steps = step_numbers.map { |step| { id: step.id, description: step.to_s } }
+    steps_fetcher = StepsFetcher.new(Classroom.find(params[:classroom_id]))
+    steps = steps_fetcher.steps.map { |step| { id: step.id, description: step.to_s } }
 
-    render json: steps.to_json
+    render json: { step_type: steps_fetcher.step_type, steps: steps }
   end
 
   def classrooms
@@ -60,36 +67,49 @@ class ExamRecordReportController < ApplicationController
                                                     :school_calendar_classroom_step_id)
   end
 
-  def build_by_school_steps
-    ExamRecordReport.build(
-      current_entity_configuration,
-      current_teacher,
-      current_school_year,
-      @exam_record_report_form.step,
-      current_test_setting_step(@exam_record_report_form.step),
-      @exam_record_report_form.daily_notes,
-      @exam_record_report_form.filter_unique_students,
-      @exam_record_report_form.complementary_exams,
-      @exam_record_report_form.school_term_recoveries,
-      @exam_record_report_form.recovery_lowest_notes?,
-      @exam_record_report_form.lowest_notes
+  def data_by_school_steps
+    report_data(
+      year: current_school_year,
+      step: @exam_record_report_form.step,
+      daily_notes: @exam_record_report_form.daily_notes
     )
   end
 
-  def build_by_classroom_steps
-    ExamRecordReport.build(
-      current_entity_configuration,
-      current_teacher,
-      current_school_calendar.year,
-      @exam_record_report_form.classroom_step,
-      current_test_setting_step(@exam_record_report_form.classroom_step),
-      @exam_record_report_form.daily_notes_classroom_steps,
-      @exam_record_report_form.filter_unique_students,
-      @exam_record_report_form.complementary_exams,
-      @exam_record_report_form.school_term_recoveries,
-      @exam_record_report_form.recovery_lowest_notes?,
-      @exam_record_report_form.lowest_notes
+  def data_by_classroom_steps
+    report_data(
+      year: current_school_calendar.year,
+      step: @exam_record_report_form.classroom_step,
+      daily_notes: @exam_record_report_form.daily_notes_classroom_steps
     )
+  end
+
+  def report_data(year:, step:, daily_notes:)
+    ExamRecordReportData.call(
+      entity_configuration: current_entity_configuration,
+      teacher: current_teacher,
+      year: year,
+      school_calendar_step: step,
+      test_setting: report_test_setting(step),
+      daily_notes: daily_notes,
+      info_students: @exam_record_report_form.filter_unique_students,
+      complementary_exams: @exam_record_report_form.complementary_exams,
+      school_term_recoveries: @exam_record_report_form.school_term_recoveries,
+      recovery_lowest_notes: @exam_record_report_form.recovery_lowest_notes?,
+      lowest_notes: @exam_record_report_form.lowest_notes
+    )
+  end
+
+  def render_form
+    set_options_by_user
+    set_school_calendars
+
+    render :form
+  end
+
+  # As casas decimais seguem a configuração de avaliação da turma do relatório, que pode
+  # não ser a turma do perfil
+  def report_test_setting(step)
+    TestSettingFetcher.current(@exam_record_report_form.classroom, step)
   end
 
   def teacher_unities

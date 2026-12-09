@@ -274,7 +274,7 @@ Salvar o relatório completo em `./tmp/cr_single_<PR>.md` (path distinto do `./t
 <sub>🤖 Gerado por /single-cr (variante agente único) · ver [docs/code-review-agentico.md](https://github.com/portabilis/i-diario-portabilis/blob/main/docs/code-review-agentico.md)</sub>
 ```
 
-O CI deste repo (`.github/workflows/tests.yml`) roda em todo `pull_request` que não seja draft — **não há label para liberar**. Se o PR estiver em draft, avise no output que a suíte só roda depois de marcá-lo como ready.
+No repositório com runners self-hosted, o CI (`.github/workflows/tests.yml`) pula os jobs da run de `pull_request`: a suíte roda em push na `main` e por `workflow_dispatch`, e a `staging` roda uma vez por dia útil pelo `.github/workflows/staging-diaria.yml`. No repositório público e em forks a suíte roda também em `pull_request`, na máquina do GitHub. Para rodar a suíte na branch do PR, dispare `gh workflow run tests.yml --ref <branch> -f motivo='<por quê>'` (o `motivo` é obrigatório; `-f maquina=github-hosted` roda na máquina do GitHub, a mesma do repositório público) e acompanhe o status `rspec` no commit; avise no output se ela não foi disparada.
 
 **Fechar a fase conferindo branch, SHA e árvore:**
 

@@ -3,6 +3,7 @@
 // Credenciais via variáveis de ambiente ou .env.e2e (carregado via dotenv no playwright.config.js).
 
 const { test, expect } = require('@playwright/test');
+const { TEACHER_STATE, TEACHER_EMAIL, TEACHER_SKIP_MESSAGE } = require('./support/teacher');
 
 const STORAGE_STATE = 'spec/e2e/.auth/user.json';
 
@@ -12,18 +13,7 @@ const STORAGE_STATE = 'spec/e2e/.auth/user.json';
 const SETUP_TIMEOUT = 90000;
 const LOGIN_RENDER_TIMEOUT = 60000;
 
-test('autenticação', async ({ page }) => {
-  test.setTimeout(SETUP_TIMEOUT);
-
-  const email = process.env.E2E_USER_EMAIL || 'admin@example.com';
-  const password = process.env.E2E_USER_PASSWORD;
-
-  if (!password) {
-    throw new Error(
-      'E2E_USER_PASSWORD não definida. Configure no .env.e2e ou via variável de ambiente.'
-    );
-  }
-
+async function login(page, email, password, storagePath) {
   await page.goto('/');
 
   await page.locator('#user_credentials').fill(email);
@@ -34,5 +24,35 @@ test('autenticação', async ({ page }) => {
   // Sem sessão o #left-panel nunca aparece, então login quebrado continua reprovando pelo expect.
   await expect(page.locator('#left-panel')).toBeVisible({ timeout: LOGIN_RENDER_TIMEOUT });
 
-  await page.context().storageState({ path: STORAGE_STATE });
+  await page.context().storageState({ path: storagePath });
+}
+
+// A senha é a mesma dos dois usuários do E2E: o professor é semeado com ela pelo `rake e2e:seed`.
+function password() {
+  const value = process.env.E2E_USER_PASSWORD;
+
+  if (!value) {
+    throw new Error(
+      'E2E_USER_PASSWORD não definida. Configure no .env.e2e ou via variável de ambiente.'
+    );
+  }
+
+  return value;
+}
+
+test('autenticação', async ({ page }) => {
+  test.setTimeout(SETUP_TIMEOUT);
+
+  const email = process.env.E2E_USER_EMAIL || 'admin@example.com';
+
+  await login(page, email, password(), STORAGE_STATE);
+});
+
+// A sessão do professor só existe depois do seed; sem a variável, o teste pula e os specs que
+// dependem dele pulam com a mesma mensagem.
+test('autenticação do professor do E2E', async ({ page }) => {
+  test.setTimeout(SETUP_TIMEOUT);
+  test.skip(!TEACHER_EMAIL, TEACHER_SKIP_MESSAGE);
+
+  await login(page, TEACHER_EMAIL, password(), TEACHER_STATE);
 });

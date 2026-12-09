@@ -55,6 +55,25 @@ RSpec.describe IndividualizedEducationalPlanReportPresenter, type: :presenter do
     end
   end
 
+  describe '#planned_skill_descriptions and #skill_descriptions_by_status' do
+    subject(:presenter) { described_class.from_snapshot({}) }
+
+    it 'reads the skills of the current format and of the older text format' do
+      expect(presenter.planned_skill_descriptions('skills' => [{ 'description' => 'Uma' }])).to eq(['Uma'])
+      expect(presenter.planned_skill_descriptions('skills_to_develop' => "Uma\nDuas")).to eq(%w[Uma Duas])
+    end
+
+    it 'groups the evaluated skills by status in print order, without empty groups' do
+      line = { 'skills' => [{ 'description' => 'P', 'status' => nil }, { 'description' => 'A', 'status' => 'acquired' },
+                            { 'description' => 'A2', 'status' => 'acquired' }] }
+
+      expect(presenter.skill_descriptions_by_status(line)).to eq([['acquired_skills', %w[A A2]], ['pending_skills', ['P']]])
+      expect(presenter.skill_descriptions_by_status('not_acquired_skills' => 'N'))
+        .to eq([['not_acquired_skills', ['N']]])
+      expect(presenter.skill_descriptions_by_status({})).to eq([])
+    end
+  end
+
   describe '#filled?' do
     subject(:presenter) { described_class.from_snapshot({}) }
 

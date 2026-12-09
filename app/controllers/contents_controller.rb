@@ -1,5 +1,12 @@
 class ContentsController < ApplicationController
+  # O respond_to da responders soma ao herdado: sem limpar, o HTML do ApplicationController
+  # segue aceito e a action cai no template contents/index, ausente neste projeto.
+  clear_respond_to
   respond_to :json
+
+  before_action :verify_requested_format!
+
+  rescue_from ActionController::UnknownFormat, with: :respond_not_acceptable
 
   def index
     @contents = Content.none
@@ -29,5 +36,11 @@ class ContentsController < ApplicationController
     end
 
     respond_with(@contents)
+  end
+
+  private
+
+  def respond_not_acceptable
+    head :not_acceptable
   end
 end

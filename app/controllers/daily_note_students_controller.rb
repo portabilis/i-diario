@@ -1,4 +1,6 @@
 class DailyNoteStudentsController < ApplicationController
+  include ClassroomReach
+
   respond_to :json, only: [:index, :old_notes, :dependence]
 
   def index
@@ -10,7 +12,12 @@ class DailyNoteStudentsController < ApplicationController
   def old_notes
     return unless params[:step_id].present? && params[:student_id].present?
 
+    authorize_old_notes_reading
+
     step = StepsFetcher.new(Classroom.find(params[:classroom_id])).step_by_id(params[:step_id])
+
+    return render(json: { error: t('errors.general.step_not_in_classroom_calendar') },
+                  status: :unprocessable_entity) if step.blank?
 
     daily_note_students = DailyNoteStudent.by_discipline_id(params[:discipline_id])
                                           .by_student_id(params[:student_id])
@@ -100,6 +107,19 @@ class DailyNoteStudentsController < ApplicationController
   end
 
   private
+
+  # As notas antigas são as do aluno em outras turmas: só alcança quem alcança a turma
+  # atual e só para aluno enturmado nela, senão qualquer aluno da rede fica legível
+  def authorize_old_notes_reading
+    authorize(TransferNote, :index?)
+    authorize_classroom_reach(params[:classroom_id])
+
+    return if StudentEnrollmentClassroom.by_classroom(params[:classroom_id])
+                                       .by_student(params[:student_id])
+                                       .exists?
+
+    raise Pundit::NotAuthorizedError
+  end
 
   def student_has_dependence?(student_enrollment, discipline)
     StudentEnrollmentDependence.by_student_enrollment(student_enrollment)

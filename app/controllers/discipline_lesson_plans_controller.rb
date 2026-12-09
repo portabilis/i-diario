@@ -1,16 +1,20 @@
 class DisciplineLessonPlansController < ApplicationController
   include GroupedDisciplines
+  include SendsPlutoReport
 
   has_scope :page, default: 1
   has_scope :per, default: 10
 
   before_action :require_current_classroom, only: [:index, :new, :edit, :create, :update]
+  before_action :require_current_unity, only: [:index, :show, :new, :edit, :create, :update]
   before_action :require_current_teacher
   before_action :require_allow_to_modify_prev_years, only: [:create, :update, :destroy, :clone]
   before_action :require_allows_copy_experience_fields_in_lesson_plans, only: [:new, :edit]
+  before_action :require_teaching_plan_classroom_and_discipline,
+                only: [:teaching_plan_contents, :teaching_plan_objectives]
 
   def index
-    params[:filter] ||= {}
+    normalize_filter_param
     author_type = PlansAuthors::MY_PLANS if params[:filter].empty?
     author_type ||= (params[:filter] || []).delete(:by_author)
     set_filters
@@ -37,13 +41,16 @@ class DisciplineLessonPlansController < ApplicationController
 
   def print
     @discipline_lesson_plan = DisciplineLessonPlan.find(params[:id]).localized
-
-    discipline_lesson_plan_pdf = DisciplineLessonPlanPdf.build(
-      current_entity_configuration,
-      @discipline_lesson_plan,
-      current_teacher
+    @report_data = DisciplineLessonPlanPdfData.call(
+      entity_configuration: current_entity_configuration,
+      discipline_lesson_plan: @discipline_lesson_plan,
+      teacher: current_teacher
     )
-    send_pdf(t("routes.discipline_lesson_plan"), discipline_lesson_plan_pdf.render)
+
+    return if send_pluto_report(t('routes.discipline_lesson_plan'), layout: false, action: :print_report,
+                                                                    error_context: print_error_context)
+
+    redirect_to discipline_lesson_plans_path, alert: flash.now[:alert]
   end
 
   def new
@@ -86,6 +93,13 @@ class DisciplineLessonPlansController < ApplicationController
     authorize @discipline_lesson_plan
 
     if @discipline_lesson_plan.save
+      ProductAnalytics.track(
+        'plano_de_aula_salvo',
+        acao: 'criado',
+        tipo: 'disciplina',
+        turma_id: @discipline_lesson_plan.lesson_plan.classroom_id,
+        disciplina_id: @discipline_lesson_plan.discipline_id
+      )
       respond_with @discipline_lesson_plan, location: discipline_lesson_plans_path
     else
       fetch_disciplines_by_classroom
@@ -128,6 +142,13 @@ class DisciplineLessonPlansController < ApplicationController
     authorize @discipline_lesson_plan
 
     if @discipline_lesson_plan.save
+      ProductAnalytics.track(
+        'plano_de_aula_salvo',
+        acao: 'atualizado',
+        tipo: 'disciplina',
+        turma_id: @discipline_lesson_plan.lesson_plan.classroom_id,
+        disciplina_id: @discipline_lesson_plan.discipline_id
+      )
       respond_with @discipline_lesson_plan, location: discipline_lesson_plans_path
     else
       fetch_disciplines_by_classroom
@@ -157,19 +178,17 @@ class DisciplineLessonPlansController < ApplicationController
       clone_params.merge(teacher: current_teacher, entity_id: current_entity.id)
     )
 
-    flash[:success] = t('.messages.copy_succeed') if @form.clone!
-  end
+    return unless @form.clone!
 
-  def valid_params
-    return if params[:classroom_id].blank? || params[:discipline_id].blank?
-
-    @classroom = Classroom.find_by(id: params[:classroom_id])
-    @discipline_id = params[:discipline_id]
+    flash[:success] = t('.messages.copy_succeed')
+    ProductAnalytics.track(
+      'plano_de_aula_salvo',
+      acao: 'copiado',
+      tipo: 'disciplina'
+    )
   end
 
   def teaching_plan_contents
-    valid_params
-
     @teaching_plan_contents = DisciplineTeachingPlanContentsFetcher.new(
       current_teacher,
       @classroom,
@@ -182,8 +201,6 @@ class DisciplineLessonPlansController < ApplicationController
   end
 
   def teaching_plan_objectives
-    valid_params
-
     @teaching_plan_objectives = DisciplineTeachingPlanObjectivesFetcher.new(
       current_teacher,
       @classroom,
@@ -196,6 +213,25 @@ class DisciplineLessonPlansController < ApplicationController
   end
 
   private
+
+  def print_error_context
+    {
+      discipline_lesson_plan_id: @discipline_lesson_plan.id,
+      lesson_plan_id: @discipline_lesson_plan.lesson_plan_id,
+      teacher_id: current_teacher&.id
+    }
+  end
+
+  # As duas cópias do plano de ensino leem a unidade e as etapas pela turma; sem turma o fetcher
+  # estoura NoMethodError. A recusa fica aqui porque todo caminho da cópia passa por este filtro.
+  def require_teaching_plan_classroom_and_discipline
+    @classroom = Classroom.find_by(id: params[:classroom_id]) if params[:classroom_id].present?
+    @discipline_id = params[:discipline_id]
+    return if @classroom && @discipline_id.present?
+
+    render json: { error: t('discipline_lesson_plans.teaching_plan_copy.require_classroom_and_discipline') },
+           status: :unprocessable_entity
+  end
 
   def fetch_discipline_lesson_plan(disciplines)
     apply_scopes(DisciplineLessonPlan
@@ -362,7 +398,8 @@ current_school_year)
   end
 
   def require_allows_copy_experience_fields_in_lesson_plans
-    @allows_copy_experience_fields_in_lesson_plans ||= GeneralConfiguration.current.allows_copy_experience_fields_in_lesson_plans
+    @allows_copy_experience_fields_in_lesson_plans ||=
+      GeneralConfiguration.current.allows_copy_experience_fields_in_lesson_plans
   end
 
   def fetch_disciplines_by_classroom

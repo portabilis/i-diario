@@ -180,12 +180,17 @@
                   target: '_blank')
                 %>
               </li>
-              <li>
-                <%= link_to(t('.by_step'), attendance_record_report_path(
-                  attendance_record_report_form: params_for_print_step(@daily_frequencies)), method: :post,
-                  target: '_blank')
-                %>
-              </li>
+              <% print_step_params = params_for_print_step(@daily_frequencies) %>
+              <% if print_step_params %>
+                <li>
+                  <%= link_to(t('.by_step'), attendance_record_report_path(
+                    attendance_record_report_form: print_step_params), method: :post,
+                    target: '_blank')
+                  %>
+                </li>
+              <% else %>
+                <li class="disabled"><a><%= t('.by_step_without_step') %></a></li>
+              <% end %>
             </ul>
           </div>
         <% end %>

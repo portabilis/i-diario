@@ -6,7 +6,13 @@ const STORAGE_STATE = 'spec/e2e/.auth/user.json';
 
 module.exports = defineConfig({
   testDir: './spec/e2e',
-  timeout: 30000,
+  // Duas navegações na listagem mais pesada passam de 30 s quando o app em modo de
+  // desenvolvimento disputa o núcleo com os outros navegadores.
+  timeout: 60000,
+  // O default do Playwright é metade dos núcleos que o sistema operacional reporta:
+  // numa máquina que reporta muitos núcleos e atende com poucos, quatro navegadores
+  // saturam as 5 threads do Puma e toda listagem passa dos 30 s.
+  workers: 2,
   retries: 1,
   use: {
     baseURL: process.env.E2E_BASE_URL || 'http://entity.localhost:3000',

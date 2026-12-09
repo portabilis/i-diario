@@ -56,6 +56,15 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
         expect(assigns(:individualized_educational_plans)).to contain_exactly(target)
       end
 
+      it 'opens the list without filter when the filter is a scalar value' do
+        target = plan_enrolled_in(classroom)
+
+        get :index, params: { locale: 'pt-BR', filter: 'abc' }
+
+        expect(response).to have_http_status(:ok)
+        expect(assigns(:individualized_educational_plans)).to include(target)
+      end
+
       it 'filters by status' do
         in_progress = plan_enrolled_in(classroom)
         plan_enrolled_in(classroom).update_column(:finalized_at, Time.current)
@@ -332,6 +341,46 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
       expect(other_plan.iep_versions.count).to eq(0)
     end
 
+    it 'blocks adding a skill to a line of another component and does not persist it' do
+      other_line = create(:iep_curricular_planning, iep: plan, iep_review_date: review,
+                                                    discipline: other_discipline, long_term_goal: 'De outro')
+
+      patch :update, params: {
+        locale: 'pt-BR', id: plan.id, version_name: 'Versão 1',
+        individualized_educational_plan: {
+          iep_curricular_plannings_attributes: { '0' => {
+            id: other_line.id, iep_planned_skills_attributes: { '0' => { description: 'Invadida', position: 1 } }
+          } }
+        }
+      }
+
+      expect(response).to redirect_to(root_path)
+      expect(other_line.reload.iep_planned_skills).to be_empty
+    end
+
+    it 'saves the classification of a mirrored skill in the own section 5 line as a draft' do
+      planned = create(:iep_planned_skill, iep_curricular_planning: own_line, description: 'Planejada')
+
+      patch :update, params: {
+        locale: 'pt-BR', id: plan.id, draft: '1',
+        individualized_educational_plan: {
+          iep_periodic_evaluations_attributes: { '-1' => {
+            iep_review_date_id: review.id, discipline_id: own_discipline.id,
+            iep_skill_evaluations_attributes: { '0' => {
+              iep_planned_skill_id: planned.id, description: 'Planejada', position: 1,
+              status: IepSkillStatuses::ACQUIRED
+            } }
+          } }
+        }
+      }
+
+      expect(response).to have_http_status(:ok)
+      evaluation = plan.reload.iep_periodic_evaluations.first
+      expect(evaluation.discipline_id).to eq(own_discipline.id)
+      expect(evaluation.iep_skill_evaluations.map { |skill| [skill.iep_planned_skill_id, skill.status, skill.from_planning] })
+        .to eq([[planned.id, 'acquired', true]])
+    end
+
     it 'restricts the editable components to the teacher own components on edit' do
       get :edit, params: { locale: 'pt-BR', id: plan.id }
 
@@ -363,7 +412,7 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
       review_date = create(:iep_review_date, iep: plan)
       planning = create(:iep_curricular_planning, iep: plan, iep_review_date: review_date, long_term_goal: 'Meta')
       evaluation = create(:iep_periodic_evaluation, iep: plan, iep_review_date: review_date,
-                                                    acquired_skills: 'Habilidades')
+                                                    period_report: 'Parecer')
       version = create(:iep_version, :current, iep: plan)
 
       delete :destroy, params: { locale: 'pt-BR', id: plan.id }
@@ -1071,6 +1120,23 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
       expect(assigns(:individualized_educational_plan).characterization).to eq('Perfil')
     end
 
+    # A leitura mostra a pendente planejada como a edição, sem gravar nada.
+    it 'mirrors the planned skills not evaluated yet into section 5 of the read-only form' do
+      plan = create(:individualized_educational_plan, year: Date.current.year)
+      review = create(:iep_review_date, iep: plan, review_date: Date.current)
+      planning = create(:iep_curricular_planning, iep: plan, iep_review_date: review)
+      create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Planejada')
+      create(:student_enrollment_classroom,
+             student_enrollment: create(:student_enrollment, student: plan.student),
+             classrooms_grade: create(:classrooms_grade, classroom: classroom))
+
+      get :show, params: { locale: 'pt-BR', id: plan.id }
+
+      evaluations = assigns(:individualized_educational_plan).iep_periodic_evaluations
+      expect(evaluations.map { |line| line.iep_skill_evaluations.map(&:description) }).to eq([['Planejada']])
+      expect(IepPeriodicEvaluation.count).to eq(0)
+    end
+
     it 'does not open an archived plan' do
       plan = create(:individualized_educational_plan, year: Date.current.year)
       create(:student_enrollment_classroom,
@@ -1116,6 +1182,18 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
       expect(ReportGenerator).to have_received(:call).with(a_string_including('Perfil impresso'))
     end
 
+    it 'tracks the generated pdf as an emitted report' do
+      plan = create(:individualized_educational_plan)
+      allow(ReportGenerator).to receive(:call).and_return(double(body: '%PDF-fake'))
+      allow(ProductAnalytics).to receive(:track)
+
+      get :show, params: { locale: 'pt-BR', id: plan.id, format: :pdf }
+
+      expect(ProductAnalytics).to have_received(:track).with(
+        'relatorio_emitido', relatorio: 'planos-educacionais-individualizados', tela: 'individualized_educational_plans'
+      )
+    end
+
     it 'redirects with an alert when the external pdf service fails' do
       plan = create(:individualized_educational_plan)
       allow(ReportGenerator).to receive(:call).and_raise(RestClient::Exceptions::ReadTimeout)
@@ -1126,14 +1204,16 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
       expect(flash[:alert]).to be_present
     end
 
-    it 'redirects with an alert when the service returns a non-pdf body' do
+    it 'redirects with an alert when the service returns a non-pdf body, without tracking a report' do
       plan = create(:individualized_educational_plan)
       allow(ReportGenerator).to receive(:call).and_return(double(body: '<html>erro</html>'))
+      allow(ProductAnalytics).to receive(:track)
 
       get :show, params: { locale: 'pt-BR', id: plan.id, format: :pdf }
 
       expect(response).to redirect_to(individualized_educational_plans_path)
       expect(flash[:alert]).to be_present
+      expect(ProductAnalytics).not_to have_received(:track).with('relatorio_emitido', any_args)
     end
 
     it 'redirects to the root path when not authorized' do
@@ -1208,6 +1288,37 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
       review_dates = assigns(:individualized_educational_plan).iep_review_dates
       expect(review_dates.size).to eq(3)
       expect(review_dates.select(&:persisted?).map(&:review_date)).to eq([Date.current])
+    end
+  end
+
+  describe 'GET #edit mirroring section 4 into section 5' do
+    let(:classroom) { create(:classroom) }
+
+    before do
+      allow(controller).to receive(:current_user_classroom).and_return(classroom)
+      allow(controller).to receive(:current_school_year).and_return(Date.current.year)
+      allow(IeducarApiConfiguration).to receive(:current).and_return(double(to_api: {}))
+      allow(IeducarApi::Students).to receive(:new).and_return(double(fetch_by_id: {}))
+    end
+
+    # As linhas e habilidades espelhadas existem só no formulário: nada é gravado ao abrir a tela.
+    it 'shows the section 4 lines and their skills as pending section 5 lines without saving them' do
+      plan = create(:individualized_educational_plan, year: Date.current.year)
+      review = create(:iep_review_date, iep: plan, review_date: Date.current)
+      planning = create(:iep_curricular_planning, iep: plan, iep_review_date: review)
+      create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Planejada')
+      create(:student_enrollment_classroom,
+             student_enrollment: create(:student_enrollment, student: plan.student),
+             classrooms_grade: create(:classrooms_grade, classroom: classroom))
+
+      get :edit, params: { locale: 'pt-BR', id: plan.id }
+
+      evaluations = assigns(:individualized_educational_plan).iep_periodic_evaluations
+      expect(evaluations.size).to eq(1)
+      expect(evaluations.first).to be_new_record
+      expect(evaluations.first.discipline_id).to eq(planning.discipline_id)
+      expect(evaluations.first.iep_skill_evaluations.map(&:description)).to eq(['Planejada'])
+      expect(IepPeriodicEvaluation.count).to eq(0)
     end
   end
 
@@ -1471,7 +1582,7 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
           } },
           iep_periodic_evaluations_attributes: { '0' => {
             iep_review_date_id: review_date.id, discipline_id: discipline.id,
-            acquired_skills: 'Habilidades adquiridas'
+            period_report: 'Parecer do período'
           } }
         }
       }
@@ -1480,7 +1591,7 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
       expect(planning.long_term_goal).to eq('Meta anual')
       expect(planning.iep_review_date_id).to eq(review_date.id)
       expect(planning.instructional_accommodation_option_ids).to eq([accommodation.id])
-      expect(plan.iep_periodic_evaluations.first.acquired_skills).to eq('Habilidades adquiridas')
+      expect(plan.iep_periodic_evaluations.first.period_report).to eq('Parecer do período')
     end
 
     it 'does not persist pre-rendered section 4/5 forms without content' do
@@ -1493,13 +1604,12 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
         individualized_educational_plan: {
           iep_curricular_plannings_attributes: { '0' => {
             iep_review_date_id: review_date.id, discipline_id: discipline.id,
-            long_term_goal: '', stage_objectives: '', skills_to_develop: '', methodologies: '',
+            long_term_goal: '', stage_objectives: '', methodologies: '',
             instructional_accommodation_option_ids: '', environmental_accommodation_option_ids: '',
             assessment_accommodation_option_ids: ''
           } },
           iep_periodic_evaluations_attributes: { '0' => {
             iep_review_date_id: review_date.id, discipline_id: discipline.id,
-            acquired_skills: '', in_progress_skills: '', not_acquired_skills: '',
             period_report: '', next_stage_adjustments: ''
           } }
         }
@@ -1581,7 +1691,7 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
       first_review = create(:iep_review_date, iep: plan)
       second_review = create(:iep_review_date, iep: plan)
       create(:iep_curricular_planning, iep: plan, iep_review_date: first_review, long_term_goal: 'Meta')
-      create(:iep_periodic_evaluation, iep: plan, iep_review_date: second_review, acquired_skills: 'Habilidades')
+      create(:iep_periodic_evaluation, iep: plan, iep_review_date: second_review, period_report: 'Parecer')
 
       patch :update, params: {
         locale: 'pt-BR', id: plan.id, version_name: 'Versão 1',
@@ -1608,7 +1718,7 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
         locale: 'pt-BR', id: plan.id, version_name: 'Versão 1',
         individualized_educational_plan: {
           iep_curricular_plannings_attributes: { '0' => {
-            id: planning.id, long_term_goal: '', stage_objectives: '', skills_to_develop: '', methodologies: '',
+            id: planning.id, long_term_goal: '', stage_objectives: '', methodologies: '',
             instructional_accommodation_option_ids: '', environmental_accommodation_option_ids: '',
             assessment_accommodation_option_ids: ''
           } }
@@ -1628,7 +1738,7 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
         locale: 'pt-BR', id: plan.id, version_name: 'Versão 1',
         individualized_educational_plan: {
           iep_curricular_plannings_attributes: { '0' => {
-            id: planning.id, long_term_goal: '', stage_objectives: '', skills_to_develop: '', methodologies: '',
+            id: planning.id, long_term_goal: '', stage_objectives: '', methodologies: '',
             instructional_accommodation_option_ids: '', environmental_accommodation_option_ids: '',
             assessment_accommodation_option_ids: ''
           } },
@@ -2016,6 +2126,78 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
         )
       end
 
+      it 'saves the planned skills of a section 4 line in the given order' do
+        review = create(:iep_review_date, iep: plan, review_date: Date.current)
+        discipline = create(:discipline)
+
+        update_draft(plan, iep_curricular_plannings_attributes: { '0' => {
+                       iep_review_date_id: review.id, discipline_id: discipline.id,
+                       iep_planned_skills_attributes: {
+                         '0' => { description: 'Primeira', position: 1 },
+                         '1' => { description: 'Segunda', position: 2 }
+                       }
+                     } })
+
+        expect(response).to have_http_status(:ok)
+        expect(plan.reload.iep_curricular_plannings.first.iep_planned_skills.map(&:description)).to eq(%w[Primeira Segunda])
+      end
+
+      it 'does not save the section 5 line of a planning whose skills came back untouched' do
+        review = create(:iep_review_date, iep: plan, review_date: Date.current)
+        planning = create(:iep_curricular_planning, iep: plan, iep_review_date: review)
+        planned = create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Planejada')
+
+        update_draft(plan, iep_periodic_evaluations_attributes: { '-1' => {
+                       iep_review_date_id: review.id, discipline_id: planning.discipline_id,
+                       period_report: '', next_stage_adjustments: '',
+                       iep_skill_evaluations_attributes: { '0' => {
+                         iep_planned_skill_id: planned.id, description: 'Planejada', position: 1
+                       } }
+                     } })
+
+        expect(response).to have_http_status(:ok)
+        expect(plan.reload.iep_periodic_evaluations).to be_empty
+      end
+
+      # A lixeira numa habilidade ainda planejada grava a dispensa: a linha fica, fora da tabela, e a
+      # próxima renderização não a espelha de novo.
+      it 'saves a dismissed mirrored skill and leaves it out of the form rendered afterwards' do
+        review = create(:iep_review_date, iep: plan, review_date: Date.current)
+        planning = create(:iep_curricular_planning, iep: plan, iep_review_date: review)
+        planned = create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Planejada')
+
+        update_draft(plan, iep_periodic_evaluations_attributes: { '-1' => {
+                       iep_review_date_id: review.id, discipline_id: planning.discipline_id,
+                       iep_skill_evaluations_attributes: { '0' => {
+                         iep_planned_skill_id: planned.id, description: 'Planejada', position: 1, dismissed: '1'
+                       } }
+                     } })
+
+        expect(response).to have_http_status(:ok)
+        skill = plan.reload.iep_periodic_evaluations.first.iep_skill_evaluations.first
+        expect(skill).to be_dismissed
+        expect(skill.iep_planned_skill_id).to eq(planned.id)
+        form = Nokogiri::HTML.fragment(body['form_html'])
+        expect(form.css('#pei-step-5 tr.iep-skill-item')).to be_empty
+      end
+
+      # O vínculo vem de um hidden: habilidade de outro plano é recusada, não gravada.
+      it 'refuses a skill evaluation linked to a planned skill of another plan' do
+        review = create(:iep_review_date, iep: plan, review_date: Date.current)
+        foreign = create(:iep_planned_skill)
+
+        update_draft(plan, iep_periodic_evaluations_attributes: { '-1' => {
+                       iep_review_date_id: review.id, discipline_id: create(:discipline).id,
+                       iep_skill_evaluations_attributes: { '0' => {
+                         iep_planned_skill_id: foreign.id, description: 'Alheia', position: 1,
+                         status: IepSkillStatuses::ACQUIRED
+                       } }
+                     } })
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(plan.reload.iep_periodic_evaluations).to be_empty
+      end
+
       # Outro usuário removeu a linha depois que esta tela foi carregada.
       it 'answers a conflict, not a missing plan, when a line sent back was removed meanwhile' do
         review = create(:iep_review_date, iep: plan, review_date: Date.current)
@@ -2054,6 +2236,25 @@ RSpec.describe IndividualizedEducationalPlansController, type: :controller do
         render_views
 
         # É do formulário devolvido que a tela tira os ids dos filhos e as revisões das seções 4/5.
+        # A linha espelhada volta no formulário com chave negativa, sem lixeira e com a habilidade
+        # pendente, pronta para ser classificada e enviada no próximo rascunho.
+        it 'returns the section 5 line mirrored from section 4 with its pending skill and no remove link' do
+          review = create(:iep_review_date, iep: plan, review_date: Date.current)
+          planning = create(:iep_curricular_planning, iep: plan, iep_review_date: review)
+          planned = create(:iep_planned_skill, iep_curricular_planning: planning, description: 'Planejada')
+
+          update_draft(plan, characterization: 'Alterado')
+
+          form = Nokogiri::HTML.fragment(body['form_html'])
+          panel = form.at_css('#pei-step-5 .iep-component-panel')
+          expect(panel['data-key'].to_i).to be_negative
+          expect(panel.at_css('legend .remove_fields')).to be_nil
+          expect(panel.at_css("input[name$='[iep_planned_skill_id]'][value='#{planned.id}']")).to be_present
+          expect(panel.at_css('.iep-skill-badge-pending')).to be_present
+          expect(panel.at_css('.iep-skill-item .remove_fields')).to be_nil
+          expect(form.at_css("#pei-step-5 .iep-component-pills a[data-target-key='#{panel['data-key']}']")).to be_present
+        end
+
         it 'returns the form with the saved review date available in sections 4 and 5' do
           update_draft(plan, iep_review_dates_attributes: { '0' => { review_date: Date.current } })
 

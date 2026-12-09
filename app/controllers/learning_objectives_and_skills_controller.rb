@@ -9,7 +9,15 @@ class LearningObjectivesAndSkillsController < ApplicationController
   has_scope :per, default: 10
 
   def index
+    # Antes de montar o escopo: apply_scopes consulta e pagina antes de qualquer autorização
+    authorize LearningObjectivesAndSkill
+    normalize_filter_param
+
     @learning_objectives_and_skills = apply_scopes(LearningObjectivesAndSkill.ordered)
+
+    # O formulário de filtro lê o valor do objeto, não de params: sem ele a tela
+    # aplica o filtro da URL e mostra os campos vazios.
+    @filter = OpenStruct.new(params[:filter])
 
     group_children_education = GeneralConfiguration.current.group_children_education
 
@@ -20,8 +28,6 @@ class LearningObjectivesAndSkillsController < ApplicationController
       ChildEducations.to_select + ElementaryEducations.to_select[1..-1] +
         AdultAndYouthEducations.to_select[1..-1]
     end
-
-    authorize @learning_objectives_and_skills
   end
 
   def new

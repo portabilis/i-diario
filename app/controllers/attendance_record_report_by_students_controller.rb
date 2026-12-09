@@ -28,6 +28,10 @@ class AttendanceRecordReportByStudentsController < ApplicationController
       html_content = render_to_string(action: :report, layout: "report_pluto")
 
       response = ReportGenerator.call(html_content, driver: :pluto)
+      # Este relatório não passa por send_pdf, que é onde os demais registram a emissão
+      ProductAnalytics.track(
+        'relatorio_emitido', relatorio: t('routes.attendance_record_report_by_students'), tela: controller_name
+      )
       send_data response.body, filename: @attendance_record_report_by_student_form.filename,
         type: "application/pdf", disposition: "inline"
     else

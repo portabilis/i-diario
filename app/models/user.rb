@@ -98,14 +98,14 @@ class User < ApplicationRecord
 
   def build_permissions!
     existing_features = permissions.to_a.pluck(:feature).to_set
+    missing_features = Features.list.reject { |feature| existing_features.include?(feature) }
 
-    Features.list.each do |feature|
-      next if existing_features.include?(feature)
+    return if missing_features.empty?
 
-      permissions.find_or_create_by(feature: feature) do |p|
-        p.permission = Permissions::DENIED
-      end
-    end
+    missing_features.each { |feature| create_missing_permission(feature) }
+
+    # A permissão gravada por outra requisição não entra no alvo já carregado da associação
+    permissions.reset
   end
 
   def self.current=(user)
@@ -172,6 +172,19 @@ class User < ApplicationRecord
 
   def unread_notifications_count
     system_notification_targets.where(read: false).count
+  end
+
+  # Os ids saem do índice (user_id, system_notification_id), na leitura do intervalo do usuário: a consulta
+  # não ordena a tabela de notificações. Ordenar por system_notifications.created_at no join obriga o banco a
+  # ler todos os alvos do usuário ou a varrer as notificações. O id acompanha o created_at: nenhum fluxo
+  # grava created_at à mão.
+  def latest_system_notifications
+    notification_ids = system_notification_targets
+                       .order(system_notification_id: :desc)
+                       .limit(10)
+                       .pluck(:system_notification_id)
+
+    SystemNotification.where(id: notification_ids).ordered
   end
 
   def expired?
@@ -529,5 +542,18 @@ class User < ApplicationRecord
 
   def validate_student_presence
     errors.add(:student, :blank) if student.blank?
+  end
+
+  # Duas requisições para o mesmo usuário podem não achar a permissão e tentar criá-la ao mesmo tempo:
+  # a segunda esbarra no índice único (user_id, feature) e a permissão que a primeira gravou é a que vale.
+  # O savepoint impede que a violação aborte uma transação externa à requisição.
+  def create_missing_permission(feature)
+    UserPermission.transaction(requires_new: true) do
+      permissions.find_or_create_by(feature: feature) do |permission|
+        permission.permission = Permissions::DENIED
+      end
+    end
+  rescue ActiveRecord::RecordNotUnique
+    nil
   end
 end
