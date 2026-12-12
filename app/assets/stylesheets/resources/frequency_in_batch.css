@@ -1,40 +1,45 @@
-label.checkbox-frequency input[type=checkbox]:checked + i {
-  border-color: #28a745 !important;
+/* Os seletores abaixo levam `.checkbox` junto de `.checkbox-frequency` — as
+   duas classes já vêm no mesmo label — para vencer por especificidade as
+   regras do tema (`.smart-style-N .smart-form .checkbox input + i`), que de
+   outro modo sobrescreveriam as cores da legenda e exigiriam `!important`. */
+
+label.checkbox.checkbox-frequency input[type=checkbox]:checked + i {
+  border-color: #28a745;
 }
 
-label.checkbox-frequency input[type=checkbox]:checked + i::after {
+label.checkbox.checkbox-frequency input[type=checkbox]:checked + i::after {
   color: #28a745;
 }
 
-label.checkbox-frequency input[type=checkbox]:checked:hover + i::after {
-  content: '\f00c' !important;
+label.checkbox.checkbox-frequency input[type=checkbox]:checked:hover + i::after {
+  content: '\f00c';
 }
 
-label.checkbox-frequency input[type=checkbox]:not(:checked) + i {
-  border-color: #dc3545 !important;
+label.checkbox.checkbox-frequency input[type=checkbox]:not(:checked) + i {
+  border-color: #dc3545;
 }
 
-label.checkbox-frequency input[type=checkbox]:not(:checked) + i::after {
-  color: #dc3545 !important;
-  content: '\f00d' !important;
+label.checkbox.checkbox-frequency input[type=checkbox]:not(:checked) + i::after {
+  color: #dc3545;
+  content: '\f00d';
   opacity: 1;
 }
 
-label.checkbox-frequency.partial-absence input[type=checkbox] + i {
-  border-color: #0779fb !important;
+label.checkbox.checkbox-frequency.partial-absence input[type=checkbox] + i {
+  border-color: #0779fb;
 }
 
-label.checkbox-frequency.partial-absence input[type=checkbox] + i::after {
-  color: #0779fb !important;
+label.checkbox.checkbox-frequency.partial-absence input[type=checkbox] + i::after {
+  color: #0779fb;
 }
 
-label.checkbox-frequency.justified input[type=checkbox]:not(:checked) + i {
-  border-color: #0779fb !important;
+label.checkbox.checkbox-frequency.justified input[type=checkbox]:not(:checked) + i {
+  border-color: #0779fb;
 }
 
-label.checkbox-frequency.justified input[type=checkbox]:not(:checked) + i::after {
-  color: #0779fb !important;
-  content: 'FJ' !important;
+label.checkbox.checkbox-frequency.justified input[type=checkbox]:not(:checked) + i::after {
+  color: #0779fb;
+  content: 'FJ';
   font: bold 12px/19px Arial, sans-serif;
   letter-spacing: -1px;
 }
@@ -65,4 +70,46 @@ label.checkbox-frequency.justified input[type=checkbox]:not(:checked) + i::after
 }
 .frequency-legend-button {
   margin-left: 15px;
+}
+
+/* Cabeçalho da tabela de frequência em lote fixo ao rolar, pra não perder de
+   vista qual dia/coluna corresponde a cada checkbox conforme a lista de alunos
+   desce.
+
+   A tabela ganha seu próprio container de rolagem (.frequency-in-batch-scroll)
+   em vez de depender da rolagem da janela. Isso é o que faz funcionar também no
+   celular, por dois motivos:
+
+   1. position: sticky se resolve contra o container de rolagem mais próximo. O
+      wrapper global #content-page tem overflow-x: auto, e como o valor
+      computado de overflow-y também vira auto, ele JÁ é um container de
+      rolagem — mas, sem altura limitada, nunca rola de fato, então o sticky
+      fica preso nele e não gruda em lugar nenhum. Com max-height aqui, o
+      container rola de verdade e o cabeçalho tem onde grudar.
+   2. O scroll horizontal (essencial no celular, onde o período tem mais dias
+      que a largura da tela) passa a viver dentro desta tabela. Antes a rolagem
+      lateral era a do #content-page, que não pode ser desligada sob risco de
+      cortar as últimas datas e impedir o lançamento da frequência nelas.
+
+   border-collapse: collapse (herdado de .table-bordered) quebra
+   position: sticky em th/td no Chrome — trocado por separate, com
+   border-spacing: 0 pra não abrir espaço entre as células. Escopado só a esta
+   tabela (este arquivo só é carregado nesta tela). */
+.frequency-in-batch-scroll {
+  overflow: auto;
+  max-height: 75vh;
+  -webkit-overflow-scrolling: touch;
+}
+
+.frequency-in-batch-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.frequency-in-batch-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background-color: #fff;
+  box-shadow: 0 1px 0 0 #ddd;
 }
